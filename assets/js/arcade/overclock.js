@@ -8,6 +8,8 @@
   const W = 960, H = 540, GROUND = 432, BOT = 50, CAM_X = 250, PX_PER_M = 40;
 
   const game = new Game({ id: "overclock", width: W, height: H });
+
+  game.padHelp = "Hold A to charge.";
   game.difficultyNote = "Higher levels heat up faster, cool down slower, and bring hazards sooner.";
   let s; // run state
   let holding = false;
@@ -162,7 +164,7 @@
         <span class="kicker">Run over</span>
         <h2>${reason}</h2>
         <div class="big-score">${s.score.toLocaleString()}</div>
-        <p>${meters} m traveled${s.bonus ? ` · ${s.bonus} bonus from close calls` : ""}</p>
+        <p>${meters} m traveled${s.bonus ? ` · ${s.bonus} bonus from close calls` : ""} · ${window.Arcade.levelName()}</p>
         ${isRecord ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
         <div class="overlay-actions"><button class="btn primary" data-primary>Run again</button><a class="btn" href="../arcade.html">More games</a></div>
         <p class="overlay-hint">Space or Enter to restart</p>`, { onPrimary: begin });
@@ -341,6 +343,6 @@
     <span class="kicker">Steel Surge Arcade</span>
     <h2>Overclock</h2>
     <p>Hold to boost. Let go to cool down. Time your speed to slip past crushers and laser gates — but push too hard and your robot overheats and stalls.</p>
-    <div class="keys"><span class="kbd">Space</span><span class="kbd">↑</span><span class="kbd">→</span><span style="color:#67768a;font-size:13px;align-self:center">or tap &amp; hold</span></div>
+    <div class="keys"><span class="kbd">Space</span><span class="kbd">↑</span><span class="kbd">→</span><span style="color:#8594a7;font-size:13px;align-self:center">or tap &amp; hold</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>Start run</button></div>`, { onPrimary: begin });
 })();

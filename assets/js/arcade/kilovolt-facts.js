@@ -40,7 +40,7 @@ window.KilovoltFacts = [
   { id: "f-oldgames", type: "ftc", text: "Name an FTC game from before 2017.",
     items: "Velocity Vortex|RES-Q|Cascade Effect|Block Party|Ring It Up|Bowled Over|Get Over It|Hot Shot|Face Off|Quad Quandary|Hangin-A-Round|Half-Pipe Hustle" },
   { id: "f-awards", type: "ftc", text: "Name an award given at FTC events.",
-    items: "Inspire Award|Think Award|Connect Award|Innovate Award|Control Award|Motivate Award|Design Award|Winning Alliance|Finalist Alliance|Judges' Choice Award|Dean's List|Compass Award|Promote Award|Reach Award|Sustain Award" },
+    items: "Inspire Award|Think Award|Connect Award|Innovate Award|Control Award|Motivate Award|Design Award|Winning Alliance|Finalist Alliance|Judges' Choice Award|Dean's List|FIRST Leadership Award|Compass Award|Promote Award|Reach Award|Sustain Award" },
   { id: "f-parts", type: "ftc", text: "Name a part or mechanism you might find on an FTC robot.",
     items: "Wheel|Motor|Servo|Claw|Intake|Arm|Linear slide|Drivetrain|Mecanum wheel|Lift|Gripper|Battery|Chain|Belt|Gear|Pulley|Bearing|Channel|Extrusion|Odometry pod|Outtake|Turret|Roller|Hook|Viper slide|Omni wheel|Shooter|Flywheel|Ratchet|Spool|Bumper|Hub|Encoder|Sprocket|Linkage|Dead wheel|Surgical tubing|Pivot|Wrist|Differential|Scissor lift" },
   { id: "f-drive", type: "ftc", text: "Name a kind of drivetrain or wheel an FTC robot could use.",

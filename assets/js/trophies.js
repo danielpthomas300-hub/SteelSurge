@@ -22,10 +22,10 @@
   const GROUPS = {
     site: "Exploring the site", overclock: "Overclock", gridlock: "Gridlock", echo: "Echo", pitcrew: "Pit Crew",
     autonomous: "Autonomous", signal: "Signal Lost", flywheel: "Flywheel", mecanum: "Mecanum Rush", wireup: "Wire Up",
-    stackup: "Stack Up", balance: "Balance", odometry: "Odometry", kilovolt: "Kilovolt", codelab: "Code Lab", all: "Steel Surge",
+    stackup: "Stack Up", balance: "Balance", odometry: "Odometry", kilovolt: "Kilovolt", mergelab: "Merge Lab", surgedash: "Surge Dash", codelab: "Code Lab", all: "Steel Surge",
   };
   const MAIN_PAGES = ["home", "team", "ftc", "calculator", "media", "arcade", "sponsors", "contact", "trophies"];
-  const GAME_IDS = ["overclock", "gridlock", "echo", "pitcrew", "autonomous", "signal", "flywheel", "mecanum", "wireup", "stackup", "balance", "odometry", "kilovolt"];
+  const GAME_IDS = ["overclock", "gridlock", "echo", "pitcrew", "autonomous", "signal", "flywheel", "mecanum", "wireup", "stackup", "balance", "odometry", "kilovolt", "mergelab", "surgedash"];
 
   const LIST = [
     // Exploring the site
@@ -45,7 +45,7 @@
     ["binge", "site", "silver", "Binge Watcher", "Watch four different team videos."],
     ["grand-tour", "site", "silver", "Grand Tour", "Visit every main page of the site."],
     ["overdrive", "site", "gold", "Overdrive", "Discover the secret code.", true],
-    ["arcade-regular", "site", "gold", "Arcade Regular", "Play all thirteen arcade games."],
+    ["arcade-regular", "site", "gold", "Arcade Regular", "Play all fifteen arcade games."],
     ["daredevil", "site", "gold", "Daredevil", "Earn the Extreme trophy in 3 different arcade games."],
     ["tinkerer", "site", "bronze", "Make It Yours", "Change a setting in any arcade game."],
     ["weekly", "site", "silver", "Weekly Winner", "Complete a weekly arcade challenge."],
@@ -116,6 +116,16 @@
     ["kv-5000", "kilovolt", "gold", "Power Grid", "Reach 5,000 V in one Kilovolt round."],
     ["kv-streak", "kilovolt", "silver", "Daily Current", "Play the Kilovolt Daily Charge 3 days in a row."],
     ["kv-extreme", "kilovolt", "gold", "Lightning Round", "Reach 2,500 V in one Kilovolt round on Extreme."],
+    ["ml-motor", "mergelab", "bronze", "Motor Mount", "Build a Motor in Merge Lab."],
+    ["ml-drive", "mergelab", "silver", "Drivetrain Done", "Build a Drivetrain in Merge Lab."],
+    ["ml-10k", "mergelab", "silver", "Parts Supplier", "Score 10,000 points in one Merge Lab game."],
+    ["ml-robot", "mergelab", "gold", "Robot Builder", "Build a whole Robot in Merge Lab."],
+    ["ml-extreme", "mergelab", "gold", "No Pit Stops", "Build a Drivetrain in Merge Lab on Extreme."],
+    ["sd-100", "surgedash", "bronze", "Warm-Up Lap", "Drive 100 tiles in one Surge Dash run."],
+    ["sd-charge", "surgedash", "silver", "Fully Charged", "Grab 15 batteries in one Surge Dash run."],
+    ["sd-500", "surgedash", "silver", "Long Haul", "Drive 500 tiles in one Surge Dash run."],
+    ["sd-1000", "surgedash", "gold", "Marathon", "Drive 1,000 tiles in one Surge Dash run."],
+    ["sd-extreme", "surgedash", "gold", "Redline Runner", "Drive 300 tiles in Surge Dash on Extreme."],
     // Platinum
     // Code Lab
     ["cl-learn-all", "codelab", "silver", "Bookworm", "Read every Code Lab lesson."],
@@ -165,9 +175,11 @@
     showing = true;
     const t = queue.shift(), root = document.documentElement.dataset.root || ".";
     const el = document.createElement("a");
-    el.className = `trophy-pop tier-${t.tier}`; el.href = `${root}/trophies.html#trophy-${t.id}`; el.setAttribute("role", "status");
+    el.className = `trophy-pop tier-${t.tier}`; el.href = `${root}/trophies.html#trophy-${t.id}`;
     el.innerHTML = `${cup(t.tier, 44)}<span><small>You earned a ${TIERS[t.tier].label.toLowerCase()} trophy</small><b>${t.name}</b></span>`;
-    document.body.append(el);
+    let live = document.getElementById("trophy-live"); // announces new trophies to screen readers
+    if (!live) { live = document.createElement("div"); live.id = "trophy-live"; live.setAttribute("role", "status"); document.body.append(live); }
+    live.append(el);
     chime(t.tier);
     requestAnimationFrame(() => el.classList.add("in"));
     setTimeout(() => { el.classList.remove("in"); el.classList.add("out"); setTimeout(() => { el.remove(); showing = false; pop(); }, 400); }, 4200);
@@ -208,7 +220,7 @@
 
   function updateBadge() {
     const n = Object.keys(earned()).length;
-    document.querySelectorAll("[data-trophy-count]").forEach((el) => { el.textContent = n; el.hidden = !n; });
+    document.querySelectorAll("[data-trophy-count]").forEach((el) => { el.textContent = n; el.hidden = !n; el.closest("a")?.setAttribute("aria-label", n ? `Your trophies: ${n} earned` : "Your trophies"); });
   }
 
   function summary() {

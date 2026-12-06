@@ -37,7 +37,7 @@
 
   const COLORS = {
     bg: "#070a0e", floor: "#0e151d", grid: "#131c26", line: "#212c39", steel: "#2d3b4c", steelHi: "#4a5b70",
-    text: "#e9eef4", muted: "#97a4b4", dim: "#67768a",
+    text: "#e9eef4", muted: "#97a4b4", dim: "#8594a7",
     surge: "#3ba8ff", surge2: "#84cdff", amber: "#ffb547", ok: "#3ddc97", danger: "#ff5d5d", violet: "#c38bff",
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -355,6 +355,9 @@
    * Handles canvas sizing (crisp on any screen), a fixed-step loop, pause on tab switch,
    * screen shake, overlays, HUD buttons, and best scores.
    */
+  /** Standard gamepad layout → keys. A game can change these with `game.padKeys = { 2: "u" }` (null turns a button off). */
+  const PAD_KEYS = { 0: " ", 1: "Backspace", 2: "x", 3: "r", 4: "q", 5: "e", 8: "l", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
+
   class Game {
     constructor(opts) {
       Object.assign(this, { width: 960, height: 540 }, opts);
@@ -375,8 +378,51 @@
       document.addEventListener("visibilitychange", () => { if (document.hidden) { Sound.stopLoops(); if (this.running && !this.paused && this.pausable !== false) this.pause(); } });
       // Soft tick when the mouse moves over a button inside the game
       this.root.addEventListener("pointerover", (e) => { if (e.pointerType !== "mouse") return; const b = e.target.closest?.(".btn, .level-grid button, .menu-diff button, .icon-btn, .diff-badge"); if (b && !b.contains(e.relatedTarget) && !b.disabled) Sound.hover(); });
+      // Pause action games when the window loses focus (alt-tab), not only when the tab is hidden
+      addEventListener("blur", () => { if (this.running && !this.paused && this.pausable !== false && !this.puzzle && !this.overlayOpen()) this.pause(); });
+      // Game controller: buttons become keys (see PAD_KEYS); sticks are also readable as this.pad
+      this.pad = { active: false, lx: 0, ly: 0, rx: 0, ry: 0 }; this._padDown = new Set();
+      // List controller support with the page's other controls (games set padHelp right after creating the Game)
+      setTimeout(() => {
+        const list = document.querySelector(".controls-list");
+        if (!list || !this.padHelp || list.querySelector("[data-pad-help]")) return;
+        const li = document.createElement("li"); li.dataset.padHelp = "";
+        li.innerHTML = `<span>Game controller</span><span class="pad-help"></span>`; li.lastChild.textContent = this.padHelp;
+        list.append(li);
+      });
+      addEventListener("gamepadconnected",(e) => { if (!this._padToast) { this._padToast = 1; window.SS?.toast?.(`Controller connected. ${this.padHelp || "D-pad or left stick moves, A is the main button, Start pauses."}`); } });
       requestAnimationFrame(this._frame);
     }
+    /** Reads the first connected gamepad and turns its buttons into key presses for the game. */
+    _pollPad() {
+      let gp = null;
+      try { for (const p of navigator.getGamepads?.() || []) if (p && p.connected) { gp = p; break; } } catch {}
+      if (!gp) { if (this.pad.active) { this.pad.active = false; this.pad.lx = this.pad.ly = this.pad.rx = this.pad.ry = 0; this._padDown.forEach((k) => this._padKey("keyup", k)); this._padDown.clear(); } return; }
+      const dz = (v) => (Math.abs(v || 0) < 0.2 ? 0 : v), a = gp.axes;
+      Object.assign(this.pad, { active: true, lx: dz(a[0]), ly: dz(a[1]), rx: dz(a[2]), ry: dz(a[3]) });
+      const map = Object.assign({}, PAD_KEYS, this.padKeys), down = new Set();
+      gp.buttons.forEach((b, i) => { if ((b.pressed || b.value > 0.5) && map[i]) down.add(map[i]); });
+      if (this.padStick !== false) {
+        if (this.pad.lx < -0.5) down.add("ArrowLeft"); if (this.pad.lx > 0.5) down.add("ArrowRight");
+        if (this.pad.ly < -0.5) down.add("ArrowUp"); if (this.pad.ly > 0.5) down.add("ArrowDown");
+      }
+      // While a menu or card is open, A and Start both press its main button
+      if (this.overlayOpen() && down.has("Escape") && !this._padDown.has("Escape") && !this.paused) { down.delete("Escape"); down.add(" "); }
+      const layer = this.stage.querySelector(".settings-layer") || (this.overlayOpen() ? this.overlay : null);
+      for (const k of down) if (!this._padDown.has(k)) { if (!(layer && this._padMenu(layer, k))) this._padKey("keydown", k); }
+      for (const k of this._padDown) if (!down.has(k)) this._padKey("keyup", k);
+      this._padDown = down;
+    }
+    /** In menus the D-pad moves focus between buttons and A presses the focused one. Returns true if handled. */
+    _padMenu(layer, key) {
+      const items = [...layer.querySelectorAll("button:not([disabled]), a[href], input")].filter((el) => el.offsetParent !== null);
+      if (!items.length) return false;
+      const i = items.indexOf(document.activeElement), step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[key];
+      if (step) { const n = items[i < 0 ? 0 : (i + step + items.length) % items.length]; n.focus({ preventScroll: true }); n.scrollIntoView?.({ block: "nearest" }); Sound.hover(); return true; }
+      if (key === " " && i >= 0 && !items[i].hasAttribute("data-primary")) { items[i].click(); return true; }
+      return false;
+    }
+    _padKey(type, key) { document.body.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true })); }
     _resize() {
       const r = this.stage.getBoundingClientRect(), dpr = Math.min(2.5, devicePixelRatio || 1);
       this.canvas.width = Math.round(r.width * dpr); this.canvas.height = Math.round(r.height * dpr);
@@ -431,7 +477,8 @@
     }
     _frame(t) {
       requestAnimationFrame(this._frame);
-      const dt = Math.min(0.05, (t - (this.last || t)) / 1000); this.last = t;
+      this._pollPad();
+      const dt =Math.min(0.05, (t - (this.last || t)) / 1000); this.last = t;
       if (this.running && !this.paused) {
         this.acc += dt; const step = 1 / 120;
         while (this.acc >= step) { this.time += step; this.update?.(step); this.acc -= step; }
@@ -483,11 +530,21 @@
       const btn = $(primarySelector, this.overlay);
       if (btn && onPrimary) { btn.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); onPrimary(); }); setTimeout(() => btn.focus({ preventScroll: true }), 50); }
       if (isMenu) this._wireMenu();
-      this._addShare();
+      this._addShare(); this._addGap();
       const stars = (html.match(/class="stars"[\s\S]*?<\/div>/)?.[0].match(/class="on"/g) || []).length;
       for (let i = 0; i < stars; i++) setTimeout(() => Sound.star(i), 260 + i * 200);
       this._fitOverlay();
       return this.overlay;
+    }
+
+    /** On end-of-run cards that show "Best: …", says how close the run came to it. */
+    _addGap() {
+      const big = $(".big-score", this.overlay), p = [...this.overlay.querySelectorAll("p")].find((x) => x.textContent.startsWith("Best: "));
+      const b = this.best(); if (!big || !p || !b || !(b.value > 0)) return;
+      const v = Number(big.textContent.replace(/[^\d.]/g, "")); if (!Number.isFinite(v)) return;
+      const gap = b.value - v;
+      if (gap === 0) p.append(" · You tied it!");
+      else if (gap > 0) p.append(` · ${gap.toLocaleString()} more to beat it`);
     }
 
     /** Adds a "Share score" button to end-of-run cards that show a big score. */
@@ -523,15 +580,15 @@
       const SS = window.SS || {}, earned = store.get("ss-trophies", {}), list = (SS.TROPHIES || []).filter((t) => t.group === this.id);
       const got = list.filter((t) => earned[t.id]).length, plays = store.get("ss-arcade-plays", {})[this.id] || 0, best = this.best();
       const cup = (tier) => (SS.trophyCup ? SS.trophyCup(tier, 22) : "");
-      const lv = level(), wk = window.SS?.weekly?.();
+      const lv = level(), wk = window.SS?.weekly?.(); const lastRun = store.get("ss-arcade-last", {})[this.id]?.label;
       const wkSec = wk && wk.id === this.id ? `<section class="menu-sec menu-weekly${wk.done ? " done" : ""}"><h3>Weekly challenge</h3><p data-weekly>${wk.done ? "Completed this week. Nice work!" : `${wk.text(lv)} in one run on ${LEVELS[lv].label}.`}</p></section>` : "";
       return `${wkSec}
         <section class="menu-sec"><h3>Difficulty</h3>
           <div class="menu-diff" role="radiogroup" aria-label="Difficulty">${LEVELS.map((l, i) => `<button type="button" role="radio" aria-checked="${i === lv}" data-level="${l.key}" class="lv-${i}">${l.label}</button>`).join("")}</div>
           <p class="menu-note">${this.difficultyNote || "Higher levels are faster and less forgiving."}</p></section>
-        <section class="menu-sec menu-record"><h3>Your record</h3>
-          <div><span>Best</span><b>${best ? best.label : "—"}</b></div><div><span>Plays</span><b>${plays.toLocaleString()}</b></div><div><span>Trophies</span><b>${got}/${list.length}</b></div></section>
-        ${list.length ? `<section class="menu-sec"><h3>Trophies</h3><ul class="menu-trophies">${list.map((t) => {
+        <section class="menu-sec menu-record${lastRun ? " four" : ""}"><h3>Your record</h3>
+          <div><span>Best</span><b>${best ? best.label : "—"}</b></div>${lastRun ? `<div><span>Last run</span><b>${lastRun}</b></div>` : ""}<div><span>Plays</span><b>${plays.toLocaleString()}</b></div><div><span>Trophies</span><b>${got}/${list.length}</b></div></section>
+        ${list.length ? `<section class="menu-sec"><h3>Trophies</h3><ul class="menu-trophies" tabindex="0" aria-label="Trophies for this game">${list.map((t) => {
           const have = !!earned[t.id], secret = t.hidden && !have;
           return `<li class="${have ? "have" : ""}">${cup(t.tier)}<span><b>${secret ? "Hidden trophy" : t.name}</b><small>${secret ? "Keep playing to find it." : t.desc}</small></span></li>`; }).join("")}</ul></section>` : ""}
         <div class="menu-links"><button type="button" class="btn sm" data-menu-settings>Settings</button><button type="button" class="btn sm" data-menu-howto>How to play</button><a class="btn sm ghost" href="../trophies.html">All trophies</a></div>`;
@@ -565,7 +622,7 @@
       this._hideT = setTimeout(() => { if (this.overlay.classList.contains("out")) { this.overlay.hidden = true; this.overlay.classList.remove("out"); this.stage.classList.remove("grown"); this.stage.style.minHeight = this._baseMinH ?? ""; } }, 180);
     }
     start() {
-      if (!this.running) { const p = store.get("ss-arcade-plays", {}); p[this.id] = (p[this.id] || 0) + 1; store.set("ss-arcade-plays", p); if (!this.puzzle) setTimeout(() => Sound.go(), 60); }
+      if (!this.running) { this._passed = false; const p = store.get("ss-arcade-plays", {}); p[this.id] = (p[this.id] || 0) + 1; store.set("ss-arcade-plays", p); if (!this.puzzle) setTimeout(() => Sound.go(), 60); }
       this.running = true; this.paused = false; this.hideOverlay(); this._setPauseBtn(); window.SS?.track?.("play", this.id);
     }
     /** Awards a site trophy (see assets/js/trophies.js). */
@@ -612,6 +669,7 @@
     /** Saves if better. `better(a,b)` returns true when a beats b. Returns true on new record. */
     submitBest(value, label, better = (a, b) => a > b) {
       try { window.SS?.weeklySubmit?.(this.id, value, level()); } catch {}
+      const last = store.get("ss-arcade-last", {}); last[this.id] = { label, at: Date.now() }; store.set("ss-arcade-last", last);
       const prev = this.best();
       if (!prev || better(value, prev.value)) {
         store.set(`ss-arcade-${this.id}`, { value, label, at: Date.now() }); this.setHudBest(label);
@@ -623,7 +681,16 @@
     setHudBest(label) { const el = $("[data-hud=best]", this.root); if (el) el.textContent = label ?? "—"; }
     /** One-line hint shown above the game (real text, so it stays readable on phones). */
     setMessage(text) { const el = $("[data-msg]", this.root); if (el && el.textContent !== text) { el.textContent = text || ""; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }
-    setHud(name, text) { const el = $(`[data-hud=${name}]`, this.root); if (el) el.textContent = text; }
+    setHud(name, text) { const el = $(`[data-hud=${name}]`, this.root); if (el) el.textContent = text; if (name === (this.bestHud ?? "score") && this.running) this._checkPass(text); }
+    /** Celebrates once per run when the live score first passes the saved best (set bestHud = null to turn off). */
+    _checkPass(text) {
+      if (this._passed) return;
+      const b = this.best(), v = Number(String(text).replace(/[^\d.]/g, ""));
+      if (!b || !(b.value > 0) || !(v > b.value)) return;
+      this._passed = true; Sound.win();
+      this.setMessage(`New personal best! You just passed ${b.label}. Keep going.`);
+      const el = $("[data-hud=best]", this.root)?.closest(".hud-stat"); if (el) { el.classList.remove("hud-pop"); void el.offsetWidth; el.classList.add("hud-pop"); }
+    }
   }
 
   /* ---------------- Touch helpers ---------------- */

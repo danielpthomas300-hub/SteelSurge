@@ -67,7 +67,7 @@
     ["Robot size and parts", "At the start of a match a robot must fit inside an 18 × 18 × 18 inch box. Teams use a REV Control Hub as the robot's brain and a Driver Hub with gamepads to drive. Allowed motors, servos, and materials are listed in the season's Competition Manual.", "ftc.html", "robot size big large tall wide maximum max dimension inch box sizing cube control hub driver hub motor servo part legal @manual"],
     ["Programming", "FTC robots are programmed in Java (with Android Studio or OnBot Java) or with Blocks, a drag-and-drop editor. Teams use the official FTC SDK, and many add libraries for path following and computer vision, like reading AprilTags.", "ftc.html", "program language java blocks android studio onbot sdk vision apriltag"],
     ["The field", "The FTC field is a 12 × 12 foot square made of 36 foam tiles, each 2 feet wide, surrounded by a short wall. The game elements on it change every season.", "ftc.html", "field size tile foot feet mat dimension"],
-    ["Awards", "Judges give awards for more than robot performance: the Inspire Award (the top award), Think (engineering portfolio), Connect, Innovate, Control, Motivate, Design, Reach, and Sustain. Students can also be nominated for the Dean's List.", "ftc.html", "award inspire think connect innovate control motivate design reach sustain dean list judge portfolio"],
+    ["Awards", "Judges give awards for more than robot performance: the Inspire Award (the top award), Think (engineering portfolio), Innovate, Control, and Design (about the robot), and Connect, Reach, and Sustain (about the team). Students can also be recognized with the FIRST Leadership Award, and mentors with the Compass Award.", "ftc.html", "award inspire think connect innovate control motivate design reach sustain dean list judge portfolio"],
     ["Engineering portfolio", "Teams write an engineering portfolio that shows their design process, outreach, and plans. Judges read it, interview the team, and use it for most judged awards. Length limits and rules are in the season's Competition Manual.", "ftc.html", "portfolio notebook engineering judge interview @manual"],
     ["Gracious Professionalism", "Gracious Professionalism is a core FIRST value: compete hard, but treat everyone with respect and help other teams succeed. Coopertition means competing and cooperating at the same time, like lending a part to the team you face next.", "team.html", "gracious professionalism gp coopertition value respect"],
     ["The season calendar", "A new FTC game is revealed at kickoff each September. Teams compete at scrimmages, league meets, and qualifiers through the winter, then the best teams advance to state or regional championships and the FIRST Championship in the spring.", "ftc.html", "season kickoff reveal when calendar qualifier championship worlds state league scrimmage"],
@@ -92,7 +92,7 @@
     ["Code Lab", "The Code Lab is free FTC programming practice in your browser. Level 1, Debug it: find the bug in real FTC Java. Level 2, Write it: finish methods like a deadzone, mecanum math, or a P controller, checked by tests. Level 3, Drive it: program an autonomous with motors, encoders, the IMU, and a claw, then watch a simulated robot run it.", "codelab.html", "code lab coding programming practice java learn program code exercises autonomous simulator sim debug drills learn to code"],
     ["Score calculator", "Score a match for any FTC game since 2017–18. It counts every period, fouls, and bonus ranking points, and you can share a scoresheet with a link.", "calculator.html", "calculator score calculate scoresheet tally count share"],
     ["Media page", "Our videos, photos, and team updates.", "media.html", "media video youtube photo picture"],
-    ["Arcade", "Thirteen original robotics games, each with five difficulty levels and trophies to earn.", "arcade.html", "arcade game play fun minigame"],
+    ["Arcade", "Fifteen original robotics games, each with five difficulty levels and trophies to earn.", "arcade.html", "arcade game play fun minigame"],
     ["Sponsors page", "Our sponsors and the sponsorship tiers, from Bronze up. Every sponsor helps pay for parts, fees, and outreach.", "sponsors.html", "sponsor sponsorship partner support donate tier"],
     ["Contact page", "Send the team a message for sponsorships, joining, outreach events, or mentoring. Messages go to the team email.", "contact.html", "contact message email reach form"],
     ["Trophies", "Earn trophies for exploring the site and playing the arcade. Your progress is saved in this browser.", "trophies.html", "trophy trophies achievement badge platinum"],
@@ -393,11 +393,53 @@
     return A(`<p>There are <b>${(SS().TROPHIES || []).length} trophies</b> to earn by exploring the site and playing the arcade, from bronze up to a platinum for collecting them all.${s ? ` You have <b>${s.earned}</b> so far.` : ""}</p><p>Tip: playing arcade games on Extreme unlocks the hardest ones.</p>`, { src: [["trophies.html", "See every trophy"]] });
   }
 
+  /* Questions about this website's own features, the portfolio, and judged awards (2026–27 manual, section 6) */
+  const AWARD_INFO = {
+    inspire: ["Inspire", "The top judged award, for a team that's a role model on and off the field. You have to submit a portfolio and be a strong contender in all three groups: a robot award (Innovate, Control, or Design), a team award (Connect, Reach, or Sustain), and Think.", "6.3.1"],
+    think: ["Think", "For an excellent engineering portfolio. It must include at least one of these: your engineering process, lessons you learned and applied, how you compared choices, or math you used to make decisions. It should also be easy to read.", "6.3.2"],
+    connect: ["Connect", "For building real partnerships with STEM professionals. The team must explain its plan for building members' skills: its learning goals and the steps to reach them. A portfolio isn't required.", "6.3.3"],
+    reach: ["Reach", "For bringing new people into FIRST. The team must explain its outreach goals, strategy, and how it grows FIRST, and show it recruited new teams, coaches, mentors, or volunteers. A portfolio isn't required.", "6.3.4"],
+    sustain: ["Sustain", "For a team built to last. It must explain its long-term plans (money, season planning, or team goals) and how it tracks progress on them. A portfolio isn't required.", "6.3.5"],
+    innovate: ["Innovate", "For a creative, original robot or mechanism. The team must show how the design developed, and it has to be reliable most of the time. A portfolio isn't required.", "6.3.6"],
+    control: ["Control", "For smart use of sensors and software. The portfolio must name each control part, the challenge it solves, and what it does, and the robot must use outside feedback, like sensors.", "6.3.7"],
+    design: ["Design", "For a robot that balances form, function, and looks. It must be elegant, efficient, or practical to maintain, and judges look at the whole robot. A portfolio isn't required.", "6.3.8"],
+  };
+  const FEATURES = [
+    [/\b(practice log|log (a |my |our )?(practice|runs?)|track (my |our )?practice)\b/, "Practice log", "It's in the score calculator's summary. Score a run, give it a label if you like, and save it. You'll see your average, best, and whether your last 5 runs beat the 5 before. You can download the runs as a spreadsheet file. They're saved only in this browser.", "calculator.html", "Score calculator"],
+    [/\bcode ?lab\b/, "Code Lab", PAGES.find((p) => p[0] === "Code Lab")[1], "codelab.html", "Code Lab"],
+    [/\b(start|learn|learning|begin) (to )?(cod(e|ing)|program(ming)?)\b/, "Learning to code", "Start with the Code Lab's \"Start here\" lessons, then try Level 1, where you find the bug in real FTC Java. It all runs in your browser, with nothing to install.", "codelab.html#learn", "Code Lab lessons"],
+    [/\b(controller|gamepad)s?\b.*\b(arcade|games|play|website|site)\b|\b(arcade|website|site)\b.*\b(controller|gamepad)s?\b/, "Controllers in the arcade", "Yes! Plug in or pair a game controller and press any button. The D-pad or left stick moves, A is the main button, and Start pauses. Each game's page lists its buttons. Kilovolt is the exception, because you type your answers.", "arcade.html", "Arcade"],
+  ];
+  function siteAnswer(q) {
+    const ql = q.toLowerCase();
+    if (/\b(give|take|start|want|show|do|get|have|begin) (me |us |a |the |on |your )*((site|website|quick|guided|page|full) )*tour\b|^(the |a |site |website |page |guided )*tour( please)?[!.? ]*$|\btour (of )?(the|this|your) (whole |entire )?(site|website|page)\b|\bshow me around\b|\bwalk me around\b|\b(walk me through|guide me (through|around)|how do i use) (this|the|your) (site|website|page)\b/.test(ql))
+      return A(`<p>I'd love to show you around! Pick a tour and I'll point things out as we go. Use Next and Back to move, or Esc to stop.</p>${tourOffer()}`);
+    if (/\b(turn|switch) (on|off|the|your|voice)\b.*\b(voice|speech|sound)\b|\b(turn|switch) (the |your )?voice\b|\bvoice (mode|version|input)\b|\b(can|do|could) you (talk|speak|read (it |this |that |your answers? )?(aloud|out loud))\b|\b(talk|speak) to (me|you)\b|\buse (the |my )?(mic|microphone)\b/.test(ql))
+      return A(canSpeak ? `<p>Voice is ${voiceOn ? "on" : "off"} right now. Use the speaker button at the top of this chat to turn it ${voiceOn ? "off" : "on"}. When it's on, I read my answers out loud${Recog ? ", and a microphone button lets you ask out loud too" : ""}.</p>` : "<p>I can read answers out loud in most browsers, but this one doesn't support it.</p>");
+    if (/\bportfolios?\b/.test(ql)) {
+      const a201 = "Rule A201, 2026–27 Competition Manual", src = [["calculator.html#portfolio", "Portfolio check"]], named = /\b(20(1\d|2[0-5])|last (year|season)|decode|into the deep|centerstage|powerplay|freight|ultimate goal|skystone|rover|relic)\b/.test(ql);
+      const say = (t) => A(`<p>${t}</p><p class="ai-dim">${a201}</p>`, { src, chips: ["What is the Think Award?", "How do I check my portfolio?"] });
+      if (!named) {
+        if (/\b(check|checker|review|grade|feedback|improve|ready)\b/.test(ql)) return A("<p>Use our <b>Portfolio check</b>. Drop in your portfolio as a PDF and it checks the official format rules and every award's criteria, then lists what to fix first. The PDF is read on your device and never uploaded. There's a sample report if you just want a look.</p>", { src, chips: ["How many pages can a portfolio be?", "What is the Think Award?"] });
+        if (/\b(ai|chatgpt|gemini|claude)\b/.test(ql)) return say("Yes, teams may use AI to help write a portfolio, as long as they respect intellectual property and <b>credit it in a footnote or endnote</b>, like \"Portfolio created by Team XXXXX and ChatGPT\".");
+        if (/\bnumber\b/.test(ql) && /\b(team|every|each|cover)\b/.test(ql)) return say("Your team number must be on the <b>cover page</b>. It isn't required on every page, though a small footer is handy if printed pages get separated.");
+        if (/\b(how (many|long)|pages?|length|limit|cover)\b/.test(ql)) return say("A portfolio can have <b>1 cover page plus up to 15 content pages</b>. The cover doesn't count toward the 15, and judges don't score it. They won't read anything past the 15.");
+        if (/\b(font|text size|paper|page size|file size|mb|links?|videos?|qr|names?)\b/.test(ql)) return say("Use US Letter or A4 pages, keep digital files under 15 MB, and avoid text under 10 pt. Judges won't open links or videos. For student privacy, use only first names and last initials.");
+      }
+    }
+    const aw = ql.match(/\b(inspire|think|connect|reach|sustain|innovate|control|design) award/) || ql.match(/\baward.*\b(inspire|sustain|innovate)\b/);
+    if (aw && !/\b(we|our|us|steel surge|won|win|did)\b/.test(ql)) { const [n, t, sec] = AWARD_INFO[aw[1]]; return A(`<p><b>${n} Award</b></p><p>${t}</p><p class="ai-dim">Section ${sec}, 2026–27 Competition Manual</p>`, { src: [["ftc.html#awards", "All awards"], ["calculator.html#portfolio", "Portfolio check"]] }); }
+    if (/\bmotivate award\b/.test(ql)) return A("<p>The Motivate Award isn't in the 2026–27 manual. This season, the <b>Reach Award</b> honors teams that bring new people into FIRST, and the <b>Sustain Award</b> honors teams built to last.</p>", { src: [["ftc.html#awards", "All awards"]] });
+    if (/\bdean'?s list\b/.test(ql)) return A("<p>The 2026–27 manual lists the <b>FIRST Leadership Award</b> for outstanding students. Dean's List was the student award in earlier seasons.</p>", { src: [["ftc.html#awards", "All awards"]] });
+    const f = FEATURES.find(([re]) => re.test(ql)); if (f) return A(`<p><b>${f[1]}</b></p><p>${esc(f[2])}</p>`, { src: [[f[3], f[4]]] });
+    return null;
+  }
+
   function smallTalk(q) {
     const ql = q.toLowerCase().trim();
     if (/^(hi|hey|hello|yo|sup|howdy|hiya|good (morning|afternoon|evening))\b[!. ]*$/.test(ql)) return A("<p>Hi! I'm Steel AI. ⚡ Ask me about Steel Surge, FTC, this year's game, point values, or the arcade.</p>");
     if (/\b(thank|thanks|thx|ty)\b/.test(ql)) return A("<p>Anytime! Surge Ahead. ⚡</p>");
-    if (/\b(who|what) are you\b|\bare you (an? )?(ai|bot|robot|real|human|chatgpt)\b|\bwhat can you do\b|\bhelp\b$/.test(ql)) return A("<p>I'm <b>Steel AI</b>, Steel Surge's site assistant. I run right in your browser and answer from our site's data: the team, every FTC game since 2017–18, point values and ranking points, our results, the arcade, and trophies.</p><p>I'm not a full chatbot, so for official rulings, check the game manual.</p>", { chips: ["What's this year's game?", "How did Steel Surge do this season?", "How many points is a HIVE TIP?"] });
+    if (/\b(who|what) are you\b|\bare you (an? )?(ai|bot|robot|real|human|chatgpt)\b|\bwhat can you do\b|\bhelp\b$/.test(ql)) return A("<p>I'm <b>Steel AI</b>, Steel Surge's site assistant. I run right in your browser and answer from our site's data: the team, every FTC game since 2017–18, point values and ranking points, our results, the arcade, and trophies. I can also give you a tour of the site and read my answers out loud.</p><p>I'm not a full chatbot, so for official rulings, check the game manual.</p>", { chips: ["What's this year's game?", "How did Steel Surge do this season?", "How many points is a HIVE TIP?"] });
     if (/\bjoke|funny|make me laugh\b/.test(ql)) return A(`<p>${JOKES[Math.floor(Math.random() * JOKES.length)]}</p>`, { chips: ["Tell me another joke"] });
     if (/\b(best team|are you good|is steel surge good)\b/.test(ql)) return A("<p>I might be a little biased, but Steel Surge is my favorite team. ⚡ See for yourself:</p>", { chips: ["How did Steel Surge do this season?"] });
     return null;
@@ -445,19 +487,25 @@
 
   async function answerCore(D, q) {
     const ql = q.toLowerCase();
+    const site = siteAnswer(q); if (site) return site;
     const st = smallTalk(q); if (st) return st;
     const named = findSeason(D, q);
     const year = named || ctx.season || curSeason();
     if (named) ctx.season = named;
     const rulesy = /\b(allowed|legal|illegal|can (we|i|a robot|robots|you|teams?|drivers?|the (coach|driver|human player))|is it ok|rules?|manual|what happens if|penalt(y|ies) for|disqualif\w*|yellow card|red card|inspection|inspector|sizing|starting (size|configuration)|weight|batter(y|ies)|motors?|servos?|cameras?|legal parts?|drive team|human player|coach|g\d{3}|r\d{3})\b/.test(ql);
     const rid = await ruleIdAnswer(q, year, named); if (rid) return rid;
+    // Everyday wording for rules that use different words (2026 rule numbers)
+    if (year === 2026) {
+      const alias = /\b(when|how (early|soon|late))\b.*\bflowers?\b/.test(ql) ? "G410" : /\b(block|pin|trap|hold)(s|ning|ping|ing|ned|ped|ed)?\b.*\b(robots?|opponents?|team)\b/.test(ql) ? "G421" : null;
+      const al = alias && await ruleIdAnswer(alias, year, named); if (al) return al;
+    }
 
     // Results and team facts first: they are about us, not a game
     const aboutUs = /\b(we|our|us|you|your|steel surge|the team|27254)\b/.test(ql);
     if ((/\b(how did|how('d| are| is) (we|you|steel surge|the team) (do|doing)|record|results?|rank(ed)? at|next (event|competition|match)|upcoming)\b/.test(ql) || (aboutUs && /\b(win|won|wins|awards?|compete|competition|events?)\b/.test(ql))) && !/\b(rank(ing)? points?|rp)\b/.test(ql) && !/\b(worth|points? (for|is)|how many points)\b/.test(ql)) {
       const r = await resultsAnswer(D, q); if (r) return r;
     }
-    if (/\bhow long (is|are|does) (a |an |the |each )?(ftc )?match/.test(ql) || /\bmatch (length|time)\b/.test(ql)) {
+    if (/\b(walk me through|explain|what happens (in|during)) (a|an|the) (ftc )?match\b/.test(ql) || /\bhow long (is|are|does) (a |an |the |each )?(ftc )?match/.test(ql) || /\bmatch (length|time)\b/.test(ql)) {
       const b = BASICS.find((x) => x[0] === "How a match works");
       return A(`<p><b>${esc(b[0])}</b></p><p>${esc(b[1])}</p><p>That's 2 minutes and 38 seconds in all, including the 8-second transition.</p>`, { src: [["ftc.html", "FTC page"]] });
     }
@@ -475,7 +523,9 @@
       const s = D.seasons.find((x) => x.year === named);
       if (s?.scoring) return A(`<p>Main ways to score in <b>${esc(s.name)}</b>:</p><ul>${s.scoring.map(([a, b]) => `<li><b>${esc(a)}</b>: ${esc(b)}</li>`).join("")}</ul>`, { src: [[`calculator.html?season=${named}`, `${s.name} score calculator`]], chips: [`What are the ranking points in ${s.name}?`, `What happens in auto in ${s.name}?`] });
     }
-    const man = await manualSearch(q, year);
+    let man = await manualSearch(q, year);
+    // A question with a word that appears nowhere in the manual isn't about the rules ("who won the super bowl")
+    if (man && !rulesy && [...new Set(terms(q))].some((w) => /^[a-z]{4,}$/.test(w) && !GENERIC.has(w) && !man.m.index.df[w] && !D.index.df[w])) man = null;
     const manualReply = () => {
       const top = man.hits[0], others = man.hits.slice(1).filter((h) => h.s > top.s * 0.6 && h.d !== top.d);
       const a = manualAnswer(man.m, top.d, q, others.map((h) => h.d));
@@ -528,7 +578,10 @@
   const X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   const RESET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
-  const START = ["What's this year's game?", "How many points is a HIVE TIP?", "How big can a robot be?", "Who is our lead driver?", "How did Steel Surge do this season?", "How can I join the team?"];
+  const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="ai-wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="ai-mute" d="m16 9 5 6m0-6-5 6"/></svg>';
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  const MAP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>';
+  const START = ["Give me a tour of the site", "What's this year's game?", "How many points is a HIVE TIP?", "How big can a robot be?", "Who is our lead driver?", "How did Steel Surge do this season?", "How can I join the team?"];
 
   let root, log, input, open = false, busy = false, history = [];
   const save = () => { try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(history.slice(-40))); } catch {} };
@@ -540,12 +593,15 @@
         <header class="ai-head">
           <span class="ai-avatar">${BOLT}</span>
           <div><b>Steel AI</b><small>Answers from our site and FTC game data</small></div>
+          <button class="ai-icon" type="button" data-ai="tour" title="Take a site tour" aria-label="Take a site tour">${MAP}</button>
+          ${canSpeak ? `<button class="ai-icon ai-voice" type="button" data-ai="voice" aria-pressed="false">${SPEAKER}</button>` : ""}
           <button class="ai-icon" type="button" data-ai="reset" title="New chat" aria-label="Start a new chat">${RESET}</button>
           <button class="ai-icon" type="button" data-ai="close" title="Close" aria-label="Close Steel AI">${X}</button>
         </header>
         <div class="ai-log" aria-live="polite"></div>
         <form class="ai-form">
           <input type="text" maxlength="300" autocomplete="off" placeholder="Ask about the team, FTC, or a game…" aria-label="Your question">
+          <button class="ai-mic" type="button" aria-label="Ask out loud" title="Ask out loud" hidden>${MIC}</button>
           <button class="ai-send" type="submit" aria-label="Send">${SEND}</button>
         </form>
         <p class="ai-foot">Steel AI can make mistakes. For official rulings, see the ${link(MANUALS, "game manual", true)}.</p>
@@ -554,7 +610,10 @@
     log = root.querySelector(".ai-log"); input = root.querySelector("input");
     root.querySelector(".ai-fab").addEventListener("click", () => toggle(!open));
     root.querySelector('[data-ai="close"]').addEventListener("click", () => toggle(false));
-    root.querySelector('[data-ai="reset"]').addEventListener("click", () => { history = []; ctx.season = null; save(); log.innerHTML = ""; welcome(); input.focus(); });
+    root.querySelector('[data-ai="reset"]').addEventListener("click", () => { hush(); history = []; ctx.season = null; save(); log.innerHTML = ""; welcome(); input.focus(); });
+    root.querySelector('[data-ai="tour"]').addEventListener("click", () => { render({ role: "bot", html: `<p>Want me to show you around? I can walk you through every page, or just this one.</p>${tourOffer()}` }).classList.add("in"); });
+    if (canSpeak) { root.querySelector('[data-ai="voice"]').addEventListener("click", () => setVoice(!voiceOn)); setVoice(voiceOn, { announce: false }); }
+    root.querySelector(".ai-mic").addEventListener("click", () => (listening ? stopListening() : startListening()));
     root.querySelector(".ai-form").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
     input.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowUp" || input.value) return;
@@ -565,7 +624,7 @@
       const t = e.target.closest("[data-ai-ask]"); if (!t) return;
       e.preventDefault(); toggle(true); if (t.dataset.aiAsk) ask(t.dataset.aiAsk);
     });
-    log.addEventListener("click", (e) => { const b = e.target.closest(".ai-chip"); if (b) ask(b.dataset.q); });
+    log.addEventListener("click", (e) => { const b = e.target.closest(".ai-chip"); if (!b) return; if (b.dataset.tour) startTour(b.dataset.tour); else ask(b.dataset.q); });
     addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { toggle(false); root.querySelector(".ai-fab").focus(); } });
     try { history = JSON.parse(sessionStorage.getItem(CHAT_KEY)) || []; } catch { history = []; }
   }
@@ -574,6 +633,7 @@
     open = v; const p = root.querySelector(".ai-panel"), fab = root.querySelector(".ai-fab");
     p.hidden = !v; fab.setAttribute("aria-expanded", String(v)); root.classList.toggle("open", v);
     document.documentElement.classList.toggle("ai-open", v);
+    if (!v) { hush(); stopListening(); }
     if (v) {
       if (!log.childElementCount) { if (history.length) history.forEach((m) => render(m, false)); else welcome(); }
       loadData(); setTimeout(() => input.focus(), 60); log.scrollTop = log.scrollHeight;
@@ -581,7 +641,7 @@
   }
 
   function welcome() {
-    render({ role: "bot", html: "<p>Hi, I'm <b>Steel AI</b> ⚡ I know about Steel Surge, every FTC game since 2017–18 (including the official game manuals), point values, our results, and the arcade. What would you like to know?</p>", chips: START }, false);
+    render({ role: "bot", html: "<p>Hi, I'm <b>Steel AI</b> ⚡ I know about Steel Surge, every FTC game since 2017–18 (including the official game manuals), point values, our results, and the arcade. New here? I can give you a tour. What would you like to know?</p>", chips: START }, false);
   }
 
   function render(m, keep = true) {
@@ -608,14 +668,244 @@
     await new Promise((r) => setTimeout(r, Math.max(0, 450 - (performance.now() - t0))));
     dots.remove();
     render({ role: "bot", ...a }).classList.add("in");
+    speak(a.html);
     busy = false; input.focus();
     SS().trophy?.("curious");
   }
 
-  window.SteelAI = { ask: (q) => { if (!open) toggle(true); return ask(q); }, answer, open: () => toggle(true), forget: () => { ctx.season = null; }, searchManual: (q, y) => manualSearch(q, y || curSeason()) };
+  /* ---------------- Voice mode: read answers aloud, and talk instead of typing ---------------- */
+  const VOICE_KEY = "ss-ai-voice";
+  const canSpeak = "speechSynthesis" in window && typeof SpeechSynthesisUtterance === "function";
+  const Recog = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let voiceOn = false, recog = null, listening = false;
+  try { voiceOn = canSpeak && localStorage.getItem(VOICE_KEY) === "1"; } catch {}
+
+  /** Turns an answer's HTML into something that sounds natural when read aloud. */
+  function speechText(html) {
+    const d = document.createElement("div"); d.innerHTML = html;
+    d.querySelectorAll(".ai-dim, .ai-note, .ai-src, .ai-chips, button, script, style").forEach((x) => x.remove());
+    d.querySelectorAll("li").forEach((li) => li.append(". "));
+    d.querySelectorAll("h3, h4, .ai-h, br").forEach((h) => (h.tagName === "BR" ? h.replaceWith(". ") : h.append(". ")));
+    d.querySelectorAll("p").forEach((p) => { if (!/[.!?:]\s*$/.test(p.textContent)) p.append(". "); });
+    d.querySelectorAll("p, h3, h4, div").forEach((p) => p.append(" "));
+    let t = d.textContent.replace(/[⚡→←↑↓•·]/g, " ").replace(/\b(\d+)\s?–\s?(\d+)\b/g, "$1 to $2").replace(/\s+/g, " ").replace(/\s+([.,!?])/g, "$1").replace(/([.!?:])(\s*\.)+/g, "$1").trim();
+    if (t.length > 650) { const cut = t.lastIndexOf(". ", 620); t = `${t.slice(0, cut > 200 ? cut + 1 : 620)} The rest is on screen.`; }
+    return t;
+  }
+  function pickVoice() {
+    const vs = speechSynthesis.getVoices().filter((v) => /^en(-|_|$)/i.test(v.lang));
+    return vs.find((v) => /natural|neural|premium|enhanced/i.test(v.name)) || vs.find((v) => /google us english|samantha|aria|jenny|guy/i.test(v.name)) || vs.find((v) => /en-US/i.test(v.lang)) || vs[0] || null;
+  }
+  function speak(htmlOrText, { html = true } = {}) {
+    if (!voiceOn || !canSpeak) return;
+    const text = html ? speechText(htmlOrText) : String(htmlOrText);
+    if (!text) return;
+    speechSynthesis.cancel();
+    const say = new SpeechSynthesisUtterance(text), v = pickVoice();
+    if (v) say.voice = v; say.lang = v?.lang || "en-US"; say.rate = 1.03; say.pitch = 1;
+    say.onstart = () => root?.classList.add("speaking"); say.onend = say.onerror = () => root?.classList.remove("speaking");
+    speechSynthesis.speak(say);
+  }
+  const hush = () => { if (canSpeak) speechSynthesis.cancel(); root?.classList.remove("speaking"); };
+
+  function setVoice(on, { announce = true } = {}) {
+    if (!canSpeak || !root) return;
+    voiceOn = !!on;
+    try { localStorage.setItem(VOICE_KEY, voiceOn ? "1" : "0"); } catch {}
+    const b = root.querySelector('[data-ai="voice"]');
+    b.setAttribute("aria-pressed", String(voiceOn)); b.classList.toggle("on", voiceOn);
+    b.title = voiceOn ? "Voice on (click to turn off)" : "Voice off (click to hear answers read aloud)";
+    b.setAttribute("aria-label", voiceOn ? "Turn voice off" : "Turn voice on");
+    root.querySelector(".ai-mic").hidden = !(voiceOn && Recog);
+    if (!voiceOn) { hush(); stopListening(); }
+    if (announce) {
+      const msg = voiceOn
+        ? `<p>🔊 <b>Voice is on.</b> I'll read my answers out loud.${Recog ? " Tap the microphone to ask out loud instead of typing. Your browser turns your speech into text." : " This browser can't listen, so type your questions and I'll answer out loud."}</p>`
+        : "<p>🔇 <b>Voice is off.</b> I'll stay quiet from now on.</p>";
+      render({ role: "bot", html: msg }).classList.add("in");
+      if (voiceOn) speak(Recog ? "Voice is on. I'll read my answers out loud. Tap the microphone to ask out loud." : "Voice is on. I'll read my answers out loud.", { html: false });
+    }
+  }
+
+  function startListening() {
+    if (!Recog || listening) return;
+    hush();
+    try {
+      recog = new Recog(); recog.lang = "en-US"; recog.interimResults = true; recog.maxAlternatives = 1; recog.continuous = false;
+      let final = "";
+      recog.onresult = (e) => {
+        let interim = ""; final = "";
+        for (const r of e.results) (r.isFinal ? (final += r[0].transcript) : (interim += r[0].transcript));
+        input.value = (final || interim).trim();
+      };
+      recog.onerror = (e) => {
+        stopListening();
+        const why = e.error === "not-allowed" || e.error === "service-not-allowed" ? "I need permission to use your microphone. You can allow it in your browser's site settings, or just type." : e.error === "no-speech" ? "I didn't hear anything. Tap the microphone and try again." : "Voice input isn't working right now. You can type instead.";
+        render({ role: "bot", html: `<p>${why}</p>` }).classList.add("in");
+      };
+      recog.onend = () => { const q = input.value.trim(); stopListening(); if (final && q) ask(q); };
+      recog.start(); listening = true;
+      const m = root.querySelector(".ai-mic"); m.classList.add("listening"); m.setAttribute("aria-label", "Stop listening");
+      input.placeholder = "Listening… ask your question";
+    } catch { stopListening(); }
+  }
+  function stopListening() {
+    if (recog) { try { recog.onend = null; recog.abort(); } catch {} recog = null; }
+    listening = false;
+    const m = root?.querySelector(".ai-mic"); if (m) { m.classList.remove("listening"); m.setAttribute("aria-label", "Ask out loud"); }
+    if (input) input.placeholder = "Ask about the team, FTC, or a game…";
+  }
+
+  /* ---------------- Site tour: Steel AI walks visitors around the site ---------------- */
+  const TOUR_KEY = "ss-ai-tour";
+  // [page, selectors (first visible one wins), title, text]
+  const TOUR = [
+    ["index.html", null, "Welcome to Steel Surge!", "I'm Steel AI. Let's take a quick walk around the site. Use Next to keep going, or End tour any time. The tour picks up where you left off as we move between pages."],
+    ["index.html", ["#site-header .nav", "#site-header .menu-btn"], "Getting around", "This menu takes you to every part of the site. On a phone, it's tucked behind the menu button."],
+    ["index.html", ["#home-season-wrap", "#home-season"], "This season", "Here's this year's FTC game and how Steel Surge is doing at our events. It updates as the season goes on."],
+    ["index.html", ["#home-games"], "The arcade", "Fifteen original robotics games you can play right here. More on those in a minute."],
+    ["team.html", [".page-hero"], "Meet the team", "The Team page introduces our students and their roles, plus the values that guide us."],
+    ["team.html", ["#calendar"], "Team calendar", "Upcoming meetings, events, and competitions. You can add them to your own calendar."],
+    ["team.html", ["#milestones"], "Our story", "Milestones and awards from our first season to today."],
+    ["ftc.html", ["#what", ".page-hero"], "What is FTC?", "New to FIRST Tech Challenge? This page explains how it all works, from kickoff in September to championships in the spring."],
+    ["ftc.html", ["#games"], "Every FTC game, in 3D", "Pick any season since 2017 to read how its game worked and spin around an interactive 3D model of its field."],
+    ["ftc.html", ["#match"], "How a match works", "A quick guide to the 30-second autonomous period, the 2-minute driver period, and how alliances score."],
+    ["calculator.html", ["[role=tablist][aria-label='Match tools']"], "Match tools", "Four tools for competition day: a score calculator, event scouting, a portfolio checker, and robot math calculators."],
+    ["calculator.html", ["#calc-periods", "#calc-select"], "Score calculator", "Tap in what happened in a match and it adds up the points for any FTC game since 2017. Save practice runs to track how your robot improves."],
+    ["codelab.html", ["#codelab"], "Code Lab", "Free FTC programming practice: fix bugs in real robot code, write methods that get checked by tests, and drive a simulated robot. There are CAD and outreach lessons too."],
+    ["arcade.html", ["#weekly-challenge"], "Weekly challenge", "A new arcade challenge every week. Beat it to earn a trophy."],
+    ["arcade.html", ["#arcade-games"], "The arcade", "Every game has five difficulty levels and its own trophies. They work with a keyboard, touch, or a game controller."],
+    ["trophies.html", ["#trophy-case"], "Trophies", "Earn trophies by exploring the site and playing games. Your progress is saved in this browser."],
+    ["media.html", ["#media-video", ".page-hero"], "Media", "Videos, photos, and team updates from our build season and events."],
+    ["sponsors.html", ["#tiers", "#pitch"], "Sponsors", "Our sponsors keep us running. Here's how sponsorship works and what each tier includes."],
+    ["contact.html", ["#contact-form"], "Get in touch", "Want to join, sponsor, mentor, or invite us to an event? Send a message here and it goes straight to the team email."],
+    ["contact.html", [".ai-fab"], "That's the tour!", "Any time you have a question about the team, FTC rules, point values, or the arcade, just ask me here. Thanks for visiting Steel Surge!"],
+  ];
+  const here = () => { const f = location.pathname.split("/").pop(); return f && f.endsWith(".html") ? f : "index.html"; };
+  let tourEl = null, tourIdx = -1, tourMode = "site", tourSteps = TOUR, tourTarget = null, tourRaf = 0;
+  const tourSave = () => { try { sessionStorage.setItem(TOUR_KEY, JSON.stringify({ i: tourIdx, mode: tourMode, page: tourMode === "page" ? here() : null })); } catch {} };
+
+  /** Starts a tour. mode "site" visits every page; "page" covers only this page. */
+  function startTour(mode = "site") {
+    tourMode = mode;
+    tourSteps = mode === "page" ? TOUR.filter((s) => s[0] === here() && s[1]) : TOUR;
+    if (!tourSteps.length) { toggle(true); render({ role: "bot", html: "<p>I don't have a tour for this page yet, but the full site tour covers everything.</p>", chips: [] }).classList.add("in"); return; }
+    toggle(false);
+    tourIdx = 0; // a full tour always starts on the home page
+    goStep(tourIdx);
+  }
+  function endTour() {
+    try { sessionStorage.removeItem(TOUR_KEY); } catch {}
+    cancelAnimationFrame(tourRaf); tourEl?.remove(); tourEl = null; tourIdx = -1; tourTarget = null; hush();
+    removeEventListener("keydown", tourKeys, true); removeEventListener("wheel", onTourScroll); removeEventListener("touchmove", onTourScroll);
+    tourTimers.forEach(clearTimeout);
+  }
+  function goStep(i) {
+    if (i < 0) return;
+    if (i >= tourSteps.length) return endTour();
+    tourIdx = i; tourSave();
+    const [page] = tourSteps[i];
+    if (page !== here()) { location.href = u(page); return; }
+    showStep();
+  }
+  function findTarget(sels) {
+    for (const s of sels || []) {
+      const el = document.querySelector(s);
+      if (el && el.getClientRects().length && el.offsetWidth > 0 && getComputedStyle(el).visibility !== "hidden") return el;
+    }
+    return null;
+  }
+  let tourTimers = [], tourMoved = false;
+  const onTourScroll = () => { tourMoved = true; };
+  const fixedEl = (el) => !!el.closest("#site-header, .ai-fab, .ai");
+  const inView = (el) => { const r = el.getBoundingClientRect(); return r.top < innerHeight * .6 && r.bottom > innerHeight * .25; };
+  /** Short targets sit in the middle of the screen; tall ones start just under the header. */
+  function bringIntoView(smooth) {
+    if (!tourTarget || fixedEl(tourTarget)) return;
+    const r = tourTarget.getBoundingClientRect(), head = (document.getElementById("site-header")?.getBoundingClientRect().height || 64) + 16;
+    const room = innerHeight - head, y = r.height > room * .6 ? r.top - head : r.top - head - (room - r.height) / 2;
+    scrollTo({ top: Math.max(0, scrollY + y), behavior: smooth ? "smooth" : "instant" });
+  }
+  function showStep() {
+    const [, sels, title, text] = tourSteps[tourIdx];
+    if (!tourEl) {
+      tourEl = document.createElement("div"); tourEl.className = "ai-tour";
+      tourEl.innerHTML = `<div class="ai-tour-spot" aria-hidden="true"></div>
+        <section class="ai-tour-card" role="dialog" aria-modal="false" aria-labelledby="ai-tour-title">
+          <div class="ai-tour-top"><span class="ai-avatar">${BOLT}</span><span class="ai-tour-count"></span>
+            <button class="ai-icon" type="button" data-tour-act="end" aria-label="End tour" title="End tour">${X}</button></div>
+          <h3 id="ai-tour-title"></h3><p></p>
+          <div class="ai-tour-btns"><button class="btn sm ghost" type="button" data-tour-act="back">Back</button><button class="btn sm primary" type="button" data-tour-act="next">Next</button></div>
+        </section>`;
+      document.body.append(tourEl);
+      tourEl.addEventListener("click", (e) => {
+        const a = e.target.closest("[data-tour-act]")?.dataset.tourAct;
+        if (a === "end") endTour(); else if (a === "next") goStep(tourIdx + 1); else if (a === "back") goStep(tourIdx - 1);
+      });
+      addEventListener("keydown", tourKeys, true);
+      addEventListener("wheel", onTourScroll, { passive: true }); addEventListener("touchmove", onTourScroll, { passive: true });
+      const follow = () => { place(); tourRaf = requestAnimationFrame(follow); }; tourRaf = requestAnimationFrame(follow);
+    }
+    const card = tourEl.querySelector(".ai-tour-card");
+    const n = tourSteps.length, last = tourIdx === n - 1, nextStep = tourSteps[tourIdx + 1];
+    card.querySelector(".ai-tour-count").textContent = `Tour · ${tourIdx + 1} of ${n}`;
+    card.querySelector("h3").textContent = title; card.querySelector("p").textContent = text;
+    const nb = card.querySelector('[data-tour-act="next"]');
+    nb.textContent = last ? "Finish" : nextStep[0] !== here() ? `Next: ${(PAGES.find((p) => p[2] === nextStep[0])?.[0] || "next page").replace(/ page$/, "")} →` : "Next";
+    card.querySelector('[data-tour-act="back"]').hidden = tourIdx === 0;
+    tourTarget = findTarget(sels);
+    tourEl.classList.toggle("no-target", !tourTarget);
+    bringIntoView(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+    // Pages load content late, which can move the target or make it appear. Check again until the visitor scrolls.
+    tourTimers.forEach(clearTimeout); tourMoved = false;
+    tourTimers = [800, 1600, 2800].map((ms) => setTimeout(() => {
+      if (!tourEl || tourMoved) return;
+      const t = findTarget(sels);
+      if (t !== tourTarget) { tourTarget = t; tourEl.classList.toggle("no-target", !t); bringIntoView(false); place(); return; }
+      if (t && !inView(t)) { bringIntoView(false); place(); }
+    }, ms));
+    place(); card.classList.remove("in"); void card.offsetWidth; card.classList.add("in");
+    setTimeout(() => nb.focus({ preventScroll: true }), 50);
+    speak(`${title}. ${text}`, { html: false });
+  }
+  // The larger text sizes zoom the page body, so screen positions have to be scaled back for the tour's own layout
+  const textZoom = () => parseFloat(getComputedStyle(document.body).zoom) || 1;
+  function place() {
+    if (!tourEl) return;
+    const spot = tourEl.querySelector(".ai-tour-spot"), card = tourEl.querySelector(".ai-tour-card");
+    const k = textZoom(), vw = document.documentElement.clientWidth / k, vh = innerHeight / k;
+    card.style.maxWidth = `${vw - 24}px`;
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    if (!tourTarget || !tourTarget.isConnected) { spot.style.cssText = "opacity:0"; card.style.left = `${(vw - cw) / 2}px`; card.style.top = `${Math.max(16, (vh - ch) / 2)}px`; return; }
+    const b = tourTarget.getBoundingClientRect(), r = { top: b.top / k, left: b.left / k, width: b.width / k, height: b.height / k }, pad = 8;
+    const top = Math.max(4, r.top - pad), left = Math.max(4, r.left - pad), w = Math.min(vw - 8, r.width + pad * 2), h = Math.min(vh - 8 - top, r.height + pad * 2);
+    spot.style.cssText = `opacity:1;top:${top}px;left:${left}px;width:${w}px;height:${Math.max(24, h)}px`;
+    // Card goes below the target if there's room, else above, else pinned to the bottom of the screen
+    let y = top + h + 12; if (y + ch > vh - 12) y = top - ch - 12; if (y < 12 || y + ch > vh - 12) y = vh - ch - 12;
+    const x = Math.min(Math.max(12, left + w / 2 - cw / 2), vw - cw - 12);
+    card.style.left = `${x}px`; card.style.top = `${y}px`;
+  }
+  function tourKeys(e) {
+    if (!tourEl) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endTour(); }
+    else if (e.key === "ArrowRight" && !e.target.closest?.("input, textarea, select")) { e.preventDefault(); goStep(tourIdx + 1); }
+    else if (e.key === "ArrowLeft" && !e.target.closest?.("input, textarea, select")) { e.preventDefault(); goStep(tourIdx - 1); }
+  }
+  function resumeTour() {
+    let st = null; try { st = JSON.parse(sessionStorage.getItem(TOUR_KEY)); } catch {}
+    if (!st || typeof st.i !== "number") return;
+    tourMode = st.mode === "page" ? "page" : "site";
+    if (tourMode === "page" && st.page !== here()) { endTour(); return; }
+    tourSteps = tourMode === "page" ? TOUR.filter((s) => s[0] === here() && s[1]) : TOUR;
+    const s = tourSteps[st.i]; if (!s || s[0] !== here()) { endTour(); return; }
+    tourIdx = st.i; setTimeout(showStep, 450); // let the page's own content load first
+  }
+  const tourOffer = () => `<div class="ai-chips"><button type="button" class="ai-chip" data-tour="site">Tour the whole site</button><button type="button" class="ai-chip" data-tour="page">Tour this page</button></div>`;
+
+  window.SteelAI = { tour: (m) => startTour(m), voice: (on) => setVoice(on, { announce: false }), ask: (q) => { if (!open) toggle(true); return ask(q); }, answer, open: () => toggle(true), forget: () => { ctx.season = null; }, searchManual: (q, y) => manualSearch(q, y || curSeason()) };
   const start = async () => {
     // Stay hidden when the team switches Steel AI off or the site is in maintenance mode.
     try { const c = await SS().loadContent?.(); if (c && SS().siteOff?.(c, "steelAI")) return; } catch {}
-    build(); if (/[?&]ask=/.test(location.search)) { const q = new URLSearchParams(location.search).get("ask"); toggle(true); if (q) ask(q); } };
+    build(); resumeTour(); if (/[?&]tour=(site|page)/.test(location.search)) startTour(location.search.match(/[?&]tour=(site|page)/)[1]); if (/[?&]ask=/.test(location.search)) { const q = new URLSearchParams(location.search).get("ask"); toggle(true); if (q) ask(q); } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

@@ -10,6 +10,9 @@
   const PIECE_COLORS = [C.surge, C.amber, C.violet, C.ok, "#ff8a3d"];
 
   const game = new Game({ id: "stackup", width: W, height: H });
+
+  game.padHelp = "A drops the block.";
+  game.bestHud = "height";
   game.difficultyNote = "Higher levels sweep faster, speed up sooner, and need more precise drops to count as perfect. Super Easy and Easy also widen the stack again after perfect drops.";
   let s;
 
@@ -114,6 +117,16 @@
       ctx.strokeStyle = i % 10 === 0 ? "#1d2a39" : "#121b26"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
       if (i % 10 === 0 && i) { ctx.fillStyle = "#3a4a5e"; ctx.fillText(`${i}`, 18, y - 4); }
     }
+    // Your best height, marked on the wall
+    const bestH = game.best()?.value;
+    if (bestH > 0) {
+      const y = rowY(bestH) + cam;
+      if (y > -10 && y < H) {
+        ctx.strokeStyle = C.amber; ctx.globalAlpha = 0.7; ctx.setLineDash([10, 8]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+        ctx.fillStyle = C.amber; ctx.textAlign = "right"; ctx.fillText(`YOUR BEST · ${bestH}`, W - 18, y - 6); ctx.textAlign = "left";
+      }
+    }
     ctx.save(); ctx.translate(0, cam);
     // ground + robot base
     ctx.fillStyle = "#0e151d"; ctx.fillRect(-20, BASE_Y, W + 40, 400); ctx.fillStyle = C.steel; ctx.fillRect(-20, BASE_Y, W + 40, 3);
@@ -148,6 +161,6 @@
   game.setMessage("Stack game pieces as high as you can. Overhangs get trimmed off.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Stack Up</h2>
     <p>Our robot's linear slide sweeps a game piece back and forth above the stack. Drop it at the right moment: anything hanging over the edge gets trimmed off, so the tower narrows. Land it dead-center for a perfect drop.</p>
-    <div class="keys"><span class="kbd">Space</span><span style="color:#67768a;font-size:13px;align-self:center">or tap to drop</span></div>
+    <div class="keys"><span class="kbd">Space</span><span style="color:#8594a7;font-size:13px;align-self:center">or tap to drop</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>Start stacking</button></div>`, { onPrimary: begin });
 })();

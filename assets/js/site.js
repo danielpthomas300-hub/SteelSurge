@@ -80,6 +80,14 @@
     ["focus", "Strong focus outline", "A thick outline shows where you are when using a keyboard."],
     ["cb", "Color-blind-friendly alliances", "Red and blue alliances get labels and patterns, not just color."],
   ];
+  // Arrow keys move between the choices in every button-style radio group, the way screen reader users expect.
+  addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], cur = e.target.closest?.("[role=radiogroup] button[role=radio]");
+    if (!step || !cur || e.defaultPrevented) return;
+    const group = cur.closest("[role=radiogroup]"), all = [...group.querySelectorAll("button[role=radio]:not(:disabled)")], i = (all.indexOf(cur) + step + all.length) % all.length;
+    e.preventDefault(); e.stopPropagation(); all[i].focus(); all[i].click();
+    if (!all[i].isConnected && group.isConnected) group.querySelectorAll("button[role=radio]:not(:disabled)")[i]?.focus(); // the group redrew itself
+  }, true);
   function openA11y() {
     let dlg = document.getElementById("a11y-dialog");
     if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "a11y-dialog"; dlg.className = "a11y-dialog"; dlg.setAttribute("aria-labelledby", "a11y-title"); document.body.append(dlg); }
@@ -339,7 +347,7 @@
     host.className = "site-header";
     host.innerHTML = `
       <div class="wrap">
-        <a class="brand" href="${url("index.html")}" aria-label="${esc(c.team.name)} home">${LOGO}<span>${esc(c.team.name)}<small>FTC #${esc(c.team.number)}</small></span></a>
+        <a class="brand" href="${url("index.html")}">${LOGO}<span>${esc(c.team.name)} <small>FTC #${esc(c.team.number)}</small></span><span class="sr-only"> home</span></a>
         <nav class="nav" aria-label="Main">${links}</nav>
         <div class="header-actions">
           ${trophiesOn ? `<a class="icon-btn trophy-btn" href="${url("trophies.html")}" aria-label="Your trophies" title="Your trophies">${ICON.trophy}<span class="trophy-count" data-trophy-count hidden></span></a>` : ""}
@@ -541,12 +549,12 @@
     const s = summarize(ftc);
     const seasons = s ? s.seasonsCompeted : 0, events = s ? s.totalEvents : 0, matches = s ? s.totalMatches : 0;
     const awards = (ftc?.awards || []).length + (c.achievements || []).filter((a) => a.icon === "award").length;
-    const tile = (label, value, note) => `<div class="stat"><dt>${label}</dt><dd data-count="${value}">0</dd><div class="stat-note">${note}</div></div>`;
+    const tile = (label, value, note) => `<div class="stat"><dt>${label}</dt><dd data-count="${value}">0</dd><dd class="stat-note">${note}</dd></div>`;
     return `<dl class="stats">
         ${tile("Seasons", seasons, `Competing since ${esc(c.team.rookieYear)}`)}
         ${tile("Events", events, "Scrimmages, qualifiers, and more")}
         ${tile("Matches played", matches, "Qualification matches")}
-        ${withAwards ? tile("Awards", awards, awards ? "Judged and match awards" : "Our first is on the way") : outreachStat(c) ? `<div class="stat"><dt>Outreach</dt><dd>${esc(outreachStat(c).hours)}<small>hrs</small></dd><div class="stat-note">${esc(outreachStat(c).label)}</div></div>` : tile("Team members", c.members.length, "Middle and high school students")}
+        ${withAwards ? tile("Awards", awards, awards ? "Judged and match awards" : "Our first is on the way") : outreachStat(c) ? `<div class="stat"><dt>Outreach</dt><dd>${esc(outreachStat(c).hours)}<small>hrs</small></dd><dd class="stat-note">${esc(outreachStat(c).label)}</dd></div>` : tile("Team members", c.members.length, "Middle and high school students")}
       </dl>${sourceLine(ftc)}`;
   }
 
@@ -622,8 +630,8 @@
     const list = channelId ? "UU" + channelId.slice(2) : "";
     return `
       <div class="video-frame">
-        <button class="video-poster" type="button" data-list="${esc(list)}" aria-label="Play our latest videos">
-          <span class="play">${ICON.play}</span>
+        <button class="video-poster" type="button" data-list="${esc(list)}">
+          <span class="sr-only">Play: </span><span class="play">${ICON.play}</span>
           <span class="caption"><b>${esc(title)}</b><span>Plays our newest uploads automatically</span></span>
         </button>
       </div>`;
@@ -640,19 +648,21 @@
 
   /* ---------------- Arcade metadata (shared with arcade + home) ---------------- */
   const GAMES = [
-    { id: "overclock", title: "Overclock", genre: "Action · Reflex", blurb: "Hold to boost through the factory, but every second at full power builds heat. Push too hard and you'll stall out.", controls: "Hold Space / tap & hold" },
-    { id: "gridlock", title: "Gridlock", genre: "Puzzle · 40 levels", blurb: "Every robot moves at once. Slide them all onto their charging pads with as few moves as you can.", controls: "Arrow keys / swipe" },
-    { id: "echo", title: "Echo", genre: "Puzzle · Time loop", blurb: "Your last run comes back as a ghost robot. Team up with your past self to hold down plates and open doors.", controls: "Arrows / on-screen pad" },
-    { id: "pitcrew", title: "Pit Crew", genre: "Arcade · Reflex", blurb: "Robots roll into the pit between matches with broken parts. Grab the right tool fast, because the line never stops.", controls: "Keys 1–4 / tap tools" },
-    { id: "autonomous", title: "Autonomous", genre: "Puzzle · 18 levels", blurb: "Program a 30-second autonomous routine with command blocks, then watch your robot run it. Score every sample.", controls: "Click blocks / tap" },
-    { id: "signal", title: "Signal Lost", genre: "Stealth · Endless", blurb: "Lost in a dark factory. Ping to see the walls, but every ping wakes the security drones.", controls: "Arrows + Space / touch" },
-    { id: "flywheel", title: "Flywheel", genre: "Arcade · Aim", blurb: "Tune the hood angle and flywheel speed, then launch pollen into a moving hive. Mind the wind.", controls: "Arrows + Space / sliders" },
-    { id: "mecanum", title: "Mecanum Rush", genre: "Racing · 8 courses", blurb: "Drive, strafe, and spin a mecanum robot through the gates. Race your own ghost for gold.", controls: "WASD + arrows / touch" },
-    { id: "wireup", title: "Wire Up", genre: "Puzzle · Endless", blurb: "Rotate wire tiles until the battery powers every motor. Endless circuits, from 4×4 to 11×11.", controls: "Click / tap tiles" },
-    { id: "stackup", title: "Stack Up", genre: "Timing · Endless", blurb: "Drop game pieces from a sweeping linear slide. Overhangs get trimmed, so every drop counts. How high can you build?", controls: "Space / tap" },
-    { id: "balance", title: "Balance", genre: "Physics · Survival", blurb: "Keep a balancing platform level while game pieces rain down. Collect them before they slide off the ends.", controls: "Arrows / drag" },
-    { id: "odometry", title: "Odometry", genre: "Memory · Endless", blurb: "Watch the robot drive a route, then drive it from memory. Every route you finish gets one step longer.", controls: "Arrows / swipe" },
-    { id: "kilovolt", title: "Kilovolt", genre: "Trivia · Daily", blurb: "Name real FTC teams, old game elements, awards, and robot parts that fit each prompt. Famous answers are a Spark; deep cuts are a Full Surge. New prompts every day.", controls: "Type answers" },
+    { id: "overclock", title: "Overclock", genre: "Action · Reflex", blurb: "Hold to boost through the factory, but every second at full power builds heat. Push too hard and you'll stall out.", learn: "Motors heat up and lose power when pushed hard, so drivers manage them.", controls: "Hold Space / tap & hold" },
+    { id: "gridlock", title: "Gridlock", genre: "Puzzle · 40 levels", blurb: "Every robot moves at once. Slide them all onto their charging pads with as few moves as you can.", learn: "Planning moves ahead, like path planning for autonomous.", controls: "Arrow keys / swipe" },
+    { id: "echo", title: "Echo", genre: "Puzzle · Time loop", blurb: "Your last run comes back as a ghost robot. Team up with your past self to hold down plates and open doors.", learn: "Timing two robots together, like coordinating with an alliance partner.", controls: "Arrows / on-screen pad" },
+    { id: "pitcrew", title: "Pit Crew", genre: "Arcade · Reflex", blurb: "Robots roll into the pit between matches with broken parts. Grab the right tool fast, because the line never stops.", learn: "Fast, calm repairs between matches in the pit.", controls: "Keys 1–4 / tap tools" },
+    { id: "autonomous", title: "Autonomous", genre: "Puzzle · 18 levels", blurb: "Program a 30-second autonomous routine with command blocks, then watch your robot run it. Score every sample.", learn: "Writing an autonomous routine step by step, then testing it.", controls: "Click blocks / tap" },
+    { id: "signal", title: "Signal Lost", genre: "Stealth · Endless", blurb: "Lost in a dark factory. Ping to see the walls, but every ping wakes the security drones.", learn: "Sensors only show part of the world. Robots work with what they can sense.", controls: "Arrows + Space / touch" },
+    { id: "flywheel", title: "Flywheel", genre: "Arcade · Aim", blurb: "Tune the hood angle and flywheel speed, then launch pollen into a moving hive. Mind the wind.", learn: "Launcher tuning: angle and wheel speed decide where a shot lands.", controls: "Arrows + Space / sliders" },
+    { id: "mecanum", title: "Mecanum Rush", genre: "Racing · 8 courses", blurb: "Drive, strafe, and spin a mecanum robot through the gates. Race your own ghost for gold.", learn: "How mecanum wheels drive, strafe, and turn at the same time.", controls: "WASD + arrows / touch" },
+    { id: "wireup", title: "Wire Up", genre: "Puzzle · Endless", blurb: "Rotate wire tiles until the battery powers every motor. Endless circuits, from 4×4 to 11×11.", learn: "Wiring a robot: every motor needs a complete path to the battery.", controls: "Click / tap tiles" },
+    { id: "stackup", title: "Stack Up", genre: "Timing · Endless", blurb: "Drop game pieces from a sweeping linear slide. Overhangs get trimmed, so every drop counts. How high can you build?", learn: "Linear slides and timing a drop at the right height.", controls: "Space / tap" },
+    { id: "balance", title: "Balance", genre: "Physics · Survival", blurb: "Keep a balancing platform level while game pieces rain down. Collect them before they slide off the ends.", learn: "Center of gravity: a robot tips when weight shifts too far.", controls: "Arrows / drag" },
+    { id: "odometry", title: "Odometry", genre: "Memory · Endless", blurb: "Watch the robot drive a route, then drive it from memory. Every route you finish gets one step longer.", learn: "Odometry: tracking where the robot is from how far it has moved.", controls: "Arrows / swipe" },
+    { id: "mergelab", title: "Merge Lab", genre: "Puzzle · Merge", added: "2026-12-03", blurb: "Slide robot parts together. Two screws make a bracket, two brackets make channel, all the way up to a whole robot. Surge Bolts upgrade anything.", learn: "How a robot comes together, from single parts to subsystems.", controls: "Arrows / swipe" },
+    { id: "surgedash", title: "Surge Dash", genre: "Runner · Endless", added: "2026-12-03", blurb: "Race across the field, jump crates, duck under trusses, and grab batteries before the charge runs out.", learn: "Battery management: a robot slows down and stops when its battery runs low.", controls: "Space + ↓ / tap" },
+    { id: "kilovolt", title: "Kilovolt", genre: "Trivia · Daily", blurb: "Name real FTC teams, old game elements, awards, and robot parts that fit each prompt. Famous answers are a Spark; deep cuts are a Full Surge. New prompts every day.", learn: "FTC history: teams, past games, awards, and parts.", controls: "Type answers" },
   ];
   const bestFor = (id) => store.get(`ss-arcade-${id}`, null);
 
@@ -736,6 +746,22 @@
       ${bot(...c(4, 3), "#ffb547", .7)}
       <text x="250" y="40" fill="#67768a" font-family="JetBrains Mono, monospace" font-size="10">ROUTE</text><text x="250" y="62" fill="#e9eef4" font-family="Space Grotesk, sans-serif" font-size="22" font-weight="700">9</text></svg>`;
     }
+    if (id === "mergelab") {
+      const T = [["Screw", "#6c7d92"], ["Bracket", "#8a9bb0"], ["Motor", "#ffb547"], ["Wheel", "#3ddc97"], ["Channel", "#3ba8ff"], ["", ""], ["Gearbox", "#ff8a3d"], ["Screw", "#6c7d92"], ["Drive", "#c38bff"]];
+      return `<svg viewBox="0 0 320 200" aria-hidden="true">${bg}
+      <rect x="80" y="16" width="168" height="168" rx="14" fill="#0e151d" stroke="#212c39" stroke-width="2"/>
+      ${T.map(([n, c], i) => { const x = 88 + (i % 3) * 52, y = 24 + Math.floor(i / 3) * 52; return n ? `<g><rect x="${x}" y="${y}" width="48" height="48" rx="9" fill="#1b2633" stroke="${c}" stroke-width="2"/><rect x="${x}" y="${y}" width="48" height="5" rx="3" fill="${c}"/><text x="${x + 24}" y="${y + 30}" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-size="10" font-weight="700" fill="#e9eef4">${n}</text></g>` : `<rect x="${x}" y="${y}" width="48" height="48" rx="9" fill="#121b26"/>`; }).join("")}
+      <path d="M190 128h-8" stroke="#84cdff" stroke-width="3" stroke-linecap="round"/><path d="M256 90l18 0m-6-6 6 6-6 6" stroke="#3ba8ff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(286 90)"><rect x="-14" y="-14" width="28" height="28" rx="7" fill="#14202c" stroke="#3ba8ff" stroke-width="2"/><path d="M2 -9-5 1h5l-3 8 8-11h-5z" fill="#3ba8ff"/></g></svg>`;
+    }
+    if (id === "surgedash") return `<svg viewBox="0 0 320 200" aria-hidden="true">${bg}
+      <rect x="0" y="150" width="320" height="50" fill="#0e151d"/><path d="M0 150H320" stroke="#2d3b4c" stroke-width="3"/>
+      <g fill="#3a4a5e"><rect x="228" y="84" width="10" height="66"/><rect x="300" y="84" width="10" height="66"/></g><rect x="224" y="98" width="90" height="12" rx="3" fill="#3a4a5e"/>
+      <path d="M232 101l6 6M248 101l6 6M264 101l6 6M280 101l6 6M296 101l6 6" stroke="#ffb547" stroke-width="2"/>
+      <g><rect x="150" y="122" width="34" height="28" rx="4" fill="#1f2a38"/><rect x="150" y="122" width="34" height="4" rx="2" fill="#ffb547"/></g>
+      <g transform="translate(120 58)"><rect x="-8" y="-12" width="16" height="24" rx="4" fill="#13202b" stroke="#3ddc97" stroke-width="2"/><rect x="-4" y="-15" width="8" height="3" fill="#3ddc97"/></g>
+      <path d="M40 118q30-50 60-22" stroke="#84cdff" stroke-width="2" stroke-dasharray="4 5" fill="none" opacity=".6"/>${bot(64, 128, "#3ba8ff", 1.15)}
+      <rect x="222" y="18" width="80" height="12" rx="4" fill="#0e151d" stroke="#212c39"/><rect x="224" y="20" width="52" height="8" rx="3" fill="#3ddc97"/></svg>`;
     if (id === "kilovolt") return `<svg viewBox="0 0 320 200" aria-hidden="true">${bg}
       <rect x="22" y="24" width="214" height="152" rx="12" fill="#0d141c" stroke="#2d3b4c"/>
       <text x="38" y="52" fill="#3ba8ff" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing="1.5">DAILY CHARGE · 3 / 7</text>
@@ -772,9 +798,10 @@
         <a class="game-card reveal" href="${url(`arcade/${g.id}.html`)}">
           <div class="game-art">${gameArt(g.id)}</div>
           <div class="game-body">
-            <span class="tag">${esc(g.genre)}</span>
+            <span class="tag">${esc(g.genre)}</span>${g.added && Date.now() - Date.parse(g.added) < 60 * 864e5 ? '<span class="tag new-tag">New</span>' : ""}
             <h3>${esc(g.title)}</h3>
             <p>${esc(g.blurb)}</p>
+            ${g.learn ? `<p class="game-learn"><b>Real FTC idea:</b> ${esc(g.learn)}</p>` : ""}
             <div class="game-meta"><span>${b ? `Your best: <b>${esc(b.label)}</b>` : esc(g.controls)}</span><span class="play-pill">Play ${ICON.arrow.replace("<svg", '<svg width="16" height="16"')}</span></div>
           </div>
         </a>`;
@@ -812,11 +839,18 @@
     { id: "balance", base: 300, unit: "points", verb: "Score" },
     { id: "odometry", base: 8, unit: "steps", verb: "Remember a route of" },
   ];
+  const WEEKLY_MORE = [
+    { id: "mergelab", base: 2000, unit: "points", verb: "Score" },
+    { id: "surgedash", base: 150, unit: "tiles", verb: "Drive" },
+  ];
+  const WEEKLY_MORE_FROM = Date.UTC(2026, 11, 7); // a Monday
   const WEEK_MS = 7 * 864e5, WEEK0 = Date.UTC(2024, 0, 1); // a Monday
   const LEVEL_SCALE = [0.5, 0.75, 1, 1.3, 1.6], LEVEL_NAMES = ["Super Easy", "Easy", "Medium", "Hard", "Extreme"];
   function weekly(now = Date.now()) {
     if (window.SS?.content && controls(window.SS.content).weekly === false) return null;
-    const week = Math.floor((now - WEEK0) / WEEK_MS), w = WEEKLY[((week * 5) % WEEKLY.length + WEEKLY.length) % WEEKLY.length];
+    // Merge Lab and Surge Dash join the rotation from the week of 7 December 2026, so the week already running doesn't change.
+    const list = now >= WEEKLY_MORE_FROM ? [...WEEKLY, ...WEEKLY_MORE] : WEEKLY;
+    const week = Math.floor((now - WEEK0) / WEEK_MS), w = list[((week * 5) % list.length + list.length) % list.length];
     const round = (v) => (v >= 100 ? Math.round(v / 50) * 50 : Math.max(1, Math.round(v)));
     const target = (lv = 2) => round(w.base * LEVEL_SCALE[lv] ?? 1);
     return { ...w, week, title: GAMES.find((g) => g.id === w.id)?.title || w.id, endsAt: WEEK0 + (week + 1) * WEEK_MS, target,

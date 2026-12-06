@@ -16,6 +16,10 @@
   };
 
   const game = new Game({ id: "wireup", width: W, height: H, pausable: false });
+
+  game.padHelp = "D-pad moves the cursor, A turns a tile, B turns it back, Y deals a new board.";
+
+  game.padKeys = { 3: "n" };
   game.puzzle = true;
   game.difficultyNote = "Sets the board size, from 4×4 on Super Easy to 11×11 on Extreme. On Hard and Extreme, wires can wrap around the edges.";
   const prog = store.get("ss-wireup", { solved: 0, byDiff: {} });
@@ -24,6 +28,7 @@
   function setDiff(key) { Settings.difficulty = key; store.set("ss-arcade-settings", Settings); game._syncBadge?.(); }
   game.onDifficulty = () => { if (b) newBoard(Settings.difficulty); else { prog.diff = Settings.difficulty; renderDiff(); } };
   let b; // board
+  let cur = -1; // keyboard / controller cursor (-1 until a key is used)
 
   function generate(diffKey) {
     const d = DIFF[diffKey], n = d.size, cells = Array(n * n).fill(0), seen = Array(n * n).fill(false);
@@ -66,7 +71,7 @@
 
   function newBoard(diffKey = prog.diff) {
     prog.diff = diffKey; store.set("ss-wireup", prog);
-    b = generate(diffKey); b.powered = powerMap(b.tiles, b.n, b.wrap, b.center);
+    b = generate(diffKey); if (cur >= 0) cur = b.center; b.powered = powerMap(b.tiles, b.n, b.wrap, b.center);
     game.setHud("moves", "0"); game.setHud("size", DIFF[diffKey].label); game.setHud("solved", String(prog.solved));
     game.setMessage(`${DIFF[diffKey].label} circuit${b.wrap ? " · wires can wrap around the edges" : ""} · power every motor. Fewest possible turns: ${b.par}.`);
     renderDiff(); game.start();
@@ -125,6 +130,11 @@
       } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, s * 0.09, 0, Math.PI * 2); ctx.fill(); }
       ctx.restore();
     }
+    if (cur >= 0 && cur < b.n * b.n && !b.done) { // keyboard cursor
+      const [cx, cy] = cellXY(g, cur), s = g.tile;
+      ctx.strokeStyle = C.amber; ctx.lineWidth = 3; ctx.globalAlpha = 0.75 + Math.sin(t * 6) * 0.25;
+      roundRect(ctx, cx - s / 2 + 1, cy - s / 2 + 1, s - 2, s - 2, 9); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     game.particles.draw(ctx);
   };
 
@@ -134,9 +144,20 @@
     const cx = Math.floor((x - g.x) / g.tile), cy = Math.floor((y - g.y) / g.tile);
     return cx >= 0 && cy >= 0 && cx < b.n && cy < b.n ? cy * b.n + cx : undefined;
   }
-  game.stage.addEventListener("pointerdown", (e) => { if (e.target.closest(".overlay") || game.overlayOpen() || !b) return; e.preventDefault(); Sound.ensure(); rotateAt(cellFromEvent(e), e.button === 2 ? -1 : 1); });
+  game.stage.addEventListener("pointerdown", (e) => { if (e.target.closest(".overlay") || game.overlayOpen() || !b) return; e.preventDefault(); Sound.ensure(); const i = cellFromEvent(e); if (cur >= 0 && i !== undefined) cur = i; rotateAt(i, e.button === 2 ? -1 : 1); });
   game.stage.addEventListener("contextmenu", (e) => e.preventDefault());
-  game.onKey = (e) => { if ((e.key === "n" || e.key === "N") && !game.overlayOpen()) newBoard(prog.diff); };
+  const MOVES = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
+  game.onKey = (e) => {
+    if (game.overlayOpen() || !b) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === "n") return newBoard(prog.diff);
+    if (MOVES[k]) {
+      e.preventDefault();
+      if (cur < 0) { cur = b.center; game.setMessage("Arrow keys move the cursor. Space turns a tile, X turns it back."); }
+      else { const [dx, dy] = MOVES[k], x = (cur % b.n + dx + b.n) % b.n, y = (((cur / b.n) | 0) + dy + b.n) % b.n; cur = y * b.n + x; Sound.hover(); }
+    } else if ((k === " " || k === "Enter") && cur >= 0) { e.preventDefault(); rotateAt(cur, 1); }
+    else if ((k === "x" || k === "z" || k === "Backspace") && cur >= 0) { e.preventDefault(); rotateAt(cur, -1); }
+  };
   document.querySelector("[data-act=restart]")?.addEventListener("click", () => { Sound.select(); newBoard(prog.diff); });
   const pick = document.getElementById("diff-pick");
   function renderDiff() {

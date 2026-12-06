@@ -14,6 +14,9 @@
   ];
 
   const game = new Game({ id: "balance", width: W, height: H });
+
+  game.padHelp = "D-pad or left stick drives (the stick gives fine control).";
+  game.padStick = false;
   game.difficultyNote = "Higher levels drop pieces faster, make heavy pieces more common, and make the platform more sensitive.";
   let s, dirHeld = 0;
 
@@ -59,7 +62,7 @@
     s.spawnT -= dt;
     if (s.spawnT <= 0) { spawn(); s.spawnT = Math.max(0.45, s.every * (1 - Math.min(0.5, s.t / 240))) * rand(0.75, 1.25); }
     // Robot: driver input plus a push downhill
-    const k = game.keys, input = (k.has("ArrowLeft") || k.has("a") || k.has("A") ? -1 : 0) + (k.has("ArrowRight") || k.has("d") || k.has("D") ? 1 : 0) + dirHeld;
+    const k = game.keys, input = (k.has("ArrowLeft") || k.has("a") || k.has("A") ? -1 : 0) + (k.has("ArrowRight") || k.has("d") || k.has("D") ? 1 : 0) + dirHeld + (game.pad.active ? game.pad.lx : 0);
     s.u = clamp(s.u + (clamp(input, -1, 1) * 300 + Math.sin(s.th) * s.slip * 6) * dt, -HALF + 24, HALF - 24);
     // Platform physics: torque from every mass tips it; a weighted keel pulls it back
     let torque = BOT_MASS * s.u;
@@ -169,6 +172,6 @@
   game.setMessage("Keep the platform level. Collect pieces before they slide off the ends.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Balance</h2>
     <p>Your robot is parked on a balancing platform, and game pieces are falling onto it. Every piece adds weight. Drive over pieces to collect them, and use your robot's weight to keep the platform level. Tip too far, or let 3 pieces slide off, and it's over.</p>
-    <div class="keys"><span class="kbd">←</span><span class="kbd">→</span><span style="color:#67768a;font-size:13px;align-self:center">drive (or drag)</span></div>
+    <div class="keys"><span class="kbd">←</span><span class="kbd">→</span><span style="color:#8594a7;font-size:13px;align-self:center">drive (or drag)</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>Start balancing</button></div>`, { onPrimary: begin });
 })();

@@ -4,6 +4,7 @@
      Scouting predictions and rank projection    assets/js/scout-model.js
      Calendar files and Google links             assets/js/ics.js
      Portfolio check scoring                     assets/js/portfolio-rules.js
+     Arcade wiring (pages, trophies, counts)     assets/js/site.js, trophies.js, tools/build_pages.py
      Robot calculators (drivetrain, encoders,    assets/js/robot-math.js
        mecanum, arm and lift)
    Usage: node tools/test_features.js */
@@ -176,6 +177,44 @@ test("Portfolio: word counts and sentences", () => {
   eq(PR.sentences("Our Robot\nThe intake grabs pixels fast. It never jams in testing."), ["Our Robot.", "The intake grabs pixels fast.", "It never jams in testing."].filter((s) => s.length > 20));
 });
 
+const DOC = ["Team 27254 Steel Surge\nEngineering Portfolio", ...PAGES.slice(1)], kinds = (d, re) => PR.formatChecks({ pages: DOC, team: "27254", ...d }).filter(([, t]) => re.test(t)).map(([k]) => k);
+test("Portfolio: the cover doesn't count, and 15 content pages is the limit (A201)", () => {
+  const pages = (n) => ["Team 27254", ...Array(n).fill("We tested the intake.")];
+  eq(kinds({ pages: pages(15) }, /content page/), ["ok"]); eq(kinds({ pages: pages(16) }, /content page/), ["bad"]);
+  const j = PR.judgedPages(pages(17)); eq([j[0], j[15] !== "", j[16], j[17]], ["", true, "", ""]);
+  eq(PR.hasCover(["word ".repeat(300), "x"]), false); eq(PR.hasCover(["Only page"]), false);
+});
+test("Portfolio: team number is needed on the cover only", () => { eq(kinds({}, /Team number/), ["ok"]); eq(kinds({ team: "11111" }, /team number/), ["bad"]); });
+test("Portfolio: paper size, file size, small text, links, and names", () => {
+  const sz = (w, h) => DOC.map(() => ({ w, h }));
+  eq(kinds({ sizes: sz(612, 792) }, /Letter/), ["ok"]); eq(kinds({ sizes: sz(842, 595) }, /Letter/), ["ok"]); eq(kinds({ sizes: sz(1440, 810) }, /Letter/), ["bad"]);
+  eq(kinds({ bytes: 16e6 }, /MB/), ["bad"]); eq(kinds({ bytes: 9e6 }, /MB/), ["ok"]);
+  eq(kinds({ fonts: DOC.map(() => ({ small: 200, total: 900 })) }, /10 pt/), ["warn"]);
+  const add = (t) => ({ pages: [...DOC, t] });
+  eq(kinds(add("See www.example.com for our video."), /links/), ["warn"]); eq(kinds({}, /links/), []);
+  eq(kinds(add("Alex Smith - Captain"), /full names/), ["warn"]); eq(kinds(add("Alex S. - Captain"), /full names/), []); eq(kinds(add("Drive Team: Captain and coach"), /full names/), []);
+  eq(kinds({ ...add("Alex Smith ran the demo."), roster: ["Alex Smith"] }, /full names/), ["bad"]);
+  eq(kinds(add("In 2024 we were rookies."), /before 2026/), ["info"]); eq(kinds(add("Our 2025–26 season."), /before 2026/), []);
+});
+test("Portfolio: award criteria match this season's manual", () => {
+  eq(PR.AWARDS.map((a) => a.name).sort(), ["Connect", "Control", "Design", "Innovate", "Reach", "Sustain", "Think"]);
+  eq(PR.AWARDS.filter((a) => a.portfolio).map((a) => a.id), ["think", "control"]);
+  const man = JSON.stringify(require(path.join(ROOT, "content/manuals/2026.json")));
+  for (const a of PR.AWARDS) ok(man.includes(`${a.sec} ${a.name} Award`), `${a.name} isn't section ${a.sec} in the manual`);
+  ok(man.includes("no more than 15 pages of content") && man.includes("less than 15MB") && man.includes("since January 1, 2026"), "A201 changed: update SEASON in portfolio-rules.js");
+  const { awards, inspire } = PR.checkAwards(DOC), think = awards.find((a) => a.id === "think"); eq([think.met, think.required], [1, 1]); ok(inspire[2].got.length === 1, "Think counts toward Inspire");
+  const blank = PR.checkAwards(["", ""]); ok(blank.awards.every((a) => a.met === 0), "a blank portfolio meets nothing");
+});
+test("Portfolio: the control table needs a challenge and a function for each part", () => {
+  const t = PR.controlTable(["", "Odometry tracks our position, which solves the problem of drifting. We have a color sensor."]);
+  eq(t.map((x) => [x.name, x.challenge.length, x.does.length]), [["Odometry", 1, 1], ["Color sensor", 0, 0]]);
+});
+test("Portfolio: vague claims and the fix-first order", () => {
+  const p = ["", "Our intake is really reliable and strong. We love it a lot as a team. The lift is much faster than before, at 2 seconds."]; eq(PR.vagueClaims(p).map((v) => v.page), [2]);
+  const { awards } = PR.checkAwards(p), todo = PR.priorities([["warn", "w"], ["bad", "b"]], awards, PR.AREAS.map((a) => PR.scoreArea(a, p, p)), PR.vagueClaims(p));
+  eq([todo[0].level, todo[0].text], ["Must fix", "b"]); ok(todo.some((x) => x.level === "Big win") && todo.length <= 6, "has award fixes and stays short");
+});
+
 /* ---------------- Robot calculators ---------------- */
 const RM = require(path.join(ROOT, "assets/js/robot-math.js"));
 test("Robot: motor specs match the makers' pages", () => {
@@ -241,6 +280,35 @@ test("Robot: arm torque at an angle and hold power", () => {
   near(up.need, flat.need * 0.5, 1e-9); near(up.flat, flat.need, 1e-12); near(flat.kG, flat.share, 1e-12);
   near(RM.arm({ m, length: 0.3, loadKg: 1, angle: 90 }).need, 0, 1e-9); near(RM.arm({ m, length: 0.3, loadKg: 1, angle: -60 }).need, up.need, 1e-9);
 });
+
+/* ---------------- Arcade: every game is fully wired up ---------------- */
+{
+  const fs = require("fs"), read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
+  const site = read("assets/js/site.js"), troph = read("assets/js/trophies.js"), build = read("tools/build_pages.py");
+  const games = [...site.slice(site.indexOf("const GAMES = ["), site.indexOf("];", site.indexOf("const GAMES = ["))).matchAll(/\{ id: "([a-z]+)"/g)].map((m) => m[1]);
+  const ids = JSON.parse(troph.match(/const GAME_IDS = (\[[^\]]*\])/)[1]);
+  const words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+  test("Arcade: every game has a page, a script, card art, trophies, and a 'more games' link", () => {
+    ok(games.length >= 13, `found only ${games.length} games in site.js`);
+    eq([...ids].sort(), [...games].sort(), "trophies.js GAME_IDS vs site.js GAMES:");
+    const noArt = games.filter((g) => !site.includes(`id === "${g}"`));
+    ok(noArt.length <= 1, `only one game can use the default card art; these have none: ${noArt.join(", ")}`);
+    for (const g of games) {
+      ok(fs.existsSync(path.join(ROOT, "arcade", `${g}.html`)), `arcade/${g}.html is missing (run tools/build_pages.py)`);
+      ok(fs.existsSync(path.join(ROOT, "assets/js/arcade", `${g}.js`)), `assets/js/arcade/${g}.js is missing`);
+      ok(new RegExp(`\\["[a-z0-9-]+", "${g}", "(bronze|silver|gold)"`).test(troph), `${g} has no trophies`);
+      ok(build.includes(`("${g}", "`), `${g} is missing from ALL_GAMES in build_pages.py`);
+    }
+  });
+  test("Arcade: page text and the Arcade Regular trophy use the right number of games", () => {
+    const n = words[games.length];
+    ok(troph.includes(`Play all ${n} arcade games`), `trophies.js should say "Play all ${n} arcade games"`);
+    ok(new RegExp(`${n[0].toUpperCase() + n.slice(1)} original`).test(build), `build_pages.py should say "${n[0].toUpperCase() + n.slice(1)} original"`);
+  });
+  test("Arcade: every game explains its game-controller buttons", () => {
+    for (const g of games) ok(/game\.padHelp = "[^"]{8,}"/.test(read(`assets/js/arcade/${g}.js`)), `${g}.js should set game.padHelp (shown on the page and when a controller connects)`);
+  });
+}
 
 /* ---------------- Report ---------------- */
 console.log(failures.length ? `\nFeature tests: ${passed} passed, ${failures.length} failed\n\n  ✗ ${failures.join("\n  ✗ ")}\n` : `Feature tests: ${passed} passed, 0 failed.`);

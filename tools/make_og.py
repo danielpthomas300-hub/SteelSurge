@@ -22,7 +22,7 @@ PAGES = {
     "calculator": ("Match tools", "Score any FTC match, and scout events with live stats."),
     "codelab": ("Code Lab", "Free FTC programming practice: debug, write, and drive a robot."),
     "media": ("Videos & updates", "Builds, matches, and moments from the build room."),
-    "arcade": ("The Arcade", "Thirteen original robot games you can play in your browser."),
+    "arcade": ("The Arcade", "Fifteen original robot games you can play in your browser."),
     "sponsors": ("Power the surge", "Sponsor a student robotics team in Kennett Square, PA."),
     "contact": ("Get in touch", "Sponsorship, joining the team, demos, or just a question."),
     "trophies": ("Trophy case", "Earn trophies by exploring the site and playing the arcade."),

@@ -17,6 +17,10 @@
   const SPOTS = [[-0.42, 0.32], [0.42, 0.32], [0.0, -0.62], [-0.28, -0.05], [0.28, -0.05], [0.0, 0.3]];
 
   const game = new Game({ id: "pitcrew", width: W, height: H });
+
+  game.padHelp = "A, B, X and Y pick tools 1 to 4.";
+
+  game.padKeys = { 0: "1", 1: "2", 2: "3", 3: "4" };
   game.difficultyNote = "Higher levels give each robot less time before its match starts.";
   let s;
 
@@ -97,7 +101,7 @@
       <span class="kicker">Pit closed</span>
       <h2>${s.fixed >= 25 ? "Legendary pit crew" : s.fixed >= 12 ? "Solid shift" : "Rough day in the pit"}</h2>
       <div class="big-score">${s.score.toLocaleString()}</div>
-      <p>${s.fixed} robot${s.fixed === 1 ? "" : "s"} sent back out · best combo ×${s.bestCombo}</p>
+      <p>${s.fixed} robot${s.fixed === 1 ? "" : "s"} sent back out · best combo ×${s.bestCombo} · ${window.Arcade.levelName()}</p>
       ${isRecord ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Open the pit again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
   }
@@ -199,7 +203,7 @@
 
   /* ---------------- Input ---------------- */
   const tray = document.getElementById("tool-tray");
-  tray.innerHTML = TOOLS.map((t, i) => `<button type="button" class="tool-btn" data-tool="${i}" style="--tool:${t.color}" aria-label="${t.name} (key ${t.key})"><canvas width="64" height="64" aria-hidden="true"></canvas><span>${t.name}</span><kbd>${t.key}</kbd></button>`).join("");
+  tray.innerHTML = TOOLS.map((t, i) => `<button type="button" class="tool-btn" data-tool="${i}" style="--tool:${t.color}" title="${t.name} (key ${t.key})"><canvas width="64" height="64" aria-hidden="true"></canvas><span>${t.name}</span><kbd>${t.key}</kbd></button>`).join("");
   tray.querySelectorAll("canvas").forEach((cv, i) => { const x = cv.getContext("2d"); drawTool(x, TOOLS[i].id, 32, 32, 24, TOOLS[i].color); });
   tray.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); Sound.ensure(); useTool(+b.dataset.tool); }));
   game.onKey = (e) => { const i = ["1", "2", "3", "4"].indexOf(e.key); if (i >= 0) useTool(i); };
@@ -212,6 +216,6 @@
     <span class="kicker">Steel Surge Arcade</span>
     <h2>Pit Crew</h2>
     <p>Robots roll into the pit between matches with broken parts. Grab the right tool for every glowing fault before the match timer runs out. Three missed matches and the pit closes.</p>
-    <div class="keys"><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span><span class="kbd">4</span><span style="color:#67768a;font-size:13px;align-self:center">or tap the tools</span></div>
+    <div class="keys"><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span><span class="kbd">4</span><span style="color:#8594a7;font-size:13px;align-self:center">or tap the tools</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>Open the pit</button></div>`, { onPrimary: begin });
 })();

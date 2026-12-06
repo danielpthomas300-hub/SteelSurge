@@ -63,7 +63,7 @@ A static site: plain HTML, CSS, and JavaScript. No server, no database, no month
 |---|---|---|
 | **Code Lab**: coding, CAD, and outreach lessons; debug questions; drills; robot challenges with a simulated field (autonomous + TeleOp) | `codelab.html` | `assets/js/codelab-data.js`, then run `node tools/test_codelab.js` |
 | **Match tools**: score calculator for every game since 2017–18, plus event scouting (FTCScout stats, notes, pick list) | `calculator.html` | Point values: `assets/js/calc-data.js`. Scouting: `assets/js/scouting.js` |
-| **Arcade**: 13 games with 5 difficulty levels, trophies, and a weekly challenge | `arcade.html`, `arcade/` | `assets/js/arcade/` (shared engine: `kit.js`) |
+| **Arcade**: 15 games with 5 difficulty levels, trophies, and a weekly challenge | `arcade.html`, `arcade/` | `assets/js/arcade/` (shared engine: `kit.js`) |
 | **FTC page**: every game since 2017–18 with a 3D field | `ftc.html` | `content/seasons.json`, `assets/js/fields3d.js`, `tools/ftc_page.html` |
 | **Steel AI**: answers questions from the site's content and the official game manuals | every page | `assets/js/steel-ai.js` (`BASICS` list), `content/manuals/` |
 | **Trophies**: 98 trophies, saved per browser | `trophies.html` | `assets/js/trophies.js` |

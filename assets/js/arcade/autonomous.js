@@ -66,6 +66,8 @@
     G: { label: "Grab", color: C.amber, icon: "✋" }, S: { label: "Score", color: C.ok, icon: "★" }, 2: { label: "Repeat ×2", color: C.steelHi, icon: "×2" }, 3: { label: "Repeat ×3", color: C.steelHi, icon: "×3" },
   };
   const game = new Game({ id: "autonomous", width: W, height: H, pausable: false });
+  game.padHelp = "D-pad adds Forward/Left/Right, X adds Grab, Y adds Score, B deletes, A runs.";
+  game.padKeys = { 0: "Enter", 2: "g", 3: "s", 4: null, 5: null };
   game.puzzle = true;
   game.difficultyNote = "Sets how many blocks you may use and how much the hints reveal. Super Easy hints show the whole program; Extreme has no hints, allows only par blocks, and gives you 3 runs per level.";
   const prog$ = store.get("ss-auto-progress", { stars: {}, last: 0 });

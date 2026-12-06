@@ -181,7 +181,57 @@
     state = load(season);
     $("#calc-opp").value = state.opp;
     const u = new URL(location.href); u.searchParams.set("season", season.year); u.hash = ""; history.replaceState(null, "", u);
-    renderSeason();
+    renderSeason(); renderLog();
+  }
+
+
+  /* ---------------- Practice log: saved runs for this season, with average, best, and trend ---------------- */
+  const LOG = (y) => `ss-calc-log-${y}`, LOG_MAX = 200;
+  const getLog = () => store.get(LOG(season.year), []);
+  function logRun(label) {
+    const r = compute(), log = getLog();
+    log.push({ at: Date.now(), label: String(label || "").trim().slice(0, 40), total: r.total, by: r.by, state: JSON.parse(JSON.stringify(state)) });
+    store.set(LOG(season.year), log.slice(-LOG_MAX)); renderLog();
+    window.SS?.toast?.(`Saved: ${r.total} points`);
+  }
+  function spark(vals) {
+    if (vals.length < 2) return "";
+    const w = 240, h = 48, mx = Math.max(...vals, 1), step = w / (vals.length - 1);
+    const pts = vals.map((v, i) => `${(i * step).toFixed(1)},${(h - 4 - (v / mx) * (h - 8)).toFixed(1)}`).join(" ");
+    return `<svg class="calc-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Scores over time, from ${vals[0]} to ${vals[vals.length - 1]}"><polyline points="${pts}" fill="none" stroke="var(--surge)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function renderLog() {
+    const body = $("#calc-log-body"); if (!body) return;
+    const log = getLog();
+    if (!log.length) { body.innerHTML = `<p class="fine">Score a practice run, then save it here to track your average, best, and whether you're improving.</p>`; return; }
+    const t = log.map((x) => x.total), avg = (a) => Math.round(a.reduce((p, c) => p + c, 0) / a.length);
+    const recent = t.slice(-5), before = t.slice(-10, -5);
+    const trend = before.length ? avg(recent) - avg(before) : null;
+    const fmt = (at) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    body.innerHTML = `
+      <div class="calc-log-stats"><div><b>${log.length}</b><span>runs</span></div><div><b>${avg(t)}</b><span>average</span></div><div><b>${Math.max(...t)}</b><span>best</span></div>
+        <div><b class="${trend > 0 ? "up" : trend < 0 ? "down" : ""}">${trend == null ? "–" : (trend > 0 ? "+" : "") + trend}</b><span>last 5 vs 5 before</span></div></div>
+      ${spark(t.slice(-30))}
+      <ol class="calc-log-list" reversed>${log.slice().reverse().slice(0, 8).map((x, i) => { const idx = log.length - 1 - i; return `<li><span>${fmt(x.at)}${x.label ? ` · ${esc(x.label)}` : ""}</span><b>${x.total}</b>
+        <button type="button" class="calc-log-btn" data-log-load="${idx}" aria-label="Load this run into the calculator">Load</button><button type="button" class="calc-log-btn" data-log-del="${idx}" aria-label="Delete this run">×</button></li>`; }).join("")}</ol>
+      ${log.length > 8 ? `<p class="fine">Showing the newest 8 of ${log.length}. Download the CSV for all of them.</p>` : ""}
+      <div class="calc-log-actions"><button type="button" class="btn ghost sm" data-log-csv>Download CSV</button><button type="button" class="btn ghost sm" data-log-clear>Clear log</button></div>`;
+  }
+  function wireLog() {
+    $("#calc-log-form")?.addEventListener("submit", (e) => { e.preventDefault(); const inp = $("#calc-log-label"); logRun(inp.value); inp.value = ""; });
+    $("#calc-log-body")?.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const log = getLog();
+      if (b.dataset.logLoad != null) { const x = log[+b.dataset.logLoad]; if (!x) return; store.set(KEY(season.year), x.state); state = load(season); $("#calc-opp").value = state.opp; renderSeason(); window.SS?.toast?.(`Loaded the ${x.total}-point run`); }
+      else if (b.dataset.logDel != null) { log.splice(+b.dataset.logDel, 1); store.set(LOG(season.year), log); renderLog(); }
+      else if ("logClear" in b.dataset) { if (confirm(`Delete all ${log.length} saved runs for ${seasonLabel(season.year)}? This can't be undone.`)) { store.set(LOG(season.year), []); renderLog(); } }
+      else if ("logCsv" in b.dataset) {
+        const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+        const rows = [["date", "label", "total", "auto", "teleop", "endgame"], ...log.map((x) => [new Date(x.at).toISOString().slice(0, 16).replace("T", " "), x.label, x.total, x.by.auto, x.by.teleop, x.by.end])];
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
+        a.download = `practice-log-${season.year}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+    });
   }
 
   /* ---------------- Saving and sharing ---------------- */
@@ -213,7 +263,7 @@
     if (shared) { store.set(KEY(season.year), shared); }
     state = load(season);
     $("#calc-opp").value = state.opp;
-    wire(); renderSeason();
+    wire(); wireLog(); renderSeason(); renderLog();
     if (shared) { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => window.SS?.toast?.("Showing a shared score"), 300); }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();

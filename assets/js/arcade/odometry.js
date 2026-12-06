@@ -11,6 +11,11 @@
   const ARROW = { U: "↑", D: "↓", L: "←", R: "→" };
 
   const game = new Game({ id: "odometry", width: W, height: H, pausable: false });
+
+  game.padHelp = "D-pad enters steps, X replays the path.";
+  game.bestHud = null;
+
+  game.padKeys = { 2: "q" };
   game.difficultyNote = "Higher levels play the route faster, start with longer routes, and give fewer strikes and replays. Super Easy leaves faint markers on the route while you drive.";
   let s;
 
@@ -184,6 +189,6 @@
   game.setMessage("Watch the route, then drive it from memory.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Odometry</h2>
     <p>Real robots use odometry pods to track exactly where they've driven. This time, your memory is the odometry. Watch the robot drive a route, then drive the same route yourself. Each route you finish is one step longer.</p>
-    <div class="keys"><span class="kbd">←</span><span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">→</span><span style="color:#67768a;font-size:13px;align-self:center">drive (or swipe)</span><span class="kbd">Q</span><span style="color:#67768a;font-size:13px;align-self:center">replay</span></div>
+    <div class="keys"><span class="kbd">←</span><span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">→</span><span style="color:#8594a7;font-size:13px;align-self:center">drive (or swipe)</span><span class="kbd">Q</span><span style="color:#8594a7;font-size:13px;align-self:center">replay</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>Start</button></div>`, { onPrimary: begin });
 })();

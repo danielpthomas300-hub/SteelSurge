@@ -347,6 +347,8 @@
 
   /* ---------------- Game state ---------------- */
   const game = new Game({ id: "kilovolt", width: W, height: H0, pausable: false });
+  game.padHelp = "Start pauses. Kilovolt needs a keyboard for typing.";
+  game.padKeys = { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null, 8: null, 12: null, 13: null, 14: null, 15: null };
   game.puzzle = true;
   game.difficultyNote = "Sets the answer timer: 60 seconds on Super Easy down to 12 on Extreme. Super Easy and Easy also offer a hint on each prompt.";
   // Text game: let the stage grow with its content instead of a fixed shape

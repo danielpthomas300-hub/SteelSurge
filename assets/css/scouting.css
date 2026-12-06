@@ -37,7 +37,7 @@
 
 .sc-views { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow-x: auto; scrollbar-width: none; }
 .sc-views button { flex: 1; min-width: max-content; padding: 9px 14px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; }
-.sc-views button[aria-selected="true"] { background: var(--surge); color: #04121f; }
+.sc-views button[aria-selected="true"] { background: var(--surge); color: var(--surge-ink); }
 .sc-tools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
 .sc-tools .input { max-width: 300px; }
 .sc-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); cursor: pointer; }
@@ -85,7 +85,7 @@
 @media (max-width: 680px) { .sc-match { grid-template-columns: 1fr; } .sc-mlabel { grid-auto-flow: column; justify-content: space-between; padding: 2px 6px; } }
 
 /* Team dialog */
-.sc-dialog { border: 1px solid var(--line-2); border-radius: 20px; background: var(--surface); color: var(--text); padding: 0; width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-shadow: var(--shadow-lg); }
+.sc-dialog { border: 1px solid var(--line-2); border-radius: 20px; background: var(--surface); color: var(--text); padding: 0; width: min(600px, calc(calc(100vw / var(--z, 1)) - 24px)); max-height: calc(calc(100dvh / var(--z, 1)) - 24px); box-shadow: var(--shadow-lg); }
 .sc-dialog::backdrop { background: rgba(3, 6, 10, .6); backdrop-filter: blur(3px); }
 .sc-dlg { display: grid; gap: 14px; padding: 20px clamp(16px, 3vw, 24px) 22px; }
 .sc-dlg header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -107,7 +107,7 @@
 .sc-toggle.want.on svg { fill: currentColor; }
 .sc-toggle.avoid.on { color: var(--danger); border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .sc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.sc-dlg .chip.on { background: var(--surge); color: #04121f; border-color: var(--surge); }
+.sc-dlg .chip.on { background: var(--surge); color: var(--surge-ink); border-color: var(--surge); }
 .sc-rate { display: flex; gap: 2px; }
 .sc-rate button { width: 36px; height: 36px; border: 0; background: none; color: var(--line-2); cursor: pointer; border-radius: 8px; }
 .sc-rate button svg { width: 24px; height: 24px; }

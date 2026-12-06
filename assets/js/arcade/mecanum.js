@@ -33,6 +33,12 @@
   });
 
   const game = new Game({ id: "mecanum", width: W, height: H });
+
+  game.padHelp = "Left stick strafes, right stick turns (just like a real FTC gamepad). X switches drive mode, Y restarts.";
+
+  game.padKeys = { 2: "v", 3: "r" };
+
+  game.padStick = false;
   game.difficultyNote = "Sets the cone penalty: none on Super Easy, up to 3 seconds per touch on Extreme.";
   const prog = store.get("ss-mecanum", { best: {}, last: 0, mode: "field" });
   let s, ci = prog.last || 0, joy = null, turnBtn = 0;
@@ -101,6 +107,9 @@
     let turn = (k.has("ArrowRight") || k.has("e") || k.has("E") ? 1 : 0) - (k.has("ArrowLeft") || k.has("q") || k.has("Q") ? 1 : 0) + turnBtn;
     if (k.has("ArrowUp")) iy -= 1; if (k.has("ArrowDown")) iy += 1;
     if (joy?.active) { ix = joy.vx; iy = joy.vy; }
+    // Game controller: left stick strafes (analog), right stick turns, like a real FTC drive
+    const gp = game.pad; if (gp.active && (gp.lx || gp.ly)) { ix = gp.lx; iy = gp.ly; }
+    if (gp.active && gp.rx) turn += gp.rx;
     const mag = Math.hypot(ix, iy); if (mag > 1) { ix /= mag; iy /= mag; }
     // robot-centric: rotate the input by the heading (W = robot's front)
     if (prog.mode === "robot") { const c = Math.cos(s.h), sn = Math.sin(s.h); [ix, iy] = [ix * c - iy * sn, ix * sn + iy * c]; }
@@ -211,7 +220,7 @@
   game.setHudBest("—");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Mecanum Rush</h2>
     <p>Our robot drives on mecanum wheels, which can roll in any direction, including sideways. Drive through every gate in order as fast as you can. Cones cost you a second, and your best run comes back as a ghost to race.</p>
-    <div class="keys"><span class="kbd">W A S D</span><span style="color:#67768a;font-size:13px;align-self:center">drive</span><span class="kbd">← →</span><span style="color:#67768a;font-size:13px;align-self:center">turn</span><span class="kbd">V</span><span style="color:#67768a;font-size:13px;align-self:center">drive mode</span></div>
+    <div class="keys"><span class="kbd">W A S D</span><span style="color:#8594a7;font-size:13px;align-self:center">drive</span><span class="kbd">← →</span><span style="color:#8594a7;font-size:13px;align-self:center">turn</span><span class="kbd">V</span><span style="color:#8594a7;font-size:13px;align-self:center">drive mode</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>${any ? `Drive course ${ci + 1}` : "Start course 1"}</button><button class="btn" data-courses>Courses</button></div>`, { onPrimary: () => load(ci) });
   game.overlay.querySelector("[data-courses]").addEventListener("click", () => { Sound.select(); showCourses(); });
 })();

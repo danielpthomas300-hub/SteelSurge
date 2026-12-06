@@ -9,6 +9,8 @@
   const LAUNCH = { x: 132, y: GROUND - 74 };
 
   const game = new Game({ id: "flywheel", width: W, height: H });
+
+  game.padHelp = "D-pad or left stick aims (up/down for angle, left/right for speed), A fires.";
   game.difficultyNote = "Higher levels bring stronger wind and a shorter aiming guide. Extreme has no guide at all.";
   let s;
   const aim = { angle: 48, power: 0.7 };
@@ -62,7 +64,7 @@
     const isRecord = game.submitBest(s.score, `${s.score.toLocaleString()} pts`);
     if (!isRecord) s.made >= 5 ? Sound.win() : Sound.gameOver();
     game.showOverlay(`<span class="kicker">Round over</span><h2>${s.made >= 8 ? "Sharpshooter!" : s.made >= 5 ? "Nice shooting" : "Keep tuning"}</h2>
-      <div class="big-score">${s.score.toLocaleString()}</div><p>${s.made}/10 shots scored · best streak ${s.bestStreak}</p>
+      <div class="big-score">${s.score.toLocaleString()}</div><p>${s.made}/10 shots scored · best streak ${s.bestStreak} · ${window.Arcade.levelName()}</p>
       ${isRecord ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Another round</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
   }
@@ -171,6 +173,6 @@
   game.setMessage("Aim with ↑ ↓ (hood) and ← → (flywheel speed), then press Space to launch.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Flywheel</h2>
     <p>Our robot scores by launching balls with a spinning flywheel and an adjustable hood. Now it's your turn: tune the angle and speed, read the wind, and land pollen in the hive. You get 10 shots per round.</p>
-    <div class="keys"><span class="kbd">↑↓</span><span style="color:#67768a;font-size:13px;align-self:center">hood</span><span class="kbd">←→</span><span style="color:#67768a;font-size:13px;align-self:center">speed</span><span class="kbd">Space</span><span style="color:#67768a;font-size:13px;align-self:center">launch</span></div>
+    <div class="keys"><span class="kbd">↑↓</span><span style="color:#8594a7;font-size:13px;align-self:center">hood</span><span class="kbd">←→</span><span style="color:#8594a7;font-size:13px;align-self:center">speed</span><span class="kbd">Space</span><span style="color:#8594a7;font-size:13px;align-self:center">launch</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>Start round</button></div>`, { onPrimary: begin });
 })();

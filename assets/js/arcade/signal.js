@@ -8,6 +8,8 @@
   const W = 960, H = 540, TS = 46, LIGHT = 1.9, PING_MAX = 7.5, PING_SPEED = 15, PING_COOLDOWN = 1.1, REVEAL_TIME = 3.2;
 
   const game = new Game({ id: "signal", width: W, height: H });
+
+  game.padHelp = "A pings, X drops a decoy.";
   game.difficultyNote = "Higher levels add more drones, and they move faster.";
   let s, joy = null;
 
@@ -160,7 +162,7 @@
     setTimeout(() => {
       game.stop();
       game.showOverlay(`<span class="kicker">Signal lost</span><h2>A drone found you</h2><div class="big-score">${s.score.toLocaleString()}</div>
-        <p>Reached floor ${s.floor} · ${s.got}/3 cores on this floor</p>
+        <p>Reached floor ${s.floor} · ${s.got}/3 cores on this floor · ${window.Arcade.levelName()}</p>
         ${isRecord ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
         <div class="overlay-actions"><button class="btn primary" data-primary>Reboot and try again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
     }, 800);
@@ -275,6 +277,6 @@
     <span class="kicker">Steel Surge Arcade</span>
     <h2>Signal Lost</h2>
     <p>Surge is lost in a dark factory. Ping to light up the walls around you, but every ping can be heard, and the security drones will come looking. Grab 3 data cores, then find the exit.</p>
-    <div class="keys"><span class="kbd">←↑↓→</span><span style="color:#67768a;font-size:13px;align-self:center">move</span><span class="kbd">Space</span><span style="color:#67768a;font-size:13px;align-self:center">ping</span><span style="color:#67768a;font-size:13px;align-self:center">· touch: drag to move, tap to ping</span></div>
+    <div class="keys"><span class="kbd">←↑↓→</span><span style="color:#8594a7;font-size:13px;align-self:center">move</span><span class="kbd">Space</span><span style="color:#8594a7;font-size:13px;align-self:center">ping</span><span style="color:#8594a7;font-size:13px;align-self:center">· touch: drag to move, tap to ping</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>Enter the factory</button></div>`, { onPrimary: begin });
 })();

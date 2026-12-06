@@ -65,6 +65,10 @@
   const DIRS = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
 
   const game = new Game({ id: "gridlock", width: W, height: H, pausable: false });
+
+  game.padHelp = "D-pad moves, B undoes, X hints, Y restarts, Back opens levels.";
+
+  game.padKeys = { 2: "h" };
   game.puzzle = true;
   game.difficultyNote = "Super Easy shows the next best move after every move. Medium allows 3 hints per level, Hard allows 1 and adds a move limit, and Extreme has no hints, no undo, and a tight move limit.";
   const prog = store.get("ss-gridlock-progress", { stars: {}, last: 0 });
@@ -321,7 +325,7 @@
     <span class="kicker">Steel Surge Arcade</span>
     <h2>Gridlock</h2>
     <p>Every robot moves at the same time and slides until it hits something. Get each robot onto the charging pad of its color.</p>
-    <div class="keys"><span class="kbd">←</span><span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">→</span><span style="color:#67768a;font-size:13px;align-self:center">or swipe</span><span class="kbd">Z</span><span style="color:#67768a;font-size:13px;align-self:center">undo</span></div>
+    <div class="keys"><span class="kbd">←</span><span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">→</span><span style="color:#8594a7;font-size:13px;align-self:center">or swipe</span><span class="kbd">Z</span><span style="color:#8594a7;font-size:13px;align-self:center">undo</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>${isNew ? "Start" : `Continue · level ${li + 1}`}</button>${isNew ? "" : '<button class="btn" data-act-levels>Levels</button>'}</div>`, { onPrimary: () => load(li) });
   game.overlay.querySelector("[data-act-levels]")?.addEventListener("click", () => { Sound.select(); showLevels(); });
 })();

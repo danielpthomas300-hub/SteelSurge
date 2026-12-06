@@ -100,6 +100,7 @@
   const W = 960, H = 620, TICK = 0.13;
   const KEY_COLORS = { a: C.surge, b: C.amber, c: C.violet };
   const game = new Game({ id: "echo", width: W, height: H, pausable: false });
+  game.padHelp = "D-pad moves, A waits, B undoes, Y rewinds, Back opens levels.";
   game.puzzle = true;
   game.difficultyNote = "Super Easy and Easy give each loop extra battery. Hard limits how many loops you get, and Extreme limits loops even more and turns off undo.";
   const prog = store.get("ss-echo-progress", { done: {}, last: 0 });
@@ -357,7 +358,7 @@
     <span class="kicker">Steel Surge Arcade</span>
     <h2>Echo</h2>
     <p>Every time you rewind, your last loop becomes an <b>echo</b> — a ghost robot that repeats exactly what you did. Use echoes to hold plates and open doors, then escape.</p>
-    <div class="keys"><span class="kbd">←↑↓→</span><span style="color:#67768a;font-size:13px;align-self:center">move</span><span class="kbd">Space</span><span style="color:#67768a;font-size:13px;align-self:center">wait</span><span class="kbd">R</span><span style="color:#67768a;font-size:13px;align-self:center">rewind</span><span class="kbd">Z</span><span style="color:#67768a;font-size:13px;align-self:center">undo</span></div>
+    <div class="keys"><span class="kbd">←↑↓→</span><span style="color:#8594a7;font-size:13px;align-self:center">move</span><span class="kbd">Space</span><span style="color:#8594a7;font-size:13px;align-self:center">wait</span><span class="kbd">R</span><span style="color:#8594a7;font-size:13px;align-self:center">rewind</span><span class="kbd">Z</span><span style="color:#8594a7;font-size:13px;align-self:center">undo</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>${isNew ? "Start" : `Continue · level ${li + 1}`}</button>${isNew ? "" : '<button class="btn" data-lv>Levels</button>'}</div>`, { onPrimary: () => load(li) });
   game.overlay.querySelector("[data-lv]")?.addEventListener("click", () => { Sound.select(); showLevels(); });
 })();

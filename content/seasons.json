@@ -8,11 +8,11 @@
       "theme": "FIRST CANOPY",
       "tagline": "Collect pollen and nectar, tip the hive, and claim the flowers.",
       "summary": "BIOBUZZ celebrates the natural world. Robots collect yellow POLLEN and alliance-colored NECTAR, launch them into their alliance's HIVE to make it tip, and race to claim the FLOWERS around the field in the final minute.",
-      "objective": "Score more points than the other alliance by tipping your HIVE as many times as possible, filling FLOWERS, stocking your GARDEN, and parking in your LOADING ZONE.",
+      "objective": "Score more points than the other alliance by tipping your HIVE as many times as possible, owning FLOWERS in the final minute, filling your GARDEN, and parking in your LOADING ZONE.",
       "periods": {
-        "auto": "Robots start touching four preloaded POLLEN. They can collect POLLEN from the FLOWERS and launch into the upward-facing CELL of their HIVE. A HIVE TIP completed before driver control starts is scored as an autonomous achievement, and robots earn points for leaving the wall and parking.",
-        "teleop": "Drivers keep launching POLLEN and NECTAR into their HIVE. Every TIP flips the HIVE so the other CELL faces up, earns points, and unlocks one more NECTAR from the alliance's supply. Robots also move POLLEN and NECTAR into their alliance's GARDEN.",
-        "endgame": "With one minute left, FLOWER scoring opens. Alliances race to place their NECTAR on top of each FLOWER to own it, and every POLLEN and NECTAR inside an owned FLOWER scores for the owner. Robots finish by parking in their LOADING ZONE."
+        "auto": "Each robot starts touching four preloaded POLLEN. For 30 seconds with no driver input, robots leave the wall, launch into the upward-facing CELL of their HIVE, and can pull more POLLEN from the bottom of the FLOWERS. A HIVE TIP finished before driver control starts counts in autonomous, and robots can park in their LOADING ZONE.",
+        "teleop": "Drivers keep launching POLLEN and NECTAR into the upward CELL of their HIVE. Every TIP flips the HIVE so the other CELL faces up, scores 20 points, and lets the alliance bring one of its five staged NECTAR onto the field. Robots also push POLLEN and NECTAR into their GARDEN, which either alliance can add to or empty.",
+        "endgame": "With one minute left, FLOWER scoring unlocks and all remaining NECTAR can enter the field. Robots drop elements into the top of each FLOWER. The alliance with the top-most NECTAR of its color owns that FLOWER and scores every POLLEN and NECTAR inside it, and the alliance with the bottom-most NECTAR earns a bonus. Robots finish by parking in their LOADING ZONE."
       },
       "elements": [
         { "name": "HIVE structure", "detail": "A frame in the center of the field holds a red HIVE and a blue HIVE on pivots about 44 in. above the tiles. Each HIVE has two CELLS (openings about 20 × 14 in.) and rests with one CELL facing up." },
@@ -262,7 +262,7 @@
       "elements": [
         { "name": "LANDER", "detail": "The structure at the center of the field with two cargo holds and latch points." },
         { "name": "CRATERS", "detail": "Two curved rims in opposite corners filled with minerals." },
-        { "name": "MINERALS", "detail": "90 gold cubes and 60 silver balls." },
+        { "name": "MINERALS", "detail": "Gold cubes and silver balls, piled in the craters and handed in by human players." },
         { "name": "SAMPLE FIELDS", "detail": "Three minerals in front of each lander side; one is gold." },
         { "name": "DEPOTS", "detail": "Taped squares in opposite corners where team markers are claimed." }
       ],
@@ -281,9 +281,9 @@
       "year": 2017,
       "name": "RELIC RECOVERY",
       "presenter": "",
-      "theme": "",
+      "theme": "FIRST POWER UP",
       "tagline": "Fill the cryptobox with glyphs and rescue the relics.",
-      "summary": "RELIC RECOVERY is an archaeology adventure. Robots stack GLYPHS (brown and gray cubes) into four-column CRYPTOBOXES, knock off the right JEWEL, carry RELICS over the wall into recovery zones, and balance on stones at the end.",
+      "summary": "RELIC RECOVERY is an archaeology adventure. Robots stack GLYPHS (brown and gray cubes) into CRYPTOBOXES (three columns wide, four rows tall), knock off the right JEWEL, carry RELICS over the wall into recovery zones, and balance on stones at the end.",
       "objective": "Outscore the other alliance by scoring GLYPHS, completing rows, columns, and ciphers in the CRYPTOBOX, recovering RELICS, and balancing.",
       "periods": {
         "auto": "Robots knock the opposing alliance's JEWEL off the platform, read a pictograph to learn the correct cryptobox column (the key), score a glyph there, and park in the SAFE ZONE.",
@@ -291,8 +291,8 @@
         "endgame": "Robots carry RELICS over the wall into recovery zones 1, 2, or 3 (upright for a bonus) and balance on their BALANCING STONE."
       },
       "elements": [
-        { "name": "CRYPTOBOXES", "detail": "Four-column, three-row boxes on the side and audience walls." },
-        { "name": "GLYPHS", "detail": "48 six-inch cubes in brown and gray." },
+        { "name": "CRYPTOBOXES", "detail": "Three-column, four-row boxes that hold up to 12 glyphs, placed along the side and audience walls." },
+        { "name": "GLYPHS", "detail": "Six-inch foam cubes in brown and gray." },
         { "name": "RELICS", "detail": "Figurines that robots lift over the perimeter wall into the recovery zones." },
         { "name": "JEWELS", "detail": "Red and blue balls on a platform; robots must knock off the opponent's color." },
         { "name": "BALANCING STONES", "detail": "Raised alliance-colored platforms where robots start and balance at the end." }

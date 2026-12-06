@@ -20,22 +20,22 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preload" href="./assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./assets/css/site.css?v=9033c66f">
-  <link rel="stylesheet" href="./assets/css/scouting.css?v=9033c66f">
-  <link rel="stylesheet" href="./assets/css/portfolio.css?v=9033c66f">
-  <link rel="stylesheet" href="./assets/css/robot.css?v=9033c66f">
+  <link rel="stylesheet" href="./assets/css/site.css?v=f42379d1">
+  <link rel="stylesheet" href="./assets/css/scouting.css?v=f42379d1">
+  <link rel="stylesheet" href="./assets/css/portfolio.css?v=f42379d1">
+  <link rel="stylesheet" href="./assets/css/robot.css?v=f42379d1">
   <script>try{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){if(a[k])h.classList.add("a11y-"+k)});if(a.calm)h.classList.add("no-motion")}catch(e){document.documentElement.dataset.theme="dark"}</script>
-  <script src="./assets/js/site.js?v=9033c66f" defer></script>
-  <script src="./assets/js/trophies.js?v=9033c66f" defer></script>
+  <script src="./assets/js/site.js?v=f42379d1" defer></script>
+  <script src="./assets/js/trophies.js?v=f42379d1" defer></script>
 
-  <script src="./assets/js/calc-data.js?v=9033c66f" defer></script>
-  <script src="./assets/js/calculator.js?v=9033c66f" defer></script>
-  <script src="./assets/js/scout-model.js?v=9033c66f" defer></script>
-  <script src="./assets/js/scouting.js?v=9033c66f" defer></script>
-  <script src="./assets/js/portfolio-rules.js?v=9033c66f" defer></script>
-  <script src="./assets/js/portfolio.js?v=9033c66f" defer></script>
-  <script src="./assets/js/robot-math.js?v=9033c66f" defer></script>
-  <script src="./assets/js/robot-calc.js?v=9033c66f" defer></script>
+  <script src="./assets/js/calc-data.js?v=f42379d1" defer></script>
+  <script src="./assets/js/calculator.js?v=f42379d1" defer></script>
+  <script src="./assets/js/scout-model.js?v=f42379d1" defer></script>
+  <script src="./assets/js/scouting.js?v=f42379d1" defer></script>
+  <script src="./assets/js/portfolio-rules.js?v=f42379d1" defer></script>
+  <script src="./assets/js/portfolio.js?v=f42379d1" defer></script>
+  <script src="./assets/js/robot-math.js?v=f42379d1" defer></script>
+  <script src="./assets/js/robot-calc.js?v=f42379d1" defer></script>
 </head>
 <body data-page="calculator">
   <noscript><div class="noscript">This site needs JavaScript for live stats and games. You can still reach us at <a href="mailto:surgesteel1@gmail.com">surgesteel1@gmail.com</a>.</div></noscript>
@@ -57,10 +57,11 @@
           <button type="button" role="tab" class="mt-tab" id="mt-tab-port" aria-controls="mt-port" aria-selected="false" data-mt="port"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 14l2 2 4-4"/></svg><span><b>Portfolio check</b><small>Get ready for judging</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-bot" aria-controls="mt-bot" aria-selected="false" data-mt="bot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span><b>Robot calculators</b><small>Gearing, encoders, mecanum, arms</small></span></button>
         </div>
-        <div id="mt-scout" role="tabpanel" aria-labelledby="mt-tab-scout" hidden><div id="scout"><noscript><p>Scouting needs JavaScript.</p></noscript></div></div>
-        <div id="mt-port" role="tabpanel" aria-labelledby="mt-tab-port" hidden><div id="portfolio"><noscript><p>The portfolio check needs JavaScript.</p></noscript></div></div>
-        <div id="mt-bot" role="tabpanel" aria-labelledby="mt-tab-bot" hidden><div id="robotcalc"><noscript><p>The robot calculators need JavaScript.</p></noscript></div></div>
+        <div id="mt-scout" role="tabpanel" aria-labelledby="mt-tab-scout" hidden><details class="tool-guide"><summary><span class="tg-q">?</span><span><b>How to use this</b><small>Learn about every team at an event before alliance selection.</small></span></summary><div class="tg-body"><div><h4>Steps</h4><ol><li>Pick one of Steel Surge's events, or type an event code from ftcscout.org/events.</li><li>Browse every team's stats. Tap a team for its matches, history, and your notes.</li><li>Add notes: how reliable a team looked, and whether you want or want to avoid them.</li><li>Open <b>Pick list</b>. It ranks teams from their stats and your notes, and you can change how much each one counts.</li><li>During the event, <b>Next match</b> and <b>Projection</b> update from FTCScout as results come in.</li></ol></div><div><h4>Good for</h4><ul><li>Deciding who to pick (or say yes to) at alliance selection.</li><li>Knowing your partners and opponents before each match.</li><li>Remembering what you saw: notes stay on your phone, even offline.</li></ul></div><div><h4>Words to know</h4><dl><dt>OPR</dt><dd>Offensive Power Rating: about how many points a team adds to its alliance each match.</dd><dt>npOPR</dt><dd>OPR without penalty points the other alliance gave away.</dd><dt>Alliance selection</dt><dd>After qualifications, top-ranked teams pick partners for the playoffs.</dd></dl></div></div></details><div id="scout"><noscript><p>Scouting needs JavaScript.</p></noscript></div></div>
+        <div id="mt-port" role="tabpanel" aria-labelledby="mt-tab-port" hidden><details class="tool-guide"><summary><span class="tg-q">?</span><span><b>How to use this</b><small>Check your engineering portfolio before judging. Nothing is uploaded.</small></span></summary><div class="tg-body"><div><h4>Steps</h4><ol><li>Export your portfolio as a PDF (from Google Docs, Word, or Canva), or open the sample report to see how it works.</li><li>Enter your team number and drop the PDF in. It's read on this device only.</li><li>Work through <b>Fix these first</b>, then open each award you're aiming for.</li><li>Practice the judges' questions, then check your next draft to see what improved.</li></ol></div><div><h4>Good for</h4><ul><li>Catching rule problems: page count, cover, paper size, tiny text, links, and full names.</li><li>Seeing which required award topics are missing from your pages.</li><li>Finding claims that need a number behind them.</li></ul></div><div><h4>Words to know</h4><dl><dt>Required and encouraged</dt><dd>Required criteria must be met to win an award. Encouraged ones help judges choose between teams.</dd><dt>Evidence score</dt><dd>How much of what judges look for shows up in your text. It can't tell how good the writing or the robot is.</dd><dt>Inspire Award</dt><dd>FTC's top award. It needs a portfolio and strength in three award groups.</dd></dl></div></div></details><div id="portfolio"><noscript><p>The portfolio check needs JavaScript.</p></noscript></div></div>
+        <div id="mt-bot" role="tabpanel" aria-labelledby="mt-tab-bot" hidden><details class="tool-guide"><summary><span class="tg-q">?</span><span><b>How to use this</b><small>Quick physics for building and programming the robot.</small></span></summary><div class="tg-body"><div><h4>Steps</h4><ol><li>Choose a calculator: Drivetrain, Encoder ticks, Mecanum, or Arm & lift.</li><li>Pick your motor and add any extra gears, belts, or sprockets after it.</li><li>Fill in the robot's numbers (wheel size, weight, arm length). Switch between inches and mm at the top.</li><li>Read the results and copy the ready-made Java into your code.</li></ol></div><div><h4>Good for</h4><ul><li>Choosing a motor and gear ratio before you buy parts.</li><li>Turning inches or degrees into encoder ticks for autonomous.</li><li>Checking an arm or lift can hold its load without stalling.</li><li>Seeing how mecanum wheels combine to drive, strafe, and turn.</li></ul></div><div><h4>Words to know</h4><dl><dt>Gear ratio</dt><dd>How much slower and stronger the output turns than the motor. 3:1 = a third the speed, three times the torque.</dd><dt>Stall torque</dt><dd>The most twisting force a motor makes, when it's held still.</dd><dt>Encoder ticks</dt><dd>Counts from the motor's sensor. More ticks per turn = finer control.</dd><dt>kG</dt><dd>The motor power that just holds an arm up against gravity.</dd></dl></div></div></details><div id="robotcalc"><noscript><p>The robot calculators need JavaScript.</p></noscript></div></div>
         <div id="mt-calc" role="tabpanel" aria-labelledby="mt-tab-calc">
+        <details class="tool-guide"><summary><span class="tg-q">?</span><span><b>How to use this</b><small>Work out an FTC match score, point by point.</small></span></summary><div class="tg-body"><div><h4>Steps</h4><ol><li>Pick the season (this year's game is chosen for you).</li><li>In each period (autonomous, driver-controlled, endgame), tap or type what your alliance did.</li><li>Watch the total and breakdown update. For seasons with ranking points, type the other alliance's score to see if you'd earn the win RP.</li><li>Press <b>Share this score</b> to send a link that opens with the same numbers, or <b>Save to practice log</b> to track runs.</li></ol></div><div><h4>Good for</h4><ul><li>Planning which tasks are worth the most points.</li><li>Timing practice runs and tracking whether you're improving.</li><li>Double-checking a score after a match (referees still have the final say).</li></ul></div><div><h4>Words to know</h4><dl><dt>Auto</dt><dd>The first 30 seconds, when the robot runs on its own code.</dd><dt>TeleOp</dt><dd>Driver-controlled period, about 2 minutes.</dd><dt>Endgame</dt><dd>The last 30 seconds of TeleOp, with extra scoring tasks.</dd><dt>RP</dt><dd>Ranking points: how teams are sorted during qualification matches.</dd></dl></div></div></details>
         <div class="calc">
           <div class="calc-pick">
             <label class="calc-pick-label" for="calc-select">Season</label>
@@ -82,6 +83,11 @@
                   <p class="fine" id="calc-rp-note"></p>
                 </div>
                 <div class="calc-actions"><button class="btn primary" type="button" id="calc-share">Share this score</button><button class="btn ghost" type="button" id="calc-reset">Reset</button></div>
+                <div class="calc-log" id="calc-log">
+                  <div class="calc-log-head"><h3>Practice log</h3><small>Saved on this device</small></div>
+                  <form class="calc-log-save" id="calc-log-form"><input class="input" id="calc-log-label" maxlength="40" placeholder="Label (optional), e.g. Auto v3" aria-label="Label for this run"><button class="btn sm" type="submit">Save to practice log</button></form>
+                  <div id="calc-log-body"></div>
+                </div>
                 <p class="fine">Point values come from each season's official game manual. Referees always have the final say. <a id="calc-learn" href="ftc.html#games">How this game works <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
               </div>
             </aside>
