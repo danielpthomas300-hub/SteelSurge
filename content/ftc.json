@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-06T11:59:51.587Z",
+  "updatedAt": "2026-12-07T12:18:11.643Z",
   "raw": {
     "years": [
       2026,
@@ -25,20 +25,6 @@
         }
       ],
       "s2025": [
-        {
-          "eventCode": "USPABEQ2",
-          "event": {
-            "name": "Southeastern Pennsylvania Qualifier",
-            "start": "2026-01-31",
-            "end": "2026-01-31",
-            "type": "Qualifier",
-            "location": {
-              "venue": "Bensalem High School",
-              "city": "Bensalem",
-              "state": "PA"
-            }
-          }
-        },
         {
           "eventCode": "USPACOQ1",
           "event": {
@@ -66,23 +52,23 @@
               "state": "PA"
             }
           }
-        }
-      ],
-      "s2024": [
+        },
         {
-          "eventCode": "USPACOQ1",
+          "eventCode": "USPABEQ2",
           "event": {
-            "name": "Eastern Pennsylvania Qualifier",
-            "start": "2025-02-15",
-            "end": "2025-02-15",
+            "name": "Southeastern Pennsylvania Qualifier",
+            "start": "2026-01-31",
+            "end": "2026-01-31",
             "type": "Qualifier",
             "location": {
-              "venue": "Coatesville Area Senior High School",
-              "city": "Coatesville",
+              "venue": "Bensalem High School",
+              "city": "Bensalem",
               "state": "PA"
             }
           }
-        },
+        }
+      ],
+      "s2024": [
         {
           "eventCode": "USPAKSS",
           "event": {
@@ -93,6 +79,20 @@
             "location": {
               "venue": "Charles F Patton Middle School",
               "city": "Kennett Square",
+              "state": "PA"
+            }
+          }
+        },
+        {
+          "eventCode": "USPACOQ1",
+          "event": {
+            "name": "Eastern Pennsylvania Qualifier",
+            "start": "2025-02-15",
+            "end": "2025-02-15",
+            "type": "Qualifier",
+            "location": {
+              "venue": "Coatesville Area Senior High School",
+              "city": "Coatesville",
               "state": "PA"
             }
           }
@@ -128,16 +128,6 @@
       ],
       [
         {
-          "eventCode": "USPABEQ2",
-          "stats": {
-            "rank": 15,
-            "wins": 4,
-            "losses": 1,
-            "ties": 0,
-            "qualMatchesPlayed": 5
-          }
-        },
-        {
           "eventCode": "USPACOQ1",
           "stats": {
             "rank": 33,
@@ -156,19 +146,19 @@
             "ties": 0,
             "qualMatchesPlayed": 5
           }
-        }
-      ],
-      [
+        },
         {
-          "eventCode": "USPACOQ1",
+          "eventCode": "USPABEQ2",
           "stats": {
-            "rank": 26,
-            "wins": 1,
-            "losses": 4,
+            "rank": 15,
+            "wins": 4,
+            "losses": 1,
             "ties": 0,
             "qualMatchesPlayed": 5
           }
-        },
+        }
+      ],
+      [
         {
           "eventCode": "USPAKSS",
           "stats": {
@@ -177,6 +167,16 @@
             "losses": 2,
             "ties": 0,
             "qualMatchesPlayed": 4
+          }
+        },
+        {
+          "eventCode": "USPACOQ1",
+          "stats": {
+            "rank": 26,
+            "wins": 1,
+            "losses": 4,
+            "ties": 0,
+            "qualMatchesPlayed": 5
           }
         },
         {
@@ -195,9 +195,9 @@
       {
         "tot": {
           "value": 16.504372345093344,
-          "rank": 3489
+          "rank": 3699
         },
-        "count": 4934
+        "count": 5172
       },
       {
         "tot": {
