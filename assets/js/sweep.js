@@ -108,7 +108,7 @@
       if (ctl.banner && !String(ctl.bannerText || "").trim()) add("Site switches", "warn", "The announcement banner is on but has no text.", { sec: "controls", field: "bannerText" });
       if (ctl.banner && ctl.bannerUntil && ctl.bannerUntil < today()) add("Site switches", "info", "The announcement banner's end date has passed, so it's hidden.", { sec: "controls", field: "bannerUntil" });
       if (ctl.banner && ctl.bannerLink && /^https?:/.test(ctl.bannerLink) === false) { const s = await status(new URL(ctl.bannerLink, BASE)); if (s >= 400 || s === 0) add("Site switches", "bad", `The banner links to ${ctl.bannerLink}, which doesn't exist.`, { sec: "controls", field: "bannerLink" }); }
-      const off = ["arcade", "calculator", "codelab", "scouting", "weekly", "media", "trophies", "steelAI", "contactForm"].filter((k) => ctl[k] === false);
+      const off = ["arcade", "calculator", "codelab", "scouting", "weekly", "online", "media", "trophies", "steelAI", "contactForm"].filter((k) => ctl[k] === false);
       if (off.length) add("Site switches", "info", `Switched off: ${off.join(", ")}.`, { sec: "controls" });
       if (!results.some((r) => r.group === "Site switches" && r.level !== "info")) add("Site switches", "ok", "Maintenance mode is off, and the banner and features are set up correctly.");
       if (!results.some((r) => r.group === "Content" && (r.level === "bad" || r.level === "warn"))) add("Content", "ok", "Required details are filled in, every picture is uploaded, and nothing looks out of date.");
@@ -125,7 +125,7 @@
     catch { add("Automatic data", "warn", "The video list (content/videos.json) couldn't load.", actions); }
     try {
       const s = await getJSON("content/seasons.json"), top = Number(s.seasons?.[0]?.year);
-      add("Automatic data", top >= se ? "ok" : "warn", top >= se ? `This season's game (${s.seasons[0].name}) is on the FTC page and score calculator.` : `The ${seasonLabel(se)} game isn't added yet. After kickoff, add it to content/seasons.json and the calculator (see the README).`);
+      add("Automatic data", top >= se ? "ok" : "warn", top >= se ? `This season's game (${s.seasons[0].name}) is on the FTC page and score calculator.` : `The ${seasonLabel(se)} game isn't added yet. After kickoff it's drafted in a pull request on GitHub for the team to check and merge (see the README).`);
       const man = await status(new URL(`content/manuals/${top}.json`, BASE));
       add("Automatic data", man === 200 ? "ok" : "info", man === 200 ? "Steel AI has this season's game manual." : `Steel AI doesn't have the ${s.seasons?.[0]?.name || "current"} game manual yet, so rules questions use older seasons. See “Steel AI rules” in the README.`);
     } catch { add("Automatic data", "bad", "The game library (content/seasons.json) couldn't load."); }

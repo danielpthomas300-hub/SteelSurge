@@ -357,7 +357,7 @@
   const save = () => store.set("ss-kilovolt", saved);
   let s = null;
   const timeLimit = () => pick([60, 40, 25, 18, 12]);
-  const timed = () => !s || s.mode === "daily" || (s.cfg.timer && !s.practice);
+  const timed = () => !s || s.mode === "daily" || s.mode === "online" || (s.cfg.timer && !s.practice);
   const hintsAllowed = () => level() <= 1 || !!s?.practice;
 
   const ui = document.createElement("div"); ui.className = "kv"; game.stage.append(ui);
@@ -365,14 +365,32 @@
   const where = (t) => [t.city, t.country === "USA" ? t.state : t.country === "Canada" ? t.state + ", Canada" : t.country].filter(Boolean).join(", ");
   const volts = (n) => `${(n * 10).toLocaleString()} V`;
 
-  function startRound(mode) {
+  /** Online match (online.js): everyone gets the same prompts at the same time. Only numbers are sent. */
+  const online = () => s?.mode === "online";
+  game.match = {
+    about: "Everyone gets the same seven prompts at the same time. The most charge wins.",
+    format: (v) => volts(v), secs: () => timeLimit(), menu: () => intro(),
+    make: () => ({ ids: makeRound((Math.random() * 2 ** 31) | 0).map((c) => c.id) }),
+    begin: (d) => { const ids = Array.isArray(d?.ids) ? d.ids.slice(0, ROUND) : []; startRound("online", ids.map((id) => CATS.find((c) => c.id === id) || CATS[0])); },
+    next: (i) => { if (!online() || s.phase === "done") return; if (s.phase === "ask") submit("", true); s.i = i - 1; nextPrompt(); },
+    /** Everyone's answers to prompt i. */
+    reveal: (rows, i, host) => {
+      if (!online() || s.phase === "done" || i !== s.i) return; if (s.phase === "ask") submit(ui.querySelector("#kv-in")?.value || "", true);
+      const c = s.prompts[i], box = ui.querySelector("[data-room]"); if (!box) return;
+      const named = (r) => (r.k < 0 ? "No answer that fits" : c.facts ? c.items[r.a]?.name : BY_NUM.get(r.a)?.name) || "An answer that fits";
+      box.innerHTML = `<h3>Everyone's answers</h3><ol class="kv-recap">${rows.sort((a, b) => b.p - a.p).map((r) => `<li style="--tc:${r.k >= 0 ? TIERS[r.k].color : "#8a99ab"}"><span>${r.k >= 0 ? `+${volts(r.p)}` : "Miss"}</span><b>${esc(named(r))}</b><small>${r.pic}${r.name}${r.me ? " (you)" : ""}</small></li>`).join("")}</ol>${host ? `<button class="btn primary" type="button" data-go>${i + 1 >= s.prompts.length ? "See results" : "Next prompt"}</button>` : ""}<p class="kv-small">${i + 1 >= s.prompts.length ? "Results" : "The next prompt"} in a few seconds.</p>`;
+      const go = box.querySelector("[data-go]"); go?.addEventListener("click", () => { go.disabled = true; game.online.next(); }); go?.focus({ preventScroll: true });
+    },
+    leave: () => { if (online()) { s.phase = "done"; ui.hidden = true; } },
+  };
+  function startRound(mode, prompts = null) {
     const daily = mode === "daily", key = todayKey();
     if (daily && saved.days[key]) return showSummary(saved.days[key], true);
     const seed = daily ? seedFor(key) : (Math.random() * 2 ** 31) | 0;
-    const built = daily ? { prompts: makeRound(seed), note: "" } : makeCustom(rng(seed));
+    const built = prompts ? { prompts, note: "" } : daily ? { prompts: makeRound(seed), note: "" } : makeCustom(rng(seed));
     const practice = mode === "practice";
-    s = { mode, key, prompts: built.prompts, i: -1, answers: [], total: 0, t: 0, phase: "idle", hinted: false, cfg: { ...opts, topics: opts.topics.slice() }, custom: !daily && !isStandard(), endless: !daily && !practice && opts.length === 0, practice, lives: LIVES };
-    if (!daily) { saved.recent = [...s.prompts.map((c) => c.id), ...(saved.recent || [])].slice(0, 90); save(); }
+    s = { mode, key, prompts: built.prompts, i: -1, answers: [], total: 0, t: 0, phase: "idle", hinted: false, cfg: { ...opts, topics: opts.topics.slice() }, custom: !daily && !isStandard(), endless: !prompts && !daily && !practice && opts.length === 0, practice, lives: LIVES };
+    if (!daily && !prompts) { saved.recent = [...s.prompts.map((c) => c.id), ...(saved.recent || [])].slice(0, 90); save(); }
     game.start(); ui.hidden = false;
     nextPrompt();
     if (built.note) game.setMessage(built.note);
@@ -389,7 +407,7 @@
     const c = s.prompts[s.i], n = validFor(c).length, fact = !!c.facts;
     game.setHud("round", s.endless ? `#${s.i + 1}` : `${s.i + 1}/${s.prompts.length}`); game.setHud("charge", volts(s.total));
     ui.innerHTML = `
-      <div class="kv-top"><span class="kv-mode">${s.mode === "daily" ? `Daily Charge #${dayNumber()}` : s.practice ? "Practice" : s.endless ? "Endless" : s.custom ? "Unlimited · Custom" : "Unlimited"}</span><span class="kv-step">${s.endless ? `Prompt ${s.i + 1} ${livesHtml()}` : `Prompt ${s.i + 1} of ${s.prompts.length}`}</span><span class="kv-diff">${timed() ? "" : "No timer · "}${levelName()}</span></div>
+      <div class="kv-top"><span class="kv-mode">${s.mode === "daily" ? `Daily Charge #${dayNumber()}` : online() ? "Online match" : s.practice ? "Practice" : s.endless ? "Endless" : s.custom ? "Unlimited · Custom" : "Unlimited"}</span><span class="kv-step">${s.endless ? `Prompt ${s.i + 1} ${livesHtml()}` : `Prompt ${s.i + 1} of ${s.prompts.length}`}</span><span class="kv-diff">${timed() ? "" : "No timer · "}${levelName()}</span></div>
       <div class="kv-timer"${timed() ? "" : " hidden"}><i style="width:100%"></i></div>
       <div class="kv-body">
         <div class="kv-main">
@@ -426,11 +444,12 @@
     ui.querySelector("[data-hint]").disabled = true;
   }
 
-  function submit(raw) {
+  /** force: the match moved on, so there are no more tries. */
+  function submit(raw, force = false) {
     if (!s || s.phase !== "ask") return;
     const c = s.prompts[s.i], v = validFor(c), fact = !!c.facts, res = raw.trim() ? (fact ? findFact(raw, c) : findTeam(raw, c)) : null;
     // Unknown names and bare numbers don't use up the prompt: say why and let them try again
-    if (raw.trim() && s.t > 0 && (!res || res.numberOnly || res.ambiguous)) {
+    if (raw.trim() && s.t > 0 && !force && (!res || res.numberOnly || res.ambiguous)) {
       const box = ui.querySelector(".kv-hint"), input = ui.querySelector("#kv-in");
       box.textContent = res?.ambiguous ? `“${raw.trim()}” is close to more than one ${fact ? "answer" : "team name"}. Check the spelling and try again.` : !res ? (fact ? `“${raw.trim()}” isn't on our list. Check the spelling, or try another answer.` : `No FTC team called “${raw.trim()}”. Check the spelling and try again.`) : res.team ? `Type the team's name, not its number. (#${res.team.number} is ${res.team.name}.)` : "Type a team name, not a number.";
       box.classList.add("warn"); input.select(); Sound.error();
@@ -450,6 +469,7 @@
     if (s.endless && tier < 0) s.lives--;
     s.total += pts; s.answers.push({ prompt: c.text, answer: tier >= 0 ? (fact ? item.name : team.name) : raw.trim(), team: team && tier >= 0 ? team.number : null, tier, pts });
     game.setHud("charge", volts(s.total));
+    if (online()) game.online.send({ t: "ans", i: s.i, k: tier, p: pts, a: tier < 0 ? -1 : fact ? c.items.indexOf(item) : team.number });
     // Feedback
     if (tier >= 0) {
       const T = TIERS[tier];
@@ -474,11 +494,11 @@
       ${s.endless && tier < 0 ? `<p class="kv-lifeline${s.lives ? "" : " out"}">${livesHtml()} ${s.lives ? `${s.lives} miss${s.lives === 1 ? "" : "es"} left.` : `That was your third miss. You charged up ${s.answers.filter((a) => a.tier >= 0).length} answers.`}</p>` : ""}
       ${T && res.fuzzy ? `<p class="kv-fuzzy">Close enough: you typed “${esc(raw.trim())}”.</p>` : ""}
       <div class="kv-examples"><h3>${s.practice ? (fact ? "Every answer on the list, most obvious first" : (ex.length >= v.length ? `All ${v.length} teams that fit, best-known first` : `${ex.length} of the ${v.length.toLocaleString()} teams that fit, best-known first`)) : "Answers that would have worked"}</h3><ul class="${s.practice ? "kv-all" : ""}">${ex.map(({ t, k }) => `<li style="--tc:${TIERS[k].color}"${t === mine && tier >= 0 ? ' class="mine"' : ""}><span>${TIERS[k].name}</span>${esc(t.name)}${fact ? "" : ` <small>#${t.number} · ${esc(where(t))}</small>`}</li>`).join("")}</ul><p>${fact ? `${v.length} answers were on the list.` : `${v.length.toLocaleString()} teams fit this prompt.`}</p></div>
-      <button class="btn primary" type="button" data-next>${(s.endless ? s.lives <= 0 : s.i + 1 >= s.prompts.length) ? "See results" : "Next prompt"}</button>`;
+      ${online() ? '<div data-room><p class="kv-small" role="status">Waiting for everyone to answer.</p></div>' : ""}<button class="btn primary" type="button" data-next${online() ? " hidden" : ""}>${(s.endless ? s.lives <= 0 : s.i + 1 >= s.prompts.length) ? "See results" : "Next prompt"}</button>`;
     ui.querySelector(".kv-meter")?.replaceWith(Object.assign(document.createElement("div"), { innerHTML: meterHtml() }).firstElementChild);
     ui.querySelector(".kv-timer i").style.width = "0%";
     const next = ui.querySelector("[data-next]");
-    next.addEventListener("click", () => nextPrompt()); setTimeout(() => next.focus({ preventScroll: true }), 30);
+    next.addEventListener("click", () => nextPrompt()); if (!online()) setTimeout(() => next.focus({ preventScroll: true }), 30);
   }
   /** Practice mode: every answer on a knowledge list, or 30 teams spread from best-known to deepest cut. */
   function answerList(c) {
@@ -504,6 +524,7 @@
 
   function finishRound() {
     s.phase = "done"; game.stop();
+    if (online()) { ui.hidden = true; game.trophy("kv-first"); return game.online.finish(s.total); }
     if (s.practice) {
       // Practice isn't scored or saved: no best, streak, trophies, or weekly challenge
       return showSummary({ mode: "practice", total: s.total, len: s.prompts.length, correct: s.answers.filter((a) => a.tier >= 0).length, tiers: s.answers.map((a) => a.tier), answers: s.answers, level: levelName() }, false);
@@ -633,15 +654,18 @@
     const done = saved.days[todayKey()];
     game.setHud("streak", String(saved.streak || 0));
     game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Kilovolt</h2>
-      <p>Seven prompts, one answer each. Most ask for a real FTC team, like “a team from Ohio.” Others ask about FTC itself: game elements from past seasons, awards, robot parts, and more. Any right answer charges you up, but <b>the less obvious your answer, the more it's worth</b>.</p>
-      <div class="kv-legend">${TIERS.map((T) => `<span style="--tc:${T.color}"><b>${T.name}</b>${volts(T.pts)}</span>`).join("")}</div>
-      <p class="kv-small">Team data covers all ${TEAMS.length.toLocaleString()} FTC teams that have competed since 2019–20, from FTCScout, and updates every week. Plus ${CATS.filter((c) => c.facts && !c.own).length} FTC knowledge prompts${CATS.some((c) => c.own) ? ` and ${CATS.filter((c) => c.own).length} Steel Surge trivia prompt${CATS.filter((c) => c.own).length === 1 ? "" : "s"}` : ""}. <b>Practice</b> has no timer or score and shows every answer.</p>
-      <div class="overlay-actions"><button class="btn primary" data-primary>${done ? "See today's result" : `Daily Charge #${dayNumber()}`}</button><button class="btn" data-unlimited>${opts.length ? `Unlimited${isStandard() ? "" : " · Custom"}` : "Endless"}</button><button class="btn" data-practice>Practice</button><button class="btn ghost" data-settings>Round settings</button>${Object.keys(saved.days || {}).length ? '<button class="btn ghost" data-stats>My stats</button>' : ""}</div>`, { onPrimary: () => startRound("daily") });
+      <p>Name FTC teams, game pieces, awards, and more. Any right answer charges you up, but <b>the less obvious your answer, the more it's worth</b>.</p>
+      <div class="overlay-actions menu-modes"><button class="btn primary" data-primary><span><b>${done ? "See today's result" : `Daily Charge #${dayNumber()}`}</b><small>${done ? "A new one unlocks at midnight" : "The same seven prompts for everyone"}</small></span></button><button class="btn" data-unlimited><span><b>${opts.length ? `Unlimited${isStandard() ? "" : " · Custom"}` : "Endless"}</b><small>${opts.length ? "Play as many rounds as you like" : "Keep going until your third miss"}</small></span></button><button class="btn" data-practice><span><b>Practice</b><small>No timer, and it shows every answer</small></span></button></div>
+      <div class="menu-links"><button class="btn sm" data-settings>Round settings</button>${Object.keys(saved.days || {}).length ? '<button class="btn sm" data-stats>My stats</button>' : ""}</div>
+      <details class="menu-more"><summary>What answers are worth</summary><div class="kv-legend">${TIERS.map((T) => `<span style="--tc:${T.color}"><b>${T.name}</b>${volts(T.pts)}</span>`).join("")}</div>
+      <p class="kv-small">Covers all ${TEAMS.length.toLocaleString()} FTC teams that have competed since 2019–20, from FTCScout, updated every week. Plus ${CATS.filter((c) => c.facts && !c.own).length} FTC knowledge prompts${CATS.some((c) => c.own) ? ` and ${CATS.filter((c) => c.own).length} Steel Surge trivia prompt${CATS.filter((c) => c.own).length === 1 ? "" : "s"}` : ""}.</p></details>`, { onPrimary: () => startRound("daily") });
     game.overlay.querySelector("[data-stats]")?.addEventListener("click", () => { Sound.select(); showStats(intro); });
     game.overlay.querySelector("[data-unlimited]").addEventListener("click", () => { Sound.select(); startRound("unlimited"); });
     game.overlay.querySelector("[data-settings]").addEventListener("click", () => { Sound.select(); showSettings(intro); });
     game.overlay.querySelector("[data-practice]").addEventListener("click", () => { Sound.select(); startRound("practice"); });
   }
+
+  game.intro = () => { if (s) s.phase = "done"; ui.hidden = true; intro(); };
 
   /** Unlimited round settings. The Daily Charge always uses the standard round so everyone gets the same one. */
   function showSettings(back) {

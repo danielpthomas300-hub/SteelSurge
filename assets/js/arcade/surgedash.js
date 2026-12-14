@@ -211,6 +211,7 @@
   db?.addEventListener("pointerleave", () => { holdDown = false; });
 
   function begin() { holdDown = false; newRun(); game.start(); game.setMessage("Space or tap to jump (twice for a double jump). Hold ↓ to duck. Grab batteries!"); }
+  game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Drive as far as you can before the battery runs out.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Surge Dash</h2>

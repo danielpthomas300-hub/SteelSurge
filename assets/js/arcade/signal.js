@@ -271,6 +271,7 @@
   game.onPause = () => { joy = null; };
 
   function begin() { newRun(); game.start(); }
+  game.begin = begin; // online matches start runs too
 
   game.setHudBest(game.best()?.label ?? "—");
   game.showOverlay(`

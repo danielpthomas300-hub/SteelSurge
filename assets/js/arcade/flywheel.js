@@ -169,6 +169,7 @@
   syncUi();
 
   function begin() { newRound(); game.start(); }
+  game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Aim with ↑ ↓ (hood) and ← → (flywheel speed), then press Space to launch.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Flywheel</h2>

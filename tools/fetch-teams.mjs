@@ -4,7 +4,7 @@
 //
 //   node tools/fetch-teams.mjs
 //
-// Run automatically once a week by .github/workflows/refresh-data.yml.
+// Run automatically by .github/workflows/refresh-data.yml when the list is a week old (and daily until it works).
 // Needs Node 18+ (built-in fetch). No packages or keys required.
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -17,7 +17,7 @@ const SEASONS = []; for (let y = 2019; y <= CURRENT; y++) SEASONS.push(y);
 async function gql(query, tries = 4) {
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "steel-surge-site-data" }, body: JSON.stringify({ query }) });
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "steel-surge-site-data" }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(60000) });
       const j = await r.json();
       if (j.errors) throw new Error(j.errors[0].message);
       return j.data;
@@ -41,10 +41,16 @@ async function fetchRegion(region) {
   done++;
   if (done % 20 === 0) console.log(`  ${done}/${regions.length} regions, ${teams.size} teams`);
 }
-// A few requests at a time, to be polite to FTCScout
+// Two at a time, to be polite to FTCScout. Regions that fail because it's busy get more tries, one at a time.
+let failed = []; const late = () => Date.now() - now > 20 * 60000; // gives up after 20 minutes; the next daily run tries again
 const queue = regions.slice();
-await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) { const r = queue.shift(); try { await fetchRegion(r); } catch (e) { console.warn(`  region ${r} failed: ${e.message}`); } } }));
+await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) { const r = queue.shift(); try { if (late()) throw new Error("out of time"); await fetchRegion(r); } catch { failed.push(r); } } }));
+for (let round = 1; failed.length && round <= 3 && !late(); round++) {
+  console.log(`  ${failed.length} regions failed; trying them again`); await new Promise((res) => setTimeout(res, 20000 * round));
+  const again = failed; failed = []; for (const r of again) try { if (late()) throw new Error("out of time"); await fetchRegion(r); } catch (e) { failed.push(r); console.warn(`  region ${r} failed: ${e.message}`); }
+}
 console.log(`Fetched ${teams.size} teams from ${regions.length} regions.`);
+if (failed.length) { console.error(`Couldn't get ${failed.length} regions, so the list would be missing teams. Keeping the existing file.`); process.exit(1); }
 if (teams.size < 3000) { console.error("Too few teams; keeping the existing file."); process.exit(1); }
 
 // ---------- Fame: how well known a team is ----------

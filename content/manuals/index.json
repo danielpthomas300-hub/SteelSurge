@@ -3,13 +3,14 @@
   "year": 2026,
   "name": "BIOBUZZ",
   "rules": 171,
-  "sections": 263,
+  "sections": 261,
   "sources": [
    {
     "label": "Competition Manual",
-    "url": "https://ftc-resources.firstinspires.org/ftc/game/manual"
+    "url": "https://ftc-resources.firstinspires.org/ftc/archive/2027/game/manual"
    }
-  ]
+  ],
+  "version": "TU12"
  },
  {
   "year": 2025,

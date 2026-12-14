@@ -1,7 +1,7 @@
 name: Refresh site data
 
 # Pulls the newest YouTube videos and a backup copy of FTCScout stats once a day,
-# refreshes the FTC team list for the Kilovolt game once a week (Mondays),
+# refreshes the FTC team list for the Kilovolt game once a week (and daily until it works),
 # and commits only if something changed. No secrets needed.
 on:
   schedule:
@@ -22,7 +22,8 @@ jobs:
       - run: node tools/refresh-data.mjs
       - name: Weekly FTC team list (Kilovolt)
         run: |
-          if [ "$(date -u +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          OLD=$(node -p "Date.now() - Date.parse(require('./content/teams.json').updatedAt) > 6.5 * 864e5")
+          if [ "$OLD" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             node tools/fetch-teams.mjs || echo "Team refresh failed; keeping the existing list."
           fi
       - name: Commit changes
@@ -32,7 +33,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add content
             git commit -m "Auto-refresh videos, stats, and team list"
-            git push
+            git pull --rebase && git push
           else
             echo "Nothing changed."
           fi

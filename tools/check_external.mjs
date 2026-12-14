@@ -34,27 +34,28 @@ try { for (const v of JSON.parse(await read("content/videos.json")).videos || []
 for (const [id, where] of ytIds) if (id) { const u = `https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${id}`; found.set(u, new Set([`${where} (video ${id})`])); }
 
 async function probe(u) {
-  const opts = { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (compatible; SteelSurgeLinkCheck/1.0)", Accept: "text/html,*/*" }, signal: AbortSignal.timeout(20000) };
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const opts = () => ({ redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (compatible; SteelSurgeLinkCheck/1.0)", Accept: "text/html,*/*" }, signal: AbortSignal.timeout(20000) });
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      let r = await fetch(u, { ...opts, method: "HEAD" });
-      if (r.status === 405 || r.status === 403 || r.status === 400 || r.status === 404) r = await fetch(u, { ...opts, method: "GET" });
+      let r = await fetch(u, { ...opts(), method: attempt ? "GET" : "HEAD" }); // some sites hang up on HEAD
+      if (r.status === 405 || r.status === 403 || r.status === 400 || r.status === 404) r = await fetch(u, { ...opts(), method: "GET" });
       return r.status;
     } catch (e) {
-      if (attempt) return `error: ${e.cause?.code || e.name}`;
-      await new Promise((ok) => setTimeout(ok, 3000));
+      if (attempt === 2) return `error: ${e.cause?.code || e.name}`;
+      await new Promise((ok) => setTimeout(ok, 5000 * (attempt + 1)));
     }
   }
 }
 
 const urls = [...found.keys()].sort();
+const HUNG_UP = /UND_ERR_SOCKET|ECONNRESET/; // the site is there but hangs up on automatic checkers
 const broken = [], unsure = [];
 let i = 0;
 await Promise.all(Array.from({ length: 6 }, async () => {
   while (i < urls.length) {
     const u = urls[i++], s = await probe(u), where = [...found.get(u)].slice(0, 3).join(", ");
-    if (s === 404 || s === 410 || ((s === 400 || s === 401 || s === 403) && u.includes("/oembed")) || String(s).startsWith("error")) broken.push({ u, s, where });
-    else if (typeof s === "number" && s >= 400) unsure.push({ u, s, where });
+    if (s === 404 || s === 410 || ((s === 400 || s === 401 || s === 403) && u.includes("/oembed")) || (String(s).startsWith("error") && !HUNG_UP.test(s))) broken.push({ u, s, where });
+    else if (typeof s !== "number" || s >= 400) unsure.push({ u, s, where });
   }
 }));
 

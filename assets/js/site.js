@@ -148,7 +148,7 @@
   const CONTROL_DEFAULTS = {
     maintenance: false, maintenanceTitle: "We'll be right back", maintenanceMessage: "Our website is getting a tune-up. Check back soon, or email the team if you need us.", maintenanceUntil: "",
     banner: false, bannerText: "", bannerLink: "", bannerTone: "info", bannerUntil: "",
-    arcade: true, calculator: true, codelab: true, scouting: true, weekly: true, media: true, trophies: true, steelAI: true, contactForm: true, searchEngines: true,
+    arcade: true, calculator: true, codelab: true, scouting: true, weekly: true, online: true, media: true, trophies: true, steelAI: true, contactForm: true, searchEngines: true,
   };
   const controls = (c) => ({ ...CONTROL_DEFAULTS, ...(c?.controls || {}) });
 
@@ -622,7 +622,15 @@
     $("button", dlg).addEventListener("click", () => dlg.close());
     dlg.showModal();
   }
-  const updateCard = (u) => `<article class="update reveal">${u.date ? `<time datetime="${esc(u.date)}">${fmtDate(u.date)}</time>` : '<span class="tag">Build log</span>'}<h3>${esc(u.title)}</h3><p>${esc(u.body)}</p></article>`;
+  /** Team updates written from FTCScout: our three latest events, as soon as results are in. Skipped when the team posted its own update around then. */
+  function eventUpdates(ftc, own) {
+    const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`, days = (a, b) => (Date.parse(String(a).slice(0, 10)) - Date.parse(String(b).slice(0, 10))) / 864e5;
+    return (ftc?.seasons || []).flatMap((s) => s.events).filter((e) => e.hasStats && e.played && e.start).filter((e) => !(own || []).some((u) => u.date && days(u.date, e.start) >= -1 && days(u.date, e.end || e.start) <= 10)).map((e) => {
+      const won = (ftc.awards || []).filter((a) => a.season === e.season && a.eventCode === e.code).map(awardName), rec = `${e.wins} win${e.wins === 1 ? "" : "s"}${e.ties ? "," : " and"} ${e.losses} loss${e.losses === 1 ? "" : "es"}${e.ties ? `, and ${e.ties} tie${e.ties === 1 ? "" : "s"}` : ""}`;
+      return { date: String(e.end || e.start).slice(0, 10), title: `We played at the ${e.name}`, body: `${e.city ? `In ${e.city}, we` : "We"} finished qualification matches with ${rec}${e.rank ? `, ranked ${nth(e.rank)}` : ""}.${won.length ? ` We earned the ${won.join(" and the ")}!` : ""}`, auto: `https://ftcscout.org/events/${e.season}/${e.code}` };
+    }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+  }
+  const updateCard = (u) => `<article class="update reveal">${u.date ? `<time datetime="${esc(u.date)}">${fmtDate(u.date)}</time>` : '<span class="tag">Build log</span>'}<h3>${esc(u.title)}</h3><p>${esc(u.body)}</p>${u.auto ? `<p class="fine"><a href="${esc(u.auto)}" target="_blank" rel="noopener">Results from FTCScout</a></p>` : ""}</article>`;
   const sortUpdates = (list) => [...(list || [])].map((u, i) => ({ u, i })).sort((a, b) => String(b.u.date || "").localeCompare(String(a.u.date || "")) || a.i - b.i).map((x) => x.u);
 
   /* ---------------- Video embed (click to load, privacy-friendly) ---------------- */
@@ -956,7 +964,7 @@
   }
 
   // Helpers for the page files in assets/js/pages/ (each page loads only its own)
-  const kit = { $, $$, ASSET_V, BUILD_STEPS, EVENT_KINDS, GAMES, HOME_CREWS, HOME_DEFAULTS, ICON, LEVEL_NAMES, MONTHS, a11y, awardName, bestFor, controls, currentSeason, esc, fmtDate, ftcFetch, gameArt, gameCards, hexRgb, initReveal, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, params, parseDate, reducedMotion, runCounts, savedLevel, seasonLabel, socialLinks, sortUpdates, summarize, theme, toast, updateCard, url, videoCard, videoEmbed, weekly, wireVideoCards, wireVideos, ytId };
+  const kit = { $, $$, ASSET_V, BUILD_STEPS, EVENT_KINDS, GAMES, HOME_CREWS, HOME_DEFAULTS, ICON, LEVEL_NAMES, MONTHS, a11y, awardName, bestFor, controls, currentSeason, esc, eventUpdates, fmtDate, ftcFetch, gameArt, gameCards, hexRgb, initReveal, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, params, parseDate, reducedMotion, runCounts, savedLevel, seasonLabel, socialLinks, sortUpdates, summarize, theme, toast, updateCard, url, videoCard, videoEmbed, weekly, wireVideoCards, wireVideos, ytId };
   window.SS = Object.assign(window.SS || {}, { ICON, LOGO, esc, store, toast, url, loadContent, loadFTC, theme, GAMES, gameArt, seasonLabel, currentSeason, DRAFT_KEY, PREVIEW_KEY, CONTROL_DEFAULTS, controls, siteOff, weekly, weeklySubmit, outreachStat, LOOK_DEFAULTS, ACCENTS, applyLook, HOME_DEFAULTS, HOME_CREWS, BUILD_STEPS, a11y, openA11y, _: kit });
   // Page files (assets/js/pages/*.js) load right after this script, so start once they've all run
   let booted = false; const start = () => { if (!booted) { booted = true; boot(); } };

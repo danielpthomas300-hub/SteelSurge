@@ -36,28 +36,28 @@
   };
 
   /* ---------------- Tabs on the Match tools page ---------------- */
-  let tabs = $$(".mt-tab"); const panels = { calc: $("#mt-calc"), scout: $("#mt-scout"), port: $("#mt-port"), bot: $("#mt-bot") };
-  const HASH = { scout: "#scout", port: "#portfolio", bot: "#robot" };
+  let tabs = $$(".mt-tab"); const panels = { calc: $("#mt-calc"), scout: $("#mt-scout"), sheet: $("#mt-sheet"), port: $("#mt-port"), bot: $("#mt-bot") };
+  const HASH = { scout: "#scout", sheet: "#sheets", port: "#portfolio", bot: "#robot" };
   let started = false;
   function setTab(t, push = true) {
     if (!panels[t]) t = "calc";
     tabs.forEach((b) => { const on = b.dataset.mt === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
     for (const [k, p] of Object.entries(panels)) if (p) p.hidden = k !== t;
-    if (push) history.replaceState(null, "", HASH[t] || location.pathname + location.search);
+    if (push) history.replaceState(null, "", location.pathname + location.search + (HASH[t] || ""));
+    document.dispatchEvent(new CustomEvent("mt:tab", { detail: t }));
     if (t === "scout" && !started) { started = true; start(); }
   }
   tabs.forEach((b) => b.addEventListener("click", () => setTab(b.dataset.mt)));
-  $(".mt-tabs")?.addEventListener("keydown", (e) => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; const i = tabs.findIndex((b) => b.getAttribute("aria-selected") === "true"); const n = tabs[(i + 1) % tabs.length]; n.focus(); setTab(n.dataset.mt); });
+  $(".mt-tabs")?.addEventListener("keydown", (e) => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; const i = tabs.findIndex((b) => b.getAttribute("aria-selected") === "true"); const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; n.focus(); setTab(n.dataset.mt); });
   document.addEventListener("ss:ready", (e) => {
     const c = e.detail; if (!c) return;
     if (window.SS?.controls?.(c).scouting === false) {
-      $("#mt-tab-scout")?.remove(); panels.scout?.remove(); delete panels.scout; tabs = $$(".mt-tabs .mt-tab");
+      for (const k of ["scout", "sheet"]) { $(`#mt-tab-${k}`)?.remove(); panels[k]?.remove(); delete panels[k]; } tabs = $$(".mt-tabs .mt-tab");
       if (!/^#(portfolio|robot)/.test(location.hash)) setTab("calc", false);
     }
   });
-  if (/^#scout/.test(location.hash)) setTab("scout", false);
-  if (/^#portfolio/.test(location.hash)) setTab("port", false);
-  if (/^#robot/.test(location.hash)) setTab("bot", false);
+  const fromHash = () => { const h = location.hash, t = /^#scout/.test(h) ? "scout" : /^#(sheets|planner)/.test(h) ? "sheet" : /^#portfolio/.test(h) ? "port" : /^#robot/.test(h) ? "bot" : ""; if (t) setTab(t, false); };
+  fromHash(); addEventListener("hashchange", fromHash);
 
   /* ---------------- Data from FTCScout ---------------- */
   async function gql(query) {
@@ -103,6 +103,7 @@
   const evKey = () => `${ev.season}:${ev.code}`;
   const notesFor = (n) => ((S.notes[evKey()] ||= {})[n] ||= {});
   const hasNotes = (n) => { const x = S.notes[evKey()]?.[n]; return !!x && Object.values(x).some((v) => (Array.isArray(v) ? v.length : v)); };
+  const mySheets = (n) => window.ScoutSheets?.summary(ev.season, ev.code, n) || null; // scouting sheets saved for this team at this event
   const pickState = (n) => (S.picks[evKey()] || {})[n] || "";
 
   /* ---------------- Rendering ---------------- */
@@ -215,6 +216,7 @@
       <header><div><b class="sc-num">${n}</b><h3>${esc(t.name) || "Team " + n}</h3></div><button class="icon-btn" value="close" aria-label="Close">${I.x}</button></header>
       <div class="sc-stats">${[["Rank", t.rank ?? "—"], ["Record", t.w != null ? `${t.w}-${t.l}-${t.t}` : "—"], ["OPR", fmt1(t.opr)], ["Auto", fmt1(t.auto)], ["TeleOp", fmt1(t.dc)], ["Best", t.max ?? "—"]].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join("")}</div>
       ${(() => { const c = consOf(n); return c ? `<div class="sc-cons"><div class="sc-cons-head"><span class="sc-label">Match by match (estimated)</span>${c.score != null ? `<span class="sc-steady ${steadyTone(c.score)}">${steadyLabel(c.score)} · ${c.score}</span>` : `<span class="muted">Needs 3 matches for a rating</span>`}</div>${sparkline(c)}<p class="fine">Low ${fmt1(c.low)} · Average ${fmt1(c.mean)} · High ${fmt1(c.high)} over ${c.n} match${c.n === 1 ? "" : "es"}. Each point is their alliance's score minus their partners' OPR.</p></div>` : ""; })()}
+      ${mySheets(n) ? `<div class="sc-mine"><div><span class="sc-label">From your scouting sheets (${mySheets(n).n})</span>${mySheets(n).words.map((w) => `<p>${esc(w)}</p>`).join("")}</div>${mySheets(n).sketch ? window.AutoSketch.picture(ev.season, [mySheets(n).sketch], `Autonomous path for ${n}`) : ""}</div>` : ""}
       <p class="fine">${t.src === "season" ? "Season numbers (no matches here yet). " : ""}<a href="https://ftcscout.org/teams/${n}" target="_blank" rel="noopener">${I.ext} Full history on FTCScout</a></p>
       <div class="sc-flags-row">
         <button type="button" class="sc-toggle want ${nt.want ? "on" : ""}" data-flag="want" aria-pressed="${!!nt.want}">${I.star} Want as a partner</button>
@@ -363,8 +365,10 @@
       if (nt.avoid) tips.push(["bad", `You marked ${n} “Avoid” in your notes. Check your notes on them before the match.`]);
       if (c?.score != null && c.score < 50) tips.push(["mid", `Our partner ${n} swings a lot from match to match (low ${fmt1(c.low)}, high ${fmt1(c.high)}). Don't count on their average.`]);
     }
+    for (const n of partners) { const s = mySheets(n); if (s?.autoWorked != null && s.autoSeen > 1 && s.autoWorked <= 0.5) tips.push(["mid", `Your scouts saw ${n}'s autonomous fully work only ${Math.round(s.autoWorked * s.autoSeen)} of ${s.autoSeen} times.`]); }
     for (const n of opp) {
-      const nt = noteOf(n);
+      const nt = noteOf(n), s = mySheets(n);
+      if (s?.n > 1) tips.push(["info", `Your scouts counted about ${Math.round(s.total)} points a match for ${n}${s.defense >= 3 ? ", and they play strong defense" : ""}.`]);
       if ((nt.strong || []).includes("Defense")) tips.push(["mid", `${n} plays defense (from your notes). Plan an escape route.`]);
       const c = cons.get(n); if (c?.score != null && c.score < 45) tips.push(["info", `${n} is up and down (low ${fmt1(c.low)}, high ${fmt1(c.high)}): they could have an off match, or a great one.`]);
     }
@@ -468,6 +472,7 @@
       const nt = S.notes[evKey()]?.[t.n] || {};
       let s = W.auto * (t.auto ?? 0) + W.dc * (t.dc ?? 0);
       if (W.notes) { if (nt.rel) s += (nt.rel - 3) * 3 * W.notes; if (nt.want) s += 6 * W.notes; if (nt.avoid) s -= 1000; }
+      const mine = mySheets(t.n); if (W.notes && mine?.n) { s += Math.min(3, mine.want) * 2 * W.notes; if (mine.driver) s += (mine.driver - 3) * 2 * W.notes; if (mine.autoWorked != null) s += (mine.autoWorked - 0.5) * 4 * W.notes; s -= Math.min(3, mine.fouls + mine.noShow) * 2 * W.notes; }
       const cs = consOf(t.n)?.score; if (W.cons && cs != null) s += (cs - 50) * 0.3 * W.cons;
       return s;
     };
@@ -482,10 +487,10 @@
           <label><span>My notes</span><input type="range" min="0" max="2" step="0.5" value="${W.notes}" data-w="notes"><b>${W.notes}×</b></label>
           <label><span>Consistency</span><input type="range" min="0" max="2" step="0.25" value="${W.cons}" data-w="cons"><b>${W.cons}×</b></label>
         </div>
-        <p class="fine">“My notes” adds your reliability stars and ★ partners and drops teams marked Avoid. “Consistency” favors teams whose matches don't swing much. Cross teams off as they're picked during selection.</p>
+        <p class="fine">“My notes” adds your reliability stars, ★ partners, and what your scouting sheets say about drivers, autonomous, and fouls. It drops teams marked Avoid. “Consistency” favors teams whose matches don't swing much. Cross teams off as they're picked during selection.</p>
       </div>
       <ol class="sc-picks">${list.map(({ t, s }, i) => `<li class="${ps[t.n] || ""}"><span class="sc-rankno">${i + 1}</span><button type="button" class="sc-pname" data-team="${t.n}"><b>${t.n}</b><small>${esc(t.name)}</small></button>
-        <span class="sc-pstat">Auto ${fmt1(t.auto)} · TeleOp ${fmt1(t.dc)}${consOf(t.n)?.score != null ? ` · ${steadyLabel(consOf(t.n).score)}` : ""}${S.notes[evKey()]?.[t.n]?.rel ? ` · ${"★".repeat(S.notes[evKey()][t.n].rel)}` : ""}</span><b class="sc-pscore">${fmt1(s)}</b>
+        <span class="sc-pstat">Auto ${fmt1(t.auto)} · TeleOp ${fmt1(t.dc)}${consOf(t.n)?.score != null ? ` · ${steadyLabel(consOf(t.n).score)}` : ""}${S.notes[evKey()]?.[t.n]?.rel ? ` · ${"★".repeat(S.notes[evKey()][t.n].rel)}` : ""}${mySheets(t.n)?.n ? ` · Your sheets: ${fmt1(mySheets(t.n).total)} pts` : ""}</span><b class="sc-pscore">${fmt1(s)}</b>
         <span class="sc-pbtns"><button type="button" class="btn sm ghost" data-pick="${t.n}" data-st="picked" title="Picked by someone">${ps[t.n] === "picked" ? "Undo" : "Taken"}</button></span></li>`).join("")}</ol>
       <div class="sc-foot"><button type="button" class="btn ghost sm" data-clearpicks>Clear crossed-off teams</button></div>`;
     $$("[data-w]", body).forEach((r) => r.addEventListener("input", () => { S.weights[r.dataset.w] = Number(r.value); save(); viewPicks(); $(`[data-w="${r.dataset.w}"]`, host)?.focus(); }));
@@ -547,4 +552,6 @@
       try { const d = JSON.parse(await f.text()); if (!d.key || !d.notes) throw 0; const n = merge(d.key, d.notes); save(); toast(`Added notes on ${n} teams.`); draw(); } catch { toast("That file isn't a scouting backup."); }
     });
   }
+  /* Shared with the scouting sheets (sheets.js) */
+  window.ScoutData = { loadEvent, ourEvents, pack, unpack, team: () => team };
 })();

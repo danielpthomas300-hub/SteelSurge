@@ -93,6 +93,7 @@
     // If a new season has started but isn't in seasons.json yet, say so instead of calling an old game current
     const behind = curSeason.year !== cur;
     $("#this-season").innerHTML = `<span class="tag ${behind ? "" : "ok"}">${behind ? `Most recent game in our library · ${seasonLabel(curSeason.year)}` : `This season · ${seasonLabel(curSeason.year)}`}</span><h3>${esc(curSeason.name)}${curSeason.presenter ? ` <small>${esc(curSeason.presenter)}</small>` : ""}</h3><p>${esc(curSeason.summary)}</p><a class="link-arrow" href="#games">Explore this season's game and 3D field ${ICON.arrow}</a>`;
+    window.FTCTools?.start(c, curSeason);
     // Which seasons did Steel Surge compete in? (from FTCScout, automatic)
     const ftc = await loadFTC(c.team.number, c.team.rookieYear).catch(() => null);
     const competed = new Set((ftc?.seasons || []).filter((s) => s.events.length || s.upcoming?.length).map((s) => s.season));
@@ -134,7 +135,7 @@
       $(`button[data-year="${y}"]`, picker)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
       select.value = String(y);
       const badges = [y === cur ? '<span class="tag ok">Current season</span>' : "", competed.has(y) ? '<span class="tag">Steel Surge competed</span>' : ""].join("");
-      const periods = [["auto", "Autonomous", "0:30"], ["teleop", "Driver-controlled", "2:00"], ["endgame", "End Game", "Final 0:30"]];
+      const periods = [["auto", "Autonomous", "0:30"], ["teleop", "Driver-controlled", "2:00"], ["endgame", "Endgame", `Last ${Math.floor((s.endgame || 30) / 60)}:${String((s.endgame || 30) % 60).padStart(2, "0")}`]];
       panel.innerHTML = `
         <header class="season-head">
           <div><span class="eyebrow">${seasonLabel(s.year)} season${s.theme ? ` · ${esc(s.theme)}` : ""}</span>
@@ -156,6 +157,7 @@
           <div><h3>How scoring works</h3><table class="score-table"><tbody>${s.scoring.map(([a, p]) => `<tr><th scope="row">${esc(a)}</th><td>${esc(p)}</td></tr>`).join("")}</tbody></table><p class="fine">Highlights from the official manual. See the Competition Manual for every rule and penalty.</p><a class="btn sm calc-link" href="${url(`calculator.html?season=${s.year}`)}">${ICON.chart || ""} Open the ${esc(s.name)} score calculator</a></div>
           <div class="unique"><h3>What made it special</h3><p>${esc(s.unique)}</p>${competed.has(y) ? `<a class="link-arrow" href="https://ftcscout.org/teams/${esc(c.team.number)}?season=${y}" target="_blank" rel="noopener">See how Steel Surge did ${ICON.arrow}</a>` : ""}</div>
         </div>`;
+      window.FTCTools?.season($("#season-tools"), s, seasons, c);
       $("#field-title").textContent = `${s.name} field · ${seasonLabel(s.year)}`;
       if (push) history.replaceState(null, "", `${location.pathname}?season=${y}#games`);
       if (viewerEl.dataset.ready) show3d(y);

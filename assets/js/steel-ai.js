@@ -53,7 +53,10 @@
   const list = (a) => (a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + (a.length > 2 ? "," : "") + " and " + a.at(-1));
   const ord = (n) => n + (["th", "st", "nd", "rd"][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || "th");
   const label = (y) => `${y}–${String(y + 1).slice(2)}`;
-  const curSeason = () => (SS().currentSeason ? SS().currentSeason() : (() => { const n = new Date(); return n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1; })());
+  // Seasons roll over on September 1, but the new game isn't out until kickoff. Until its manual arrives, "this season" stays on the newest game we have.
+  let newestGame = Infinity;
+  const curSeason = () => Math.min(newestGame, calSeason());
+  const calSeason = () => (SS().currentSeason ? SS().currentSeason() : (() => { const n = new Date(); return n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1; })());
   const link = (href, text, ext) => `<a href="${esc(href)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${esc(text)}</a>`;
 
   /* ---------------- Built-in knowledge (written for this site) ---------------- */
@@ -88,11 +91,16 @@
     ["Team page", "Meet the students on Steel Surge, see our values and projects, and read our milestones and awards.", "team.html", "team member student people roster who milestone award history story"],
     ["FTC page", "Our guide to FIRST Tech Challenge: how it works, every game since 2017–18 in 3D, and an FAQ for new families.", "ftc.html", "ftc page explain guide 3d field model"],
     ["Scouting tool", "The Match tools page has an Event scouting tab. Pick any FTC event to see every team's rank, record, and OPR (auto and TeleOp) live from FTCScout, write pit and match notes on your phone, see the match schedule with predicted scores, and build an alliance pick list. Scouts can combine notes by sharing a link.", "calculator.html#scout", "scouting scout scouts alliance selection pick list picklist opr event teams notes partner partners"],
+    ["Scouting sheets", "The Match tools page has a scouting sheet for every FTC game since 2017–18. Count what one robot does in a match and it adds up the points, with a match clock, a cycle timer, and a place to draw its autonomous path. You can add your own questions, pick a quick or in-depth sheet, combine scouts' sheets with QR codes, download a spreadsheet, or print paper copies. It works on laptops, tablets, and phones, even with no Wi-Fi.", "calculator.html#sheets", "scouting sheet sheets scoutsheet form paper print printable pit match customize custom question qr csv spreadsheet cycle timer tablet laptop"],
+    ["Autonomous path planner", "The path planner in Match tools lets you draw an autonomous on the field map of any game since 2017–18. Add stops to score, pick up, or wait, play it back to see if it fits in 30 seconds, flip it for the other alliance, save a picture, or copy starter code for Road Runner.", "calculator.html#planner", "autonomous auto path planner sketch draw drawing route plan roadrunner road runner map"],
+    ["Rule finder", "The rule finder on the FTC page searches the official manual for any game since 2017–18. Type a rule number, like G301, or a topic, like robot size.", "ftc.html#rules", "rule finder search lookup look up manual rules"],
+    ["Team and event lookup", "On the FTC page, you can look up any FTC team's results by name or number and find upcoming events, live from FTCScout.", "ftc.html#explore", "lookup look up find search other team teams number event events near upcoming"],
+    ["FTC game quiz", "Every season on the FTC page has a short quiz on its point values, field, and rules. You can also put two games side by side to compare them.", "ftc.html#games", "quiz test trivia questions compare comparison games practice"],
     ["CAD and outreach lessons", "The Code Lab's Start here tab has three tracks: Coding, CAD, and Outreach. The CAD track covers Onshape (free for students), sketching and extruding, assemblies with the FTC parts library, and designing for 3D printing. The Outreach track covers planning robot demos, explaining FTC, safety at events, and logging outreach.", "codelab.html#learn", "cad onshape design 3d printing print outreach demo demos lessons learn training trainings"],
     ["Code Lab", "The Code Lab is free FTC programming practice in your browser. Level 1, Debug it: find the bug in real FTC Java. Level 2, Write it: finish methods like a deadzone, mecanum math, or a P controller, checked by tests. Level 3, Drive it: program an autonomous with motors, encoders, the IMU, and a claw, then watch a simulated robot run it.", "codelab.html", "code lab coding programming practice java learn program code exercises autonomous simulator sim debug drills learn to code"],
     ["Score calculator", "Score a match for any FTC game since 2017–18. It counts every period, fouls, and bonus ranking points, and you can share a scoresheet with a link.", "calculator.html", "calculator score calculate scoresheet tally count share"],
     ["Media page", "Our videos, photos, and team updates.", "media.html", "media video youtube photo picture"],
-    ["Arcade", "Fifteen original robotics games, each with five difficulty levels and trophies to earn.", "arcade.html", "arcade game play fun minigame"],
+    ["Arcade", "Fifteen original robotics games, each with five difficulty levels and trophies to earn. Ten have online matches with friends.", "arcade.html", "arcade game play fun minigame"],
     ["Sponsors page", "Our sponsors and the sponsorship tiers, from Bronze up. Every sponsor helps pay for parts, fees, and outreach.", "sponsors.html", "sponsor sponsorship partner support donate tier"],
     ["Contact page", "Send the team a message for sponsorships, joining, outreach events, or mentoring. Messages go to the team email.", "contact.html", "contact message email reach form"],
     ["Trophies", "Earn trophies for exploring the site and playing the arcade. Your progress is saved in this browser.", "trophies.html", "trophy trophies achievement badge platinum"],
@@ -114,12 +122,14 @@
   });
   function loadData() {
     return (dataP ||= (async () => {
-      const [content, seasons, calc] = await Promise.all([
+      const [content, seasons, calc, manuals] = await Promise.all([
         (SS().loadContent ? SS().loadContent() : fetch(u("content/content.json")).then((r) => r.json())).catch(() => null),
         fetch(u("content/seasons.json") + V).then((r) => r.json()).then((j) => j.seasons || []).catch(() => []),
         loadCalc(),
+        fetch(u("content/manuals/index.json") + V).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       ]);
-      const D = { content, seasons, calc };
+      const D = { content, seasons, calc, manuals };
+      newestGame = Math.max(...[...seasons, ...manuals].map((s) => s.year)); if (!isFinite(newestGame)) newestGame = Infinity;
       D.docs = buildDocs(D); D.index = buildIndex(D.docs);
       return D;
     })());
@@ -212,7 +222,7 @@
   async function ruleIdAnswer(q, year, named) {
     const ids = [...q.matchAll(RULE_ID)].map((x) => x[1].toUpperCase()).filter((x) => !/^(RP|PM|AM|TU)\d/.test(x));
     if (!ids.length) return null;
-    const years = named ? [year] : [year, ...[2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017].filter((y) => y !== year)];
+    const years = named ? [year] : [year, ...Array.from({ length: curSeason() - 2016 }, (_, i) => curSeason() - i).filter((y) => y !== year)];
     for (const y of years) {
       const m = await loadManual(y); const d = m?.byId[ids[0]];
       if (d) { ctx.season = y; return manualAnswer(m, d, q); }
@@ -244,8 +254,9 @@
     const ql = q.toLowerCase();
     const alias = { "into the deep": 2024, itd: 2024, "center stage": 2023, centerstage: 2023, "power play": 2022, powerplay: 2022, "freight frenzy": 2021, "ultimate goal": 2020, skystone: 2019, "rover ruckus": 2018, "relic recovery": 2017, biobuzz: 2026, "bio buzz": 2026, decode: 2025 };
     for (const [k, y] of Object.entries(alias)) if (new RegExp(`\\b${k}\\b`).test(ql)) return y;
-    const m = ql.match(/\b(20(1[7-9]|2\d))(?:\s*[-–/]\s*(?:20)?\d\d)?\b/); if (m && D.seasons.some((s) => s.year === +m[1])) return +m[1];
-    if (/\b(last|previous) (year|season|game)\b/.test(ql)) return curSeason() - 1;
+    const m = ql.match(/\b(20(1[7-9]|2\d))(?:\s*[-–/]\s*(?:20)?\d\d)?\b/); if (m && [...D.seasons, ...D.manuals].some((s) => s.year === +m[1])) return +m[1];
+    const g = D.manuals.find((s) => new RegExp(`\\b${s.name.toLowerCase().replace(/[^a-z0-9 ]/g, ".")}\\b`).test(ql)); if (g) return g.year;
+    if (/\b(last|previous) (year|season|game)\b/.test(ql) || /\b(last|previous) (year|season)'?s\b/.test(ql)) return Math.min(calSeason() - 1, curSeason());
     if (/\b(this|current|new|latest) (year|season|game)\b|\bthis year'?s\b/.test(ql)) return curSeason();
     return null;
   }
@@ -293,13 +304,17 @@
   }
 
   function seasonAnswer(D, year, part) {
-    const s = D.seasons.find((x) => x.year === year); if (!s) return null;
+    const s = D.seasons.find((x) => x.year === year);
+    if (!s) { // a brand-new game: its manual is added automatically, before our own guide to it is ready
+      const g = D.manuals.find((x) => x.year === year); if (!g) return null;
+      return A(`<p><b>${esc(g.name)}</b> is the ${label(year)} FTC game. It's so new that our guide, 3D field, and score calculator for it aren't ready yet. I already have the official manual, though, so ask me about its rules, the field, or scoring.</p>`, { src: [[g.sources[0].url, "Official manual", 1]], chips: [`How do you score points in ${g.name}?`, "How big can a robot be?"] });
+    }
     const h = `ftc.html?season=${year}#games`;
     if (part && s.periods?.[part]) {
       const nm = part === "auto" ? "autonomous (the first 30 seconds)" : part === "teleop" ? "TeleOp" : "the endgame";
-      return A(`<p>In <b>${esc(s.name)}</b>, here's what happens in ${nm}:</p><p>${esc(s.periods[part])}</p>`, { src: [[h, `${s.name} in 3D`]], chips: [`How do you score points in ${s.name}?`] });
+      return A(`<p>In <b>${esc(s.name)}</b>, here's what happens in ${nm}${part === "endgame" && s.endgame ? ` (the last ${s.endgame} seconds)` : ""}:</p><p>${esc(s.periods[part])}</p>`, { src: [[h, `${s.name} in 3D`]], chips: [`How do you score points in ${s.name}?`] });
     }
-    const cur = year === curSeason();
+    const cur = year === calSeason();
     const intro = cur ? `is this season's FTC game (${label(year)})` : `was the ${label(year)} FTC game`;
     return A(`<p><b>${esc(s.name)}</b> ${s.presenter ? `${esc(s.presenter)} ` : ""}${intro}${s.theme ? `, part of the ${esc(s.theme)} season` : ""}.</p><p>${esc(s.summary)}</p>${s.objective ? `<p><b>Goal:</b> ${esc(s.objective)}</p>` : ""}`, {
       src: [[h, `See ${s.name} in 3D`], [`calculator.html?season=${year}`, `${s.name} score calculator`]],
@@ -407,6 +422,10 @@
   const FEATURES = [
     [/\b(practice log|log (a |my |our )?(practice|runs?)|track (my |our )?practice)\b/, "Practice log", "It's in the score calculator's summary. Score a run, give it a label if you like, and save it. You'll see your average, best, and whether your last 5 runs beat the 5 before. You can download the runs as a spreadsheet file. They're saved only in this browser.", "calculator.html", "Score calculator"],
     [/\bcode ?lab\b/, "Code Lab", PAGES.find((p) => p[0] === "Code Lab")[1], "codelab.html", "Code Lab"],
+    [/\b(multi ?player|online (play|match|game)s?|room code|co-?op|versus|play (online|against|together))\b|\bplay\b.{1,40}\bonline\b|\bplay\b.*\b(with|against) (my |a |some )?(friend|team ?mate|other (people|player)|someone|people)s?\b/, "Playing with friends", "Yes! Ten arcade games have online matches: Kilovolt, Overclock, Pit Crew, Signal Lost, Flywheel, Stack Up, Balance, Odometry, Merge Lab, and Surge Dash. Open one, choose Play with friends, and make a room. Your friends type its code on their own devices, up to eight players. You can pick a nickname and build a robot profile picture. There's no sign-up and no chat.", "arcade.html", "Open the arcade"],
+    [/\bscout(ing)? ?(sheet|form|paper)s?\b|\b(sheet|form)s? (for|to) scout/, "Scouting sheets", "Match tools has match and pit sheets for every FTC game since 2017–18. Fill them in on a laptop, tablet, or phone, even with no Wi-Fi. Under Customize you can add, hide, rename, and reorder questions. Under Share and print you can combine scouts' sheets with QR codes, download a spreadsheet, or print paper copies.", "calculator.html#sheets", "Scouting sheets"],
+    [/\b(draw|sketch|plan|map out)(ing)?\b.*\b(auto|auton|autonomous|path|route)s?\b|\b(auto|autonomous|path|route) (planner|sketch(er|ing)?|drawing)\b/, "Autonomous path planner", "Use the path planner in Match tools. Draw on the field map of any game since 2017–18, add stops to score, pick up, or wait, and play it back to see if it fits in 30 seconds. You can flip it for the other alliance, save a picture, or copy starter code for Road Runner.", "calculator.html#planner", "Path planner"],
+    [/\brule (finder|search)\b|\b(search|look up|browse)\b.*\b(rules?|manuals?)\b/, "Rule finder", "Use the rule finder on our FTC page. Search the official manual for any game since 2017–18 by rule number or topic. You can also just ask me, like \"What is rule G301?\"", "ftc.html#rules", "Rule finder"],
     [/\b(start|learn|learning|begin) (to )?(cod(e|ing)|program(ming)?)\b/, "Learning to code", "Start with the Code Lab's \"Start here\" lessons, then try Level 1, where you find the bug in real FTC Java. It all runs in your browser, with nothing to install.", "codelab.html#learn", "Code Lab lessons"],
     [/\b(controller|gamepad)s?\b.*\b(arcade|games|play|website|site)\b|\b(arcade|website|site)\b.*\b(controller|gamepad)s?\b/, "Controllers in the arcade", "Yes! Plug in or pair a game controller and press any button. The D-pad or left stick moves, A is the main button, and Start pauses. Each game's page lists its buttons. Kilovolt is the exception, because you type your answers.", "arcade.html", "Arcade"],
   ];
@@ -513,6 +532,15 @@
     const tm = teamAnswer(D, q); if (tm) return tm;
     const tr = trophyAnswer(D, q); if (tr) return tr;
 
+    if (named && /\b(last|previous) (year|season)'?s game\b/.test(ql)) { const s = seasonAnswer(D, named); if (s) return s; }
+
+    // A brand-new game has its manual before it has our calculator: point to the official table instead of an older game's points
+    const fresh = !D.calc.some((c) => c.year === year) && D.manuals.find((g) => g.year === year);
+    if (fresh && !rulesy && /\b(points?|pts|worth|scor(e|es|ing)|value|ranking points?|rps?)\b/.test(ql)) {
+      const m = await loadManual(year), pv = m?.docs.find((d) => !d.r && /point values/i.test(d.t));
+      if (pv) { ctx.season = year; return A(`<p><b>${esc(fresh.name)}</b> is brand new, so our score calculator for it isn't ready yet. Every point value and ranking point is in the official table on <b>page ${pv.p}</b> of the manual.</p>`, { src: [[`${(m.sources[pv.m] || m.sources[0]).url}#page=${pv.p}`, `Open the manual at page ${pv.p}`, 1]] }); }
+    }
+
     // Points, fouls, ranking points
     if (!rulesy && /\b(points?|pts|worth|scor(e|es|ing)|how much|value|fouls?|penalt\w*|ranking points?|rp|rps|bonus)\b/.test(ql)) {
       let p = pointsAnswer(D, q, year), py = year;
@@ -539,6 +567,10 @@
     if (rulesy && man && man.hits[0].s >= 4 && !(kbFull && man.hits[0].cov < 1)) return manualReply();
 
     // Season overview / periods
+    if (!named && /\bhow (long|many (seconds|minutes))\b.*\bend ?game\b|\bwhen\b.*\bend ?game\b.*\b(start|begin)|\bend ?game (length|start)/.test(ql)) {
+      const s = D.seasons.find((x) => x.year === calSeason()) || D.seasons[0];
+      if (s?.endgame) return A(`<p>In <b>${esc(s.name)}</b>, the endgame is the last <b>${s.endgame} seconds</b> of TeleOp. It's different in some games, so name a season to check another one.</p>`, { src: [["ftc.html#match", "How a match works"]], chips: [`What happens in the ${s.name} endgame?`] });
+    }
     const part = /\b(auto|autonomous|auton)\b/.test(ql) ? "auto" : /\b(tele-?op|driver[- ]controlled)\b/.test(ql) ? "teleop" : /\bend ?game\b/.test(ql) ? "endgame" : null;
     if (named && (part || /\b(what|about|explain|overview|summary|describe|how do you play|how does|rules?)\b/.test(ql) || terms(q).length <= 2)) {
       const qt = terms(q).filter((w) => !terms(D.seasons.find((s) => s.year === named)?.name || "").includes(w) && !GENERIC.has(w) && !/^\d+$/.test(w) && !["what", "explain", "overview", "summary", "describe", "play", "rule", "autonomous", "teleop", "endgame"].includes(w));
@@ -588,7 +620,7 @@
 
   function build() {
     root = document.createElement("div"); root.className = "ai"; root.innerHTML = `
-      <button class="ai-fab" type="button" aria-expanded="false" aria-controls="ai-panel">${BOLT}<span>Ask Steel AI</span></button>
+      <button class="ai-fab" type="button" aria-label="Ask Steel AI" aria-expanded="false" aria-controls="ai-panel">${BOLT}<span>Ask Steel AI</span></button>
       <section class="ai-panel" id="ai-panel" role="dialog" aria-label="Steel AI assistant" hidden>
         <header class="ai-head">
           <span class="ai-avatar">${BOLT}</span>
@@ -768,13 +800,16 @@
     ["team.html", ["#calendar"], "Team calendar", "Upcoming meetings, events, and competitions. You can add them to your own calendar."],
     ["team.html", ["#milestones"], "Our story", "Milestones and awards from our first season to today."],
     ["ftc.html", ["#what", ".page-hero"], "What is FTC?", "New to FIRST Tech Challenge? This page explains how it all works, from kickoff in September to championships in the spring."],
-    ["ftc.html", ["#games"], "Every FTC game, in 3D", "Pick any season since 2017 to read how its game worked and spin around an interactive 3D model of its field."],
+    ["ftc.html", ["#games"], "Every FTC game, in 3D", "Pick any season since 2017 to read how its game worked, spin around a 3D model of its field, and take a quiz."],
     ["ftc.html", ["#match"], "How a match works", "A quick guide to the 30-second autonomous period, the 2-minute driver period, and how alliances score."],
-    ["calculator.html", ["[role=tablist][aria-label='Match tools']"], "Match tools", "Four tools for competition day: a score calculator, event scouting, a portfolio checker, and robot math calculators."],
+    ["ftc.html", ["#explore"], "Teams and events", "Look up any FTC team in the world, or find events coming up this season."],
+    ["ftc.html", ["#rules"], "Rule finder", "Wondering if something is allowed? Search the official manual for any game since 2017."],
+    ["calculator.html", ["[role=tablist][aria-label='Match tools']"], "Match tools", "Tools for competition day: a score calculator, event scouting, scouting sheets, a portfolio checker, and robot math calculators."],
+    ["calculator.html", ["#mt-tab-sheet"], "Scouting sheets", "A scouting sheet for every game since 2017. Count what a robot does, draw its autonomous path, and change the questions to fit your team."],
     ["calculator.html", ["#calc-periods", "#calc-select"], "Score calculator", "Tap in what happened in a match and it adds up the points for any FTC game since 2017. Save practice runs to track how your robot improves."],
     ["codelab.html", ["#codelab"], "Code Lab", "Free FTC programming practice: fix bugs in real robot code, write methods that get checked by tests, and drive a simulated robot. There are CAD and outreach lessons too."],
     ["arcade.html", ["#weekly-challenge"], "Weekly challenge", "A new arcade challenge every week. Beat it to earn a trophy."],
-    ["arcade.html", ["#arcade-games"], "The arcade", "Every game has five difficulty levels and its own trophies. They work with a keyboard, touch, or a game controller."],
+    ["arcade.html", ["#arcade-games"], "The arcade", "Every game has five difficulty levels and its own trophies. They work with a keyboard, touch, or a game controller, and ten of them let you play online with friends."],
     ["trophies.html", ["#trophy-case"], "Trophies", "Earn trophies by exploring the site and playing games. Your progress is saved in this browser."],
     ["media.html", ["#media-video", ".page-hero"], "Media", "Videos, photos, and team updates from our build season and events."],
     ["sponsors.html", ["#tiers", "#pitch"], "Sponsors", "Our sponsors keep us running. Here's how sponsorship works and what each tier includes."],

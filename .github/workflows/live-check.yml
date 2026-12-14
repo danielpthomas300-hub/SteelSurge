@@ -1,0 +1,55 @@
+name: Daily live check
+
+# Every day, opens both live sites in a real browser: every page loads without
+# errors, Steel AI answers, and the portfolio report opens. It never submits
+# anything. If something is broken twice in a row it opens an issue (GitHub
+# emails the repo owner), and closes it once the site works again. No secrets needed.
+on:
+  schedule:
+    - cron: "45 12 * * *"   # every day at 12:45 UTC, after the data refresh
+  workflow_dispatch:
+  push:                  # and whenever the job itself changes, to prove it still works
+    branches: [main]
+    paths: [".github/workflows/live-check.yml"]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Get a browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1 axe-core@4
+          npx playwright install --with-deps chromium
+      - name: Open both live sites
+        run: |
+          : > report.md
+          for url in https://danielpthomas300-hub.github.io/SteelSurge/ https://steelsurge-27254.netlify.app/; do
+            rm -f one.md
+            if ! node tools/browser_test.mjs --live "$url"; then
+              sleep 60   # a short hiccup isn't worth an email, so try once more
+              if ! node tools/browser_test.mjs --live "$url" --report one.md; then
+                [ -s one.md ] || echo "The check couldn't open $url at all." > one.md
+                cat one.md >> report.md; echo >> report.md
+              fi
+            fi
+          done
+      - name: Open, update, or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="The live website has a problem"
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -s report.md ]; then
+            if [ -n "$NUM" ]; then gh issue edit "$NUM" --body-file report.md; else gh issue create --title "$TITLE" --body-file report.md; fi
+          elif [ -n "$NUM" ]; then
+            gh issue close "$NUM" --comment "Both live sites work again. Closing."
+          fi

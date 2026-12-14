@@ -1343,6 +1343,9 @@ html.no-motion .season-card::after { animation: none; }
 /* Text size: scales the whole page, so layouts stay proportional */
 html.a11y-text-1 { --z: 1.12; } html.a11y-text-1 body { zoom: 1.12; }
 html.a11y-text-2 { --z: 1.25; } html.a11y-text-2 body { zoom: 1.25; }
+/* Larger text leaves the header less room, and the trophy button adds one more. */
+@media (max-width: 345px) { html.a11y-text-2 .site-header .brand span { position: absolute; clip-path: inset(50%); } }
+@media (max-width: 460px) { html:is(.a11y-text-1, .a11y-text-2) .header-actions { gap: 3px; } html:is(.a11y-text-1, .a11y-text-2) .site-header .icon-btn { width: 34px; height: 34px; } html:is(.a11y-text-1, .a11y-text-2) .site-header .brand { gap: 7px; font-size: 14px; } html:is(.a11y-text-1, .a11y-text-2) .site-header .brand small { font-size: 10px; letter-spacing: .04em; } html:is(.a11y-text-1, .a11y-text-2) .site-header .brand img { width: 28px; height: 28px; } }
 
 /* High contrast */
 html.a11y-contrast, html.a11y-contrast[data-theme="dark"] { --bg: #000; --bg-2: #05080c; --surface: #0b1017; --surface-2: #141c26; --surface-3: #202b38; --text: #fff; --muted: #e2e8ef; --dim: #c5ced9; --line: #5d6d80; --line-2: #8394a8; }

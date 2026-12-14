@@ -467,6 +467,24 @@ const SEASONS = {
 
 export const AVAILABLE_SEASONS = Object.keys(SEASONS).map(Number).sort((a, b) => b - a);
 
+/** A flat picture of the field from straight above, as a data URL (used by tools/make_fields.mjs and, for a
+    season without a saved picture, by the autonomous sketcher). Covers 152 × 152 in., audience at the bottom. */
+export function renderMap(year, size = 900) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(size, size, false); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14181d);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a929c, 2.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(-40, 220, 30); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 400 }); sun.shadow.bias = -0.0005; scene.add(sun);
+  const b = new Builder(scene); SEASONS[year](b);
+  const cam = new THREE.OrthographicCamera(-76, 76, 76, -76, 1, 600); cam.up.set(0, 0, -1); cam.position.set(0, 400, 0); cam.lookAt(0, 0, 0);
+  renderer.render(scene, cam);
+  const out = renderer.domElement.toDataURL("image/webp", 0.82);
+  renderer.dispose(); renderer.forceContextLoss();
+  return out;
+}
+
 /* ---------------- Viewer ---------------- */
 export async function mountField(container, year) {
   const build = SEASONS[year];

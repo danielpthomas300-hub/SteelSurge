@@ -41,18 +41,32 @@ A static site: plain HTML, CSS, and JavaScript. No server, no database, no month
 |---|---|
 | Events, matches, awards, "Up next" countdown | [FTCScout](https://ftcscout.org/teams/27254), live in visitors' browsers |
 | Latest videos, backup FTC stats | Daily GitHub Action → `content/videos.json`, `content/ftc.json` |
-| Every FTC team (for Kilovolt) | Same Action, Mondays → `content/teams.json` |
+| Every FTC team (for Kilovolt) | Same Action, once a week, retrying daily if FTCScout is busy → `content/teams.json` |
 | Outreach hours, season label, team size | Calculated from the content |
+| Steel AI's game manual | Daily GitHub Action → `content/manuals/` |
+| Event results in Updates (our three latest events) | Written from FTCScout. If you post your own update around an event's date, yours replaces it |
+| Team and event lookup, record scores on the FTC page | FTCScout, live in visitors' browsers |
+| FTC game quizzes and scouting sheets | Built from the point values in `assets/js/calc-data.js` |
 | Weekly arcade challenge | Rotates every Monday 00:00 UTC |
 
 **GitHub Actions** (the repo's Actions tab, where you can also run each by hand):
 - **Refresh site data:** daily. Needs **Settings → Actions → General → Workflow permissions → Read and write** (already set).
-- **Site check:** every push. Checks scripts, content, links, puzzle levels, the Code Lab, and Kilovolt, scouting, calendar, portfolio, and robot calculator logic, and emails whoever pushed if something breaks.
+- **Refresh game manual:** daily. When FIRST posts a new Team Update, it updates the manual Steel AI answers from and opens an issue listing the rules that changed. After kickoff, it adds the new season's manual.
+- **Daily live check:** opens every page of both live sites in a real browser, and opens an issue if something is broken. It closes the issue once it's fixed.
+- **Site check:** every push. Rebuilds the HTML pages on `main` if someone forgot. Also runs a full browser test (every button, all games, accessibility, phone layout, Steel AI's tour, the editor; `tools/browser_test.mjs`). Checks scripts, content, links, puzzle levels, the Code Lab, and Kilovolt, scouting, calendar, portfolio, and robot calculator logic, and emails whoever pushed if something breaks.
 - **Weekly link check:** Mondays. Opens an issue listing broken outside links or deleted videos, and closes it once they work again.
-- **Website check-in:** every other Monday. Posts an issue summarizing site health and stale content (both sites up to date, jobs passing, outreach logged, recent updates).
+- **Sunday maintenance:** every Sunday. Runs every test, opens both live sites, checks links and the daily jobs, and looks for stale content. Posts the result as an issue, so you get one email a week even when everything is fine.
+- **Open draft pull request:** when a Claude task below pushes a `claude/...` branch, this turns it into a pull request for the team to check and merge.
 
-**Two things that aren't automatic:**
-- **Netlify** isn't connected to GitHub, so it only changes when someone redeploys it. To make it automatic, link the GitHub repo in Netlify (Site configuration → Build & deploy), or treat GitHub Pages as the official site. The check-in warns when Netlify falls behind.
+**Netlify** has no copy of its own. It shows whatever GitHub Pages is showing, so it updates itself. The whole Netlify site is the one file in `tools/netlify/`; don't deploy anything else there.
+
+**Two scheduled Claude tasks** (on the computer where they were set up; they run when the Claude app is open, and catch up the next time it opens):
+- **Steel Surge Sunday maintenance:** Sundays at about 5 PM. Runs every check, opens both live sites, reads the issues the jobs above open, and fixes what it can.
+- **Steel Surge new season:** every day in September. Once FIRST releases the new game, updates the whole site for it ([instructions](tools/NEW_SEASON.md)).
+
+They only suggest changes in pull requests. Nothing goes live until someone merges them.
+
+**One thing to set up once:**
 - **Contact form:** messages go to the team email through [FormSubmit](https://formsubmit.co). The first message ever sent triggers an "Activate Form" email (check spam); messages arrive only after someone clicks it. If sending fails, visitors get a pre-filled email instead.
 
 ---
@@ -63,10 +77,12 @@ A static site: plain HTML, CSS, and JavaScript. No server, no database, no month
 |---|---|---|
 | **Code Lab**: coding, CAD, and outreach lessons; debug questions; drills; robot challenges with a simulated field (autonomous + TeleOp) | `codelab.html` | `assets/js/codelab-data.js`, then run `node tools/test_codelab.js` |
 | **Match tools**: score calculator for every game since 2017–18, plus event scouting (FTCScout stats, notes, pick list) | `calculator.html` | Point values: `assets/js/calc-data.js`. Scouting: `assets/js/scouting.js` |
+| **Scouting sheets**: match and pit sheets for every game, path planner, results, QR sharing, printing. Saved only on each person's device | `calculator.html#sheets` | Questions: `assets/js/sheet-model.js`. Screens: `assets/js/sheets.js`. Drawing: `assets/js/auto-sketch.js`. Field maps: run `node tools/make_fields.mjs` |
 | **Arcade**: 15 games with 5 difficulty levels, trophies, and a weekly challenge | `arcade.html`, `arcade/` | `assets/js/arcade/` (shared engine: `kit.js`) |
-| **FTC page**: every game since 2017–18 with a 3D field | `ftc.html` | `content/seasons.json`, `assets/js/fields3d.js`, `tools/ftc_page.html` |
+| **Online play**: room codes for ten arcade games, up to 8 players. Browsers connect to each other; PeerJS's free public service introduces them. Players pick a nickname (checked by a word filter) and build a robot picture. No accounts, chat, or photos. Very strict school networks can block it. Turn it off in the editor under Master controls | the menu of each game | `assets/js/arcade/online.js`, `profile.js` (names and pictures), and `ONLINE_GAMES` in `tools/build_pages.py` |
+| **FTC page**: every game since 2017–18 with a 3D field, quiz, and comparison; rule finder; team and event lookup | `ftc.html` | `assets/js/pages/ftc-tools.js`, `content/seasons.json`, `assets/js/fields3d.js`, `tools/ftc_page.html` |
 | **Steel AI**: answers questions from the site's content and the official game manuals | every page | `assets/js/steel-ai.js` (`BASICS` list), `content/manuals/` |
-| **Trophies**: 98 trophies, saved per browser | `trophies.html` | `assets/js/trophies.js` |
+| **Trophies**: 108 trophies, saved per browser | `trophies.html` | `assets/js/trophies.js` |
 
 How the Code Lab works: `minijava.js` runs a simplified Java in the browser with real Java rules and beginner-friendly errors; `codelab-sim.js` is the field and robot. Its test suite checks every answer and drives every challenge to prove it can be finished.
 
@@ -74,10 +90,9 @@ How the Code Lab works: `minijava.js` runs a simplified Java in the browser with
 
 ## Once a year, after kickoff
 
-1. **FTC page:** add the new game at the top of `content/seasons.json`, and a 3D field builder in `assets/js/fields3d.js` (copy a similar season).
-2. **Score calculator:** add the season at the top of `assets/js/calc-data.js`.
-3. **Steel AI rules:** add the manual PDF to `SOURCES` in `tools/build_manuals.py` and run `python tools/build_manuals.py <folder with PDFs>`. Rerun when FIRST posts a team update.
-4. **Outreach:** update the "hours to show" caption in the editor if you aren't logging events yet.
+1. Steel AI gets the new game manual by itself, within a day.
+2. The new season task drafts the FTC page, 3D field, score calculator, scouting sheet, and portfolio rules, and opens a pull request. **Check the point values against the manual, then merge it.** To do it by hand, follow [tools/NEW_SEASON.md](tools/NEW_SEASON.md).
+3. **Outreach:** update the "hours to show" caption in the editor if you aren't logging events yet.
 
 ---
 
@@ -88,12 +103,12 @@ How the Code Lab works: `minijava.js` runs a simplified Java in the browser with
 content/                  content.json (editable) + auto-refreshed data
 assets/js/site.js         Shared by every page: header, footer, theme, content, FTCScout, accessibility
 assets/js/pages/          One file per page (home, team, ftc, media…), loaded only on that page
-assets/js/*-model.js etc. Logic without page code (scouting math, calendar files, Kilovolt matching,
+assets/js/*-model.js etc. Logic without page code (scouting math, scouting sheets, quizzes, rule search, calendar files, Kilovolt matching,
                           portfolio rules, robot calculator math), tested by tools/test_features.js
 assets/js/editor.js       Team editor
 assets/css/               site.css (design tokens at the top) + page styles
 tools/                    Page builder, checks, tests, image generators, data refresh
-.github/workflows/        Data refresh, site check, link check, check-in
+.github/workflows/        Data refresh, site check, link check, Sunday maintenance
 ```
 
 | Task | Command |
@@ -103,7 +118,7 @@ tools/                    Page builder, checks, tests, image generators, data re
 | Run every check | `python tools/check_content.py`, `python tools/check_links.py`, `node tools/check_levels.js`, `node tools/test_codelab.js`, `node tools/test_features.js` |
 | Check outside links | `node tools/check_external.mjs` |
 | New logo or icons | Replace `assets/img/brand/logo-source.png`, then `python tools/make_images.py`, `python tools/make_og.py` (link previews), and `python tools/make_merch.py` (needs `pip install pillow`) |
-| Publish code changes | Commit and push to `main`; GitHub Pages updates itself. Redeploy Netlify separately (see above). |
+| Publish code changes | Commit and push to `main`; GitHub Pages updates itself. Netlify follows by itself. |
 
 - **Editor passcode:** only a SHA-256 hash is stored. It keeps visitors out of the editor, but publishing always needs the team's GitHub login.
 - **Privacy:** members show names, roles, and photos only. All contact goes through the team email.
