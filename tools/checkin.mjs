@@ -1,9 +1,11 @@
-// Every-two-weeks website check-in. Writes a short Markdown report with a ✅ / ⚠️ line per item.
+// Sunday maintenance report. Writes a short Markdown report with a ✅ / ⚠️ line per item.
 //
-//   node tools/checkin.mjs report.md [runs.json] [links.md]
+//   node tools/checkin.mjs report.md [runs.json] [links.md] [tests.txt]
 //
 // runs.json  (optional) latest result of each GitHub Action, written by the workflow with `gh run list`
 // links.md   (optional) output of tools/check_external.mjs (empty file = no broken links)
+//
+// tests.txt  (optional) one line per check: ok|name or bad|name|what went wrong
 //
 // Run by .github/workflows/checkin.yml, which posts the report as a GitHub issue.
 // Needs Node 18+; no packages.
@@ -12,7 +14,7 @@ import { readFile, writeFile } from "node:fs/promises";
 const root = new URL("..", import.meta.url);
 const read = (p) => readFile(new URL(p, root), "utf8").catch(() => "");
 const json = async (p) => { try { return JSON.parse(await read(p)); } catch { return null; } };
-const [out = "checkin.md", runsFile, linksFile] = process.argv.slice(2);
+const [out = "checkin.md", runsFile, linksFile, testsFile] = process.argv.slice(2);
 const readArg = (p) => readFile(p, "utf8").catch(() => ""); // files named on the command line (relative to where you run it)
 
 const SITES = { "GitHub Pages": "https://danielpthomas300-hub.github.io/SteelSurge/", Netlify: "https://steelsurge-27254.netlify.app/" };
@@ -32,7 +34,7 @@ for (const [name, url] of Object.entries(SITES)) {
     const v = (await r.text()).match(/site\.js\?v=([a-z0-9]+)/)?.[1];
     live[name] = v;
     if (!r.ok) warn.push(`**${name} is down** (HTTP ${r.status}): ${url}`);
-    else if (v && localVer && v !== localVer) warn.push(`**${name} is running an older version** of the site (${v}, latest is ${localVer}).${name === "Netlify" ? " Netlify isn't connected to GitHub, so it needs a manual redeploy (or connect it in Netlify → Site configuration → Build & deploy)." : " The GitHub Pages build may have failed; check the Actions tab."}`);
+    else if (v && localVer && v !== localVer) warn.push(`**${name} is running an older version** of the site (${v}, latest is ${localVer}).${name === "Netlify" ? " Netlify shows the GitHub Pages site, so this should fix itself within a few minutes. If it doesn't, see \"Netlify\" in the README." : " The GitHub Pages build may have failed; check the Actions tab."}`);
     else ok.push(`${name} is up and on the latest version.`);
   } catch (e) { warn.push(`**${name} didn't respond** (${e.cause?.code || e.name}): ${url}`); }
 }
@@ -51,6 +53,13 @@ if (runs) {
     else if (wf === "Refresh site data" && daysSince(r.createdAt) > 3) warn.push(`**${wf} hasn't run in ${daysSince(r.createdAt)} days.** GitHub pauses scheduled jobs after 60 days without commits; re-enable it from the Actions tab.`);
     else ok.push(`${wf}: last run passed (${when}).`);
   }
+}
+
+// ---------- Every test ----------
+if (testsFile) {
+  const tests = (await readArg(testsFile)).trim().split("\n").filter(Boolean).map((l) => l.split("|")), pass = tests.filter((t) => t[0] === "ok");
+  for (const [, name, why] of tests.filter((t) => t[0] !== "ok")) warn.push(`**A check failed: ${name}.** ${why ? `\`${why.replace(/`/g, "'").trim()}\`` : "See the job's log in the Actions tab."}`);
+  if (!tests.length) warn.push("**None of the checks ran.** See the job's log in the Actions tab."); else if (pass.length) ok.push(`${pass.length} of ${tests.length} checks passed: ${pass.map((t) => t[1]).join(", ")}.`);
 }
 
 // ---------- 3. Outside links and videos ----------
@@ -91,7 +100,7 @@ if (c) {
 if (seasons) {
   const has = (seasons.seasons || []).some((s) => Number(s.year) === season);
   if (has) ok.push(`The FTC page has the ${seasonLabel} game.`);
-  else warn.push(`**The FTC page doesn't have the ${seasonLabel} game yet.** Add it to content/seasons.json (see the README).`);
+  else warn.push(`**The FTC page doesn't have the ${seasonLabel} game yet.** The scheduled Claude tasks draft it after kickoff. Look for its pull request, or follow tools/NEW_SEASON.md.`);
 }
 if (videos?.videos?.length) {
   const newest = videos.videos.map((v) => v.published).sort().pop();
@@ -114,7 +123,7 @@ const lines = [
   ...(info.length ? ["### Good to know", ...info.map((w) => `- ℹ️ ${w}`), ""] : []),
   ...(ok.length ? ["### Working", ...ok.map((w) => `- ✅ ${w}`), ""] : []),
   "---",
-  "Posted by `.github/workflows/checkin.yml` every other Monday. The previous check-in is closed when a new one is posted. Run it any time from the Actions tab (\"Website check-in\" → Run workflow).",
+  "Posted by `.github/workflows/checkin.yml` every Sunday. The previous check-in is closed when a new one is posted. Run it any time from the Actions tab (\"Sunday maintenance\" → Run workflow).",
 ];
 await writeFile(out, lines.join("\n"));
 console.log(lines.join("\n"));

@@ -11,7 +11,7 @@
 .mt-tab:focus-visible { outline: 3px solid var(--surge-2); outline-offset: 3px; }
 @media (max-width: 520px) { .mt-tab small { display: none; } }
 
-#scout { display: grid; gap: 16px; }
+#scout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .sc-card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: clamp(16px, 2.4vw, 24px); }
 .sc-card h2 { font-size: clamp(22px, 2.6vw, 28px); }
 .sc-card h3 { font-size: 19px; }
@@ -242,3 +242,8 @@ html.a11y-cb .sc-al-col.blue { background-image: radial-gradient(rgba(59, 168, 2
 .sc-alscore { font: 600 14px/1 var(--font-mono); color: var(--muted); }
 .sc-alwin { font: 600 13px/1 var(--font-mono); }
 @media (max-width: 560px) { .sc-allist li { grid-template-columns: 26px minmax(0, 1fr); } .sc-alscore, .sc-alwin { grid-column: 2; } }
+
+/* Readable small print on highlighted rows, and links that show without color */
+.sc-src a { text-decoration: underline; text-underline-offset: 3px; }
+.sc-table tr.us .sc-steady { background: var(--surface); }
+.sc-table tr.us small, .sc-tm.us small { color: var(--text); }

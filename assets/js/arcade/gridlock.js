@@ -320,6 +320,7 @@
   saveProg();
   L = LEVELS[prog.last || 0]; li = prog.last || 0; pos = L.robots.map((p) => p.slice()); bump = pos.map(() => 0); dockedPrev = pos.map(() => false); history = [];
   game.setHud("level", `${li + 1}/${LEVELS.length}`); game.setHud("par", String(L.par)); updateMoves();
+  game.intro = () => {
   const isNew = !Object.keys(prog.stars).length;
   game.showOverlay(`
     <span class="kicker">Steel Surge Arcade</span>
@@ -328,4 +329,6 @@
     <div class="keys"><span class="kbd">←</span><span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">→</span><span style="color:#8594a7;font-size:13px;align-self:center">or swipe</span><span class="kbd">Z</span><span style="color:#8594a7;font-size:13px;align-self:center">undo</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>${isNew ? "Start" : `Continue · level ${li + 1}`}</button>${isNew ? "" : '<button class="btn" data-act-levels>Levels</button>'}</div>`, { onPrimary: () => load(li) });
   game.overlay.querySelector("[data-act-levels]")?.addEventListener("click", () => { Sound.select(); showLevels(); });
+  };
+  game.intro();
 })();

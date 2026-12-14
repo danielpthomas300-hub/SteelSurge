@@ -1,0 +1,31 @@
+name: Open draft pull request
+
+# The scheduled Claude task pushes its work to a branch named claude/<something>.
+# This turns the branch into a pull request, which emails the repo owner. Nothing
+# goes live until someone on the team merges it. If GitHub isn't allowed to open
+# pull requests here, it opens an issue with a link that does it in one click.
+on:
+  push:
+    branches: ["claude/**"]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          TITLE=$(git log -1 --format=%s); git log -1 --format=%b > "$RUNNER_TEMP/body.md"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then echo "Already open; it updates itself."; exit 0; fi
+          gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md" && exit 0
+          TITLE="Ready to review: $TITLE"
+          [ -z "$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')" ] || exit 0
+          { echo "**[Review the changes and publish them](https://github.com/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1)** (Create pull request, then Merge)."; echo; cat "$RUNNER_TEMP/body.md"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"

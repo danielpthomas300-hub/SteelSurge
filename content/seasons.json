@@ -1,8 +1,9 @@
 {
-  "_about": "FTC game library for the About FTC page. Seasons are keyed by the year they start (2026 = 2026–27). The page automatically opens the current season. To add a new season, copy the latest entry, update it, and add a matching field builder in assets/js/fields3d.js (see README).",
+  "_about": "FTC game library for the About FTC page. Seasons are keyed by the year they start (2026 = 2026–27). The page automatically opens the current season. \"endgame\" is how many seconds are left when the endgame starts. To add a new season, copy the latest entry, update it, and add a matching field builder in assets/js/fields3d.js (see README).",
   "seasons": [
     {
       "year": 2026,
+      "endgame": 60,
       "name": "BIOBUZZ",
       "presenter": "presented by RTX",
       "theme": "FIRST CANOPY",
@@ -34,6 +35,7 @@
     },
     {
       "year": 2025,
+      "endgame": 20,
       "name": "DECODE",
       "presenter": "presented by RTX",
       "theme": "FIRST AGE",
@@ -66,6 +68,7 @@
     },
     {
       "year": 2024,
+      "endgame": 30,
       "name": "INTO THE DEEP",
       "presenter": "presented by RTX",
       "theme": "FIRST DIVE",
@@ -97,6 +100,7 @@
     },
     {
       "year": 2023,
+      "endgame": 30,
       "name": "CENTERSTAGE",
       "presenter": "presented by RTX",
       "theme": "FIRST IN SHOW",
@@ -129,6 +133,7 @@
     },
     {
       "year": 2022,
+      "endgame": 30,
       "name": "POWERPLAY",
       "presenter": "presented by Raytheon Technologies",
       "theme": "FIRST ENERGIZE",
@@ -158,6 +163,7 @@
     },
     {
       "year": 2021,
+      "endgame": 30,
       "name": "FREIGHT FRENZY",
       "presenter": "presented by Raytheon Technologies",
       "theme": "FIRST FORWARD",
@@ -187,6 +193,7 @@
     },
     {
       "year": 2020,
+      "endgame": 30,
       "name": "ULTIMATE GOAL",
       "presenter": "",
       "theme": "FIRST GAME CHANGERS powered by Star Wars: Force for Change",
@@ -217,6 +224,7 @@
     },
     {
       "year": 2019,
+      "endgame": 30,
       "name": "SKYSTONE",
       "presenter": "",
       "theme": "FIRST RISE powered by Star Wars: Force for Change",
@@ -248,6 +256,7 @@
     },
     {
       "year": 2018,
+      "endgame": 30,
       "name": "ROVER RUCKUS",
       "presenter": "",
       "theme": "FIRST DESTINATION: DEEP SPACE",
@@ -279,6 +288,7 @@
     },
     {
       "year": 2017,
+      "endgame": 30,
       "name": "RELIC RECOVERY",
       "presenter": "",
       "theme": "FIRST POWER UP",

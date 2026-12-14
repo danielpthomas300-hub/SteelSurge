@@ -9,7 +9,8 @@ Needs `pdftotext` (poppler; it ships with Git for Windows).
 
 Each manual is split into rules (G301, <GS4>, ...) and plain sections, with the page
 each one starts on, so answers can quote a rule and link straight to that page.
-To add a new season: drop its manual into the folder, add it to SOURCES below, and rerun.
+New seasons are added by tools/refresh_manual.py, which reads them into index.json. This script
+is only for rebuilding everything from the PDFs.
 """
 import json, os, re, subprocess, sys
 from collections import Counter
@@ -21,7 +22,7 @@ GH = "https://media.githubusercontent.com/media/abidingabi/ftc-history/main/asse
 
 # year: (game name, [(file, label, public url)])
 SOURCES = {
-    2026: ("BIOBUZZ", [("2026", "Competition Manual", f"{FR}/ftc/game/manual")]),
+    2026: ("BIOBUZZ", [("2026", "Competition Manual", f"{FR}/ftc/archive/2027/game/manual")]),
     2025: ("DECODE", [("2025", "Competition Manual", f"{FR}/ftc/archive/2026/game/manual")]),
     2024: ("INTO THE DEEP", [("2024", "Competition Manual", f"{FR}/ftc/archive/2025/game/manual")]),
     2023: ("CENTERSTAGE", [("2023-gm2", "Game Manual Part 2", f"{FR}/ftc/archive/2024/game/gm2"), ("2023-gm1", "Game Manual Part 1", f"{FR}/ftc/archive/2024/game/gm1")]),
@@ -32,6 +33,15 @@ SOURCES = {
     2018: ("ROVER RUCKUS", [("2018-gm2", "Game Manual Part 2", f"{GH}/2018-2019/game-manual-part-2.pdf"), ("2018-gm1", "Game Manual Part 1", f"{GH}/2018-2019/game-manual-part-1.pdf")]),
     2017: ("RELIC RECOVERY", [("2017-gm2", "Game Manual Part 2", f"{GH}/2017-2018/game-manual-part-2.pdf"), ("2017-gm1", "Game Manual Part 1", f"{GH}/2017-2018/game-manual-part-1.pdf")]),
 }
+
+# Seasons added automatically since this list was written
+try:
+    for _e in json.load(open(os.path.join(OUT, "index.json"), encoding="utf-8")):
+        if _e["year"] not in SOURCES:
+            SOURCES[_e["year"]] = (_e["name"], [(str(_e["year"]), s["label"], s["url"]) for s in _e["sources"]])
+    SOURCES = dict(sorted(SOURCES.items(), reverse=True))
+except FileNotFoundError:
+    pass
 
 NEW_RULE = re.compile(r"^([A-Z]{1,2}\d{3}[A-Z]?)(?:\s+\*?\s*([A-Z0-9\"'(].*))?$")          # G301 *Don't delay MATCHES. ...
 OLD_RULE = re.compile(r"^<([A-Z]{1,3}\d{1,3}[a-z]?)>\s*(.*)$")                           # <G29> Title – text
@@ -55,6 +65,8 @@ def pages_of(pdf):
     norm = lambda l: re.sub(r"\d+", "#", l)
     seen = Counter(n for p in pages for n in {norm(l) for l in p if l})
     common = {n for n, k in seen.items() if k >= max(4, len(pages) // 4)}
+    # Section names in the page header only repeat within their own section ("Section 5 Event Rules (E)")
+    common |= {n for n, k in seen.items() if k >= 2 and re.match(r"Section # [A-Z]|Rules \([A-Z]\)$", n) and len(n) < 70 and not n.endswith((".", ","))}
     return [[l for l in p if l and norm(l) not in common and not re.fullmatch(r"(Page )?\d+( of \d+)?", l)] for p in pages]
 
 

@@ -5,6 +5,8 @@
      Calendar files and Google links             assets/js/ics.js
      Portfolio check scoring                     assets/js/portfolio-rules.js
      Arcade wiring (pages, trophies, counts)     assets/js/site.js, trophies.js, tools/build_pages.py
+     Scouting sheets, paths, QR codes            assets/js/sheet-model.js, qr.js
+     Season quiz and rule finder                 assets/js/ftc-model.js
      Robot calculators (drivetrain, encoders,    assets/js/robot-math.js
        mecanum, arm and lift)
    Usage: node tools/test_features.js */
@@ -307,6 +309,121 @@ test("Robot: arm torque at an angle and hold power", () => {
   });
   test("Arcade: every game explains its game-controller buttons", () => {
     for (const g of games) ok(/game\.padHelp = "[^"]{8,}"/.test(read(`assets/js/arcade/${g}.js`)), `${g}.js should set game.padHelp (shown on the page and when a controller connects)`);
+  });
+}
+
+/* ---------------- Seasons ---------------- */
+test("Seasons: every game has a page, calculator, 3D field, and manual that agree", () => {
+  const read = (f) => require("fs").readFileSync(path.join(ROOT, f), "utf8"), json = (f) => JSON.parse(read(f));
+  const seasons = json("content/seasons.json").seasons, manuals = json("content/manuals/index.json"), fields = read("assets/js/fields3d.js").replace(/\r/g, "");
+  const w = {}; new Function("window", read("assets/js/calc-data.js"))(w);
+  for (const s of seasons) {
+    const calc = w.CALC_SEASONS.find((c) => c.year === s.year), man = manuals.find((m) => m.year === s.year);
+    ok(calc, `${s.name} isn't in calc-data.js`); eq(calc.name, s.name);
+    ok(man, `${s.name} has no manual`); eq(man.name, s.name);
+    ok(fields.includes(`\n  ${s.year}(b) {`), `${s.name} has no 3D field in fields3d.js`);
+    for (const k of ["summary", "objective", "periods", "elements", "scoring", "unique"]) ok(s[k] && (s[k].length !== 0), `${s.name} is missing "${k}" in seasons.json`);
+  }
+  eq(w.CALC_SEASONS.map((c) => c.year), seasons.map((s) => s.year));
+});
+
+/* ---------------- Scouting sheets, quiz, and rule finder ---------------- */
+{
+  const fs = require("fs"), json = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), "utf8")), w = {};
+  new Function("window", fs.readFileSync(path.join(ROOT, "assets/js/calc-data.js"), "utf8"))(w);
+  const SH = require(path.join(ROOT, "assets/js/sheet-model.js")), FM = require(path.join(ROOT, "assets/js/ftc-model.js")), QR = require(path.join(ROOT, "assets/js/qr.js"));
+  const seasons = json("content/seasons.json").seasons, calc = (y) => w.CALC_SEASONS.find((c) => c.year === y);
+  const entry = (id, v, more = {}) => ({ id, y: 2025, k: "m", ev: "X", t: 1, m: 1, a: "red", by: "A", at: 1, v, ...more });
+  test("Sheets: every season has its own questions, field map, and matching endgame", () => {
+    for (const s of seasons) {
+      ok(SH.EXTRAS[s.year], `${s.name} isn't in EXTRAS in sheet-model.js`); eq(SH.extras(s.year).endgame, s.endgame, `${s.name} endgame in sheet-model.js vs seasons.json:`);
+      ok(["mirror", "rotate"].includes(SH.extras(s.year).flip), `${s.name} needs a flip`);
+      ok(fs.existsSync(path.join(ROOT, `assets/img/fields/${s.year}.webp`)), `${s.name} has no field map (run node tools/make_fields.mjs ${s.year})`);
+      for (const kind of ["match", "pit"]) {
+        const ids = SH.sheet(calc(s.year), kind).flatMap((x) => x.fields.map((q) => q.id)); eq(ids.length, new Set(ids).size, `${s.name} ${kind} sheet has a repeated question id:`);
+        ok(ids.includes("sketch"), `${s.name} ${kind} sheet has nowhere to draw`); ok(ids.length > 10, `${s.name} ${kind} sheet is short`);
+        const n = (level) => SH.sheet(calc(s.year), kind, { level }).flatMap((x) => x.fields).filter((q) => q.on).length; ok(n("quick") < n("standard") && n("standard") < n("depth"), `${s.name} ${kind}: quick, standard, and in-depth should grow`);
+      }
+    }
+  });
+  test("Sheets: points add up, and hidden questions don't count", () => {
+    for (const s of seasons) {
+      const sec = SH.sheet(calc(s.year), "match"), q = sec.flatMap((x) => x.fields).find((x) => x.type === "count" && x.pts > 0); ok(q, `${s.name} has nothing to count`);
+      eq(SH.points(sec, { [q.id]: 3 }).total, 3 * q.pts); eq(SH.points(SH.sheet(calc(s.year), "match", { off: { [q.id]: true } }), { [q.id]: 3 }).total, 0);
+    }
+  });
+  test("Sheets: team summary averages matches and skips no-shows", () => {
+    const sec = SH.sheet(calc(2025), "match"), q = sec[1].fields.find((x) => x.type === "count" && x.pts > 0);
+    const s = SH.summary(sec, [entry("aaaa", { [q.id]: 2, laps: [4, 6] }), entry("bbbb", { [q.id]: 4 }), entry("cccc", { trouble: ["No-show"] })]);
+    eq([s.n, s.noShow, s.total, s.best, s.cycle], [2, 1, 3 * q.pts, 4 * q.pts, 5]); ok(SH.describe(s).length > 1); eq(SH.summary(sec, []).n, 0);
+  });
+  test("Sheets: combining scouts keeps the newest copy and drops anything malformed", () => {
+    const r = SH.merge([entry("aaaa", { x: 1 })], [entry("aaaa", { x: 2 }, { at: 5 }), entry("bbbb", {}), { id: "cccc" }, null, entry("<script>", {})]);
+    eq([r.entries.length, r.added, r.updated, r.entries[0].v.x], [2, 1, 1, 2]);
+    eq(SH.cleanField({ id: "own1", type: "constructor", label: "x" }), null); eq(SH.cleanField({ id: "own1", type: "count", label: "Hi", pts: 9999 }).pts, 200);
+    eq(SH.cleanCustom({ level: "toString", added: { auto: [{ id: "bad" }] } }), { added: { auto: [] } });
+  });
+  test("Sheets: spreadsheet cells can't run as formulas", () => { ok(SH.csv(SH.sheet(calc(2025), "match"), [entry("aaaa", { notes: "=1+1" })]).includes("'=1+1")); });
+  test("Sheets: scouts share the work evenly and our robot isn't scouted", () => {
+    const names = ["A", "B", "C", "D", "E"], count = {}, plan = SH.assign(Array.from({ length: 10 }, (_, i) => ({ red: [1, 2 + i], blue: [30, 40 + i] })), names, 1);
+    for (const p of plan) { eq(p.seats.length, 3); eq(new Set(p.seats.map((x) => x.who)).size, 3); for (const x of p.seats) count[x.who] = (count[x.who] || 0) + 1; }
+    eq(Object.values(count), [6, 6, 6, 6, 6]);
+  });
+  test("Paths: time, flipping, collisions, and code", () => {
+    const a = { h: 90, pts: [[-60, 0], [0, 0, "S", 2]] }, b = { h: 90, pts: [[60, 0], [0, 0]] }; near(SH.routeTime(a.pts, 30), 4, 1e-9); near(SH.routeAt(a, 1, 30).x, -30, 1e-9);
+    for (const how of ["mirror", "rotate"]) eq(SH.flip(SH.flip(a, how), how), a, how); eq(SH.flip(a, "mirror").pts[0], [60, 0]);
+    const c = SH.clash(a, b); ok(!c.start && c.at > 1.5 && c.at < 2, `should touch just before 2 s, got ${c.at}`); eq(SH.clash(a, { h: 90, pts: [[-60, 60], [0, 60]] }).at, null); ok(SH.clash(a, a).start);
+    ok(/Pose2d\(-60, 0, Math\.toRadians\(90\)\)/.test(SH.toRoadRunner(a))); eq(SH.cleanSketch({ routes: [{ h: -90, pts: [[999, 0], ["x", 1]] }] }), { routes: [{ h: 270, pts: [[72, 0]] }] });
+  });
+  test("QR codes: right size, with finder patterns in three corners", () => {
+    for (const len of [5, 300, 1500]) { const m = QR.matrix("a".repeat(len)), n = m.length; eq((n - 17) % 4, 0); for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) ok(m[y][x] && m[y + 3][x + 3] && !m[y + 1][x + 1]); }
+  });
+  test("Quiz: every season makes fair questions", () => {
+    for (const s of seasons) for (let k = 0; k < 20; k++) {
+      const q = FM.quiz(calc(s.year), s, seasons, 8); eq(q.length, 8, `${s.name} questions:`);
+      for (const x of q) { ok(x.options.length >= 3 && new Set(x.options).size === x.options.length, `${s.name}: repeated options in "${x.q}"`); ok(x.options[x.answer] && x.why, `${s.name}: no answer or reason for "${x.q}"`); }
+    }
+  });
+  test("Rule finder: finds rules by topic in every manual", () => {
+    for (const m of json("content/manuals/index.json")) { const r = FM.finder(json(`content/manuals/${m.year}.json`).docs)("robot size", 10); ok(r.length >= 3, `${m.name}: only ${r.length} results for "robot size"`); }
+  });
+}
+
+/* ---------------- Online play ---------------- */
+{
+  const ON = require(path.join(ROOT, "assets/js/arcade/online.js")), make = (o = {}) => { const log = []; const r = new ON.Room({ out: (id, m) => log.push([id, m]), now: () => 0, ...o }); return [r, log]; };
+  test("Online: room codes never spell words, and typed codes are cleaned up", () => { for (let i = 0; i < 200; i++) ok(ON.validCode(ON.newCode())); ok(!/[AEIOUY]/.test(ON.LETTERS)); eq(ON.cleanCode(" bc-dfg "), "BCDFG"); ok(!ON.validCode("ABCDE")); });
+  const PF = require(path.join(ROOT, "assets/js/arcade/profile.js"));
+  test("Online: typed names are kept, tidied, and filtered", () => {
+    for (const n of ["Daniel", "Zoë", "Bot 27254", "Cassie", "Scunthorpe", "O'Neil", "Bassist", "Grasshopper", "Hello", "Shelly", "Dickson", "Knight", "Kiki", "Ishita", "Harshit", "Nazir", "Ana L", "Skyscraper", "Nigel", "Will", "Analise", "Classy"]) eq(PF.problem(PF.tidy(n)), "", n);
+    for (const n of ["5h1t", "f u c k", "FuuuCK", "a55", "A S S", "Shíthead", "555 123 4567", "12345"]) ok(PF.problem(PF.tidy(n)), `"${n}" should be refused`);
+    eq(PF.tidy("  <b>Max</b>  "), "bMaxb"); ok(PF.tidy("a".repeat(50)).length <= PF.NAME_MAX); eq(PF.cleanNick({}), "");
+  });
+  test("Online: names never repeat in a room, and a bad name becomes a robot name on every device", () => {
+    const [r] = make(); for (let i = 0; i < ON.MAX; i++) ok(r.add({ s: "Max", n: [3, 4] })); eq(r.add({ s: "Z" }), null); eq(new Set(r.players.map((p) => ON.nameOf(p).toLowerCase())).size, ON.MAX); eq(r.players[1].s, "Max 2");
+    const v = ON.cleanView({ phase: "<x>", players: [{ id: 1, s: "5h1t", n: [0, 0], f: ["<svg>", 99, -4], v: "<img>" }, { id: 2, s: "<i>Al</i>" }] }); eq(ON.nameOf(v.players[0]), "Turbo Servo"); ok(!JSON.stringify(v).includes("<"));
+  });
+  test("Online: every picture part draws, and odd picture data is harmless", () => {
+    PF.PARTS.forEach(([, l], i) => l.forEach((_, k) => { const f = [0, 0, 0, 0, 0, 0, 0]; f[i] = k; ok(!/undefined|NaN/.test(PF.picture(f)), `part ${i}:${k}`); })); ok(!/script|undefined/.test(PF.picture(["<script>", 1e9, null]))); ok(!/undefined/.test(PF.picture(null)));
+  });
+  test("Online: coming back after a dropped connection keeps your wins, and you can edit your profile", () => {
+    const [r, log] = make(), a = r.add({ s: "A" }, "aaaaaaaaaa"), b = r.add({ s: "Bo" }, "bbbbbbbbbb"); b.wins = 2; r.drop(b.id); eq(r.add({ s: "Bo" }, "bbbbbbbbbb").wins, 2); eq(r.add({ s: "Cy" }, "").wins, 0);
+    r.got(a.id, { t: "me", who: { s: "Ann", f: [1, 1, 1, 1, 1, 1, 1] } }); eq([a.s, a.f[0]], ["Ann", 1]); ok(!log.some(([, m]) => JSON.stringify(m).includes("bbbbbbbbbb")), "keys stay secret");
+  });
+  test("Online: reactions are from the list and can't be spammed", () => { let t = 1000; const [r, log] = make({ now: () => t }), a = r.add({}); r.add({}); const n = () => log.filter(([, m]) => m.t === "re").length; r.got(a.id, { t: "re", k: 999 }); r.got(a.id, { t: "re", k: 1 }); eq(n(), 2); ok(log.every(([, m]) => m.t !== "re" || m.k < ON.REACT.length)); t += 700; r.got(a.id, { t: "re", k: 1 }); eq(n(), 4); });
+  test("Online: highest score wins, late joiners wait, and leavers don't hold up the match", () => {
+    const [r, log] = make(), a = r.add({ n: [0, 0] }); ok(!r.start(), "needs two players"); const b = r.add({ n: [1, 1] }), c = r.add({ n: [2, 2] }); ok(r.start()); eq(log.filter(([, m]) => m.t === "start").length, 3);
+    const d = r.add({ n: [4, 4] }); r.got(d.id, { t: "fin", round: 1, v: 999 }); r.got(a.id, { t: "s", round: 1, v: 5 }); r.got(a.id, { t: "fin", round: 1, v: 10 }); r.got(a.id, { t: "fin", round: 1, v: 500 }); r.got(b.id, { t: "fin", round: 9, v: 700 }); r.got(b.id, { t: "fin", round: 1, v: 20 });
+    eq(r.phase, "play"); r.drop(c.id); eq(r.phase, "results"); eq([a.wins, b.wins, d.wins], [0, 1, 0]); eq(ON.ranked(r.players).map((p) => p.v), [20, 10]);
+  });
+  test("Online: question matches reveal once everyone answers and ignore late or repeated answers", () => {
+    const [r, log] = make(), a = r.add({ n: [0, 0] }), b = r.add({ n: [1, 1] }), reveals = () => log.filter(([, m]) => m.t === "reveal").length; r.start({ ids: [] });
+    r.got(a.id, { t: "ans", round: 1, i: 0, k: 5, p: 100, a: 7 }); r.got(a.id, { t: "ans", round: 1, i: 0, k: 5, p: 100, a: 7 }); eq([a.v, reveals()], [100, 0]);
+    r.reveal(); eq(reveals(), 2); r.got(b.id, { t: "ans", round: 1, i: 0, k: 5, p: 100, a: 7 }); eq(b.v, 0); r.advance(); r.got(b.id, { t: "ans", round: 1, i: 1, k: 2, p: 30, a: 1 }); eq(b.v, 30);
+  });
+  test("Online: every game with online play is set up for it", () => {
+    const fs = require("fs"), list = JSON.parse(`[${fs.readFileSync(path.join(ROOT, "tools/build_pages.py"), "utf8").match(/ONLINE_GAMES = \(([^)]*)\)/)[1]}]`);
+    for (const g of list) { ok(/game\.(begin|match) = /.test(fs.readFileSync(path.join(ROOT, `assets/js/arcade/${g}.js`), "utf8")), `${g}.js needs game.begin or game.match`); ok(fs.readFileSync(path.join(ROOT, `arcade/${g}.html`), "utf8").includes("online.js"), `${g}.html doesn't load online.js`); }
   });
 }
 

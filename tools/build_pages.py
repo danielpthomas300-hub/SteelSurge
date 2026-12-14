@@ -278,9 +278,9 @@ pages["contact.html"] = shell("Contact" + T, "Contact Steel Surge, FTC team 2725
           <details><summary>What is FTC?</summary><p>FIRST Tech Challenge is a robotics program for grades 7–12. Our <a href="ftc.html">FTC page</a> explains everything, including every recent game.</p></details>
         </div>'''), path="contact.html", js=("pages/contact.js",))
 
-pages["ftc.html"] = shell("What is FTC?" + T, "New to FIRST Tech Challenge? How FTC seasons and matches work, judged awards, a glossary, and how to get involved.", "ftc",
+pages["ftc.html"] = shell("What is FTC?" + T, "New to FIRST Tech Challenge? How FTC seasons and matches work, every game in 3D, a rule finder, team and event lookup, judged awards, and how to get involved.", "ftc",
   open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ftc_page.html"), encoding="utf-8").read(), path="ftc.html",
-  extra_head='\n  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>\n  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>', js=("pages/ftc.js",))
+  extra_head='\n  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>\n  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>', css=("ftc.css",), js=("calc-data.js", "ftc-model.js", "pages/ftc-tools.js", "pages/ftc.js"))
 
 
 def tool_guide(what, steps, good_for, terms=()):
@@ -293,11 +293,15 @@ def tool_guide(what, steps, good_for, terms=()):
 GUIDE_CALC = tool_guide("Work out an FTC match score, point by point.",
   ["Pick the season (this year's game is chosen for you).", "In each period (autonomous, driver-controlled, endgame), tap or type what your alliance did.", "Watch the total and breakdown update. For seasons with ranking points, type the other alliance's score to see if you'd earn the win RP.", "Press <b>Share this score</b> to send a link that opens with the same numbers, or <b>Save to practice log</b> to track runs."],
   ["Planning which tasks are worth the most points.", "Timing practice runs and tracking whether you're improving.", "Double-checking a score after a match (referees still have the final say)."],
-  [("Auto", "The first 30 seconds, when the robot runs on its own code."), ("TeleOp", "Driver-controlled period, about 2 minutes."), ("Endgame", "The last 30 seconds of TeleOp, with extra scoring tasks."), ("RP", "Ranking points: how teams are sorted during qualification matches.")])
+  [("Auto", "The first 30 seconds, when the robot runs on its own code."), ("TeleOp", "Driver-controlled period, about 2 minutes."), ("Endgame", "The last part of TeleOp, with extra scoring tasks. How long it is depends on the game."), ("RP", "Ranking points: how teams are sorted during qualification matches.")])
 GUIDE_SCOUT = tool_guide("Learn about every team at an event before alliance selection.",
   ["Pick one of Steel Surge's events, or type an event code from ftcscout.org/events.", "Browse every team's stats. Tap a team for its matches, history, and your notes.", "Add notes: how reliable a team looked, and whether you want or want to avoid them.", "Open <b>Pick list</b>. It ranks teams from their stats and your notes, and you can change how much each one counts.", "During the event, <b>Next match</b> and <b>Projection</b> update from FTCScout as results come in."],
   ["Deciding who to pick (or say yes to) at alliance selection.", "Knowing your partners and opponents before each match.", "Remembering what you saw: notes stay on your phone, even offline."],
   [("OPR", "Offensive Power Rating: about how many points a team adds to its alliance each match."), ("npOPR", "OPR without penalty points the other alliance gave away."), ("Alliance selection", "After qualifications, top-ranked teams pick partners for the playoffs.")])
+GUIDE_SHEET = tool_guide("Fill in a scouting sheet for any season, and sketch each robot's autonomous.",
+  ["Pick the season. The questions and points come from that game.", "Connect your event if it has a code. Team numbers then fill in from the match schedule.", "Press <b>Start match</b> and tap as the robot scores. The sheet moves to TeleOp and endgame by itself.", "Draw the robot's autonomous on the field map with a finger, pen, or mouse.", "Open <b>Results</b> to compare teams, and <b>Share and print</b> to combine everyone's sheets with a QR code.", "Use <b>Customize</b> to switch questions on or off, reorder them, or add your own."],
+  ["Seeing what one robot does, which official alliance scores can't show.", "Checking that your autonomous and a partner's won't collide.", "Scouting at events with no Wi-Fi.", "Planning your own autonomous, with starter code for Road Runner."],
+  [("Match sheet", "One robot in one match."), ("Pit sheet", "What a team tells you when you visit their pit."), ("Cycle", "One trip to pick up and score. Faster cycles mean more points."), ("Road Runner", "A popular library for driving paths in autonomous.")])
 GUIDE_PORT = tool_guide("Check your engineering portfolio before judging. Nothing is uploaded.",
   ["Export your portfolio as a PDF (from Google Docs, Word, or Canva), or open the sample report to see how it works.", "Enter your team number and drop the PDF in. It's read on this device only.", "Work through <b>Fix these first</b>, then open each award you're aiming for.", "Practice the judges' questions, then check your next draft to see what improved."],
   ["Catching rule problems: page count, cover, paper size, tiny text, links, and full names.", "Seeing which required award topics are missing from your pages.", "Finding claims that need a number behind them."],
@@ -307,15 +311,17 @@ GUIDE_BOT = tool_guide("Quick physics for building and programming the robot.",
   ["Choosing a motor and gear ratio before you buy parts.", "Turning inches or degrees into encoder ticks for autonomous.", "Checking an arm or lift can hold its load without stalling.", "Seeing how mecanum wheels combine to drive, strafe, and turn."],
   [("Gear ratio", "How much slower and stronger the output turns than the motor. 3:1 = a third the speed, three times the torque."), ("Stall torque", "The most twisting force a motor makes, when it's held still."), ("Encoder ticks", "Counts from the motor's sensor. More ticks per turn = finer control."), ("kG", "The motor power that just holds an arm up against gravity.")])
 
-pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC match tools: a score calculator for every FIRST Tech Challenge game since 2017–18, an event scouting tool with live FTCScout stats and rank projections, an engineering portfolio check, and robot calculators.", "calculator",
-  page_hero("Match tools", "Score calculator and scouting", "Score any FTC match since 2017–18 with point values from the official manuals, or scout an event: live stats for every team, notes on your phone, and an alliance pick list. Or check your engineering portfolio before judging, and work out gear ratios, encoder ticks, and arm torque.")
+pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC match tools: a score calculator for every FIRST Tech Challenge game since 2017–18, an event scouting tool with live FTCScout stats and rank projections, scouting sheets with an autonomous sketcher, an engineering portfolio check, and robot calculators.", "calculator",
+  page_hero("Match tools", "Score calculator and scouting", "Score any FTC match since 2017–18 with point values from the official manuals, or scout an event with live stats, a pick list, and a scouting sheet for every season where you can sketch each robot's autonomous. You can also check your engineering portfolio before judging, and work out gear ratios, encoder ticks, and arm torque.")
   + section(f"""        <div class="mt-tabs" role="tablist" aria-label="Match tools">
           <button type="button" role="tab" class="mt-tab" id="mt-tab-calc" aria-controls="mt-calc" aria-selected="true" data-mt="calc">{I('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>')}<span><b>Score calculator</b><small>Tap what an alliance scored</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-scout" aria-controls="mt-scout" aria-selected="false" data-mt="scout">{I('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6M11 8v6"/>')}<span><b>Event scouting</b><small>Stats, notes, and pick list</small></span></button>
+          <button type="button" role="tab" class="mt-tab" id="mt-tab-sheet" aria-controls="mt-sheet" aria-selected="false" data-mt="sheet">{I('<path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 13 1.5 1.5L12 12M8 18l1.5 1.5L12 17M15 13h2M15 18h2"/>')}<span><b>Scouting sheets</b><small>Count, sketch autos, compare</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-port" aria-controls="mt-port" aria-selected="false" data-mt="port">{I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 14l2 2 4-4"/>')}<span><b>Portfolio check</b><small>Get ready for judging</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-bot" aria-controls="mt-bot" aria-selected="false" data-mt="bot">{I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>')}<span><b>Robot calculators</b><small>Gearing, encoders, mecanum, arms</small></span></button>
         </div>
         <div id="mt-scout" role="tabpanel" aria-labelledby="mt-tab-scout" hidden>{GUIDE_SCOUT}<div id="scout"><noscript><p>Scouting needs JavaScript.</p></noscript></div></div>
+        <div id="mt-sheet" role="tabpanel" aria-labelledby="mt-tab-sheet" hidden>{GUIDE_SHEET}<div id="sheets"><noscript><p>Scouting sheets need JavaScript.</p></noscript></div></div>
         <div id="mt-port" role="tabpanel" aria-labelledby="mt-tab-port" hidden>{GUIDE_PORT}<div id="portfolio"><noscript><p>The portfolio check needs JavaScript.</p></noscript></div></div>
         <div id="mt-bot" role="tabpanel" aria-labelledby="mt-tab-bot" hidden>{GUIDE_BOT}<div id="robotcalc"><noscript><p>The robot calculators need JavaScript.</p></noscript></div></div>
         <div id="mt-calc" role="tabpanel" aria-labelledby="mt-tab-calc">
@@ -352,7 +358,7 @@ pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC 
           </div>
         </div>
         <div class="calc-mobile-bar"><span>Total</span><b id="calc-bar-total">0</b><button class="btn sm" type="button" id="calc-jump">Breakdown</button></div>
-        </div>"""), path="calculator.html", css=("scouting.css", "portfolio.css", "robot.css"), js=("calc-data.js", "calculator.js", "scout-model.js", "scouting.js", "portfolio-rules.js", "portfolio.js", "robot-math.js", "robot-calc.js"))
+        </div>"""), path="calculator.html", css=("scouting.css", "sheets.css", "portfolio.css", "robot.css"), js=("calc-data.js", "calculator.js", "scout-model.js", "sheet-model.js", "qr.js", "auto-sketch.js", "scouting.js", "sheets.js", "portfolio-rules.js", "portfolio.js", "robot-math.js", "robot-calc.js"))
 
 GUIDE_CODELAB = tool_guide("Short practice lessons in FTC Java, plus CAD and outreach.",
   ["Pick a track. Start with the first lesson if you're new to Java.", "Read the short explanation, then fix the bug or write the code in the editor.", "Press Run (or Check) to test it right away. Hints are there if you get stuck.", "In the robot lessons, watch your code drive a simulated robot. Export it as a .java file for the real robot when it works."],
@@ -400,9 +406,12 @@ ICO = {
 ALL_GAMES = [("overclock", "Overclock"), ("gridlock", "Gridlock"), ("echo", "Echo"), ("pitcrew", "Pit Crew"), ("autonomous", "Autonomous"), ("signal", "Signal Lost"), ("flywheel", "Flywheel"), ("mecanum", "Mecanum Rush"), ("wireup", "Wire Up"), ("stackup", "Stack Up"), ("balance", "Balance"), ("odometry", "Odometry"), ("kilovolt", "Kilovolt"), ("mergelab", "Merge Lab"), ("surgedash", "Surge Dash")]
 
 
+# Games with "Play with friends" (assets/js/arcade/online.js)
+ONLINE_GAMES = ("kilovolt", "balance", "flywheel", "mergelab", "odometry", "overclock", "pitcrew", "signal", "stackup", "surgedash")
 def game_page(gid, title, genre, desc, stats, buttons, howto, controls, touch, aria, extra_js=()):
     hud = "".join(f'<div class="hud-stat"><span>{lab}</span><b data-hud="{key}">{val}</b></div>' for key, lab, val in stats)
     btns = "".join(f'<button class="icon-btn" type="button" data-act="{act}" aria-label="{lab}" title="{lab}">{ICO[ic]}</button>' for act, ic, lab in buttons)
+    if gid in ONLINE_GAMES: howto = [*howto, "<b>Play with friends:</b> make a room, share its code, and up to eight people play the same match on their own devices."]
     how = "".join(f"<li>{h}</li>" for h in howto)
     ctr = "".join(f'<li><span>{a}</span><span>{"".join(f"<span class=kbd>{k}</span> " for k in ks)}</span></li>' for a, ks in controls)
     others = "".join(f'<a class="btn sm" href="{g}.html">{n}</a>' for g, n in ALL_GAMES if g != gid)
@@ -430,7 +439,7 @@ def game_page(gid, title, genre, desc, stats, buttons, howto, controls, touch, a
       </div>
     </div>
 '''
-    return shell(f"{title} · Steel Surge Arcade", desc, f"game-{gid}", body, root="..", path=f"arcade/{gid}.html", css=("game.css",), js=("arcade/kit.js", *extra_js, f"arcade/{gid}.js"))
+    return shell(f"{title} · Steel Surge Arcade", desc, f"game-{gid}", body, root="..", path=f"arcade/{gid}.html", css=("game.css",), js=("arcade/kit.js", *(("arcade/profile.js", "arcade/online.js") if gid in ONLINE_GAMES else ()), *extra_js, f"arcade/{gid}.js"))
 
 
 def dpad(center=False):
@@ -570,6 +579,7 @@ for _n, _html in pages.items():
     for _ref in _re.findall(r'(?:src|href)="(?:\.\.?/)?(assets/[^"#]+)"', _html):
         _core.add(_ref)
 _core |= {"content/content.json", "content/seasons.json", "manifest.webmanifest", "assets/img/icon-192.png"}
+_core |= {f"assets/img/fields/{f}?v={V}" for f in os.listdir(os.path.join(OUT, "assets/img/fields")) if f.endswith(".webp")}  # field maps for scouting sheets
 SW_JS = """/* Steel Surge offline support (generated by tools/build_pages.py, don't edit).
    Pages: fresh from the network when online, saved copy when offline.
    Versioned files (?v=): saved copy first (the version changes when they do).

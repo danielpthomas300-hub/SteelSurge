@@ -216,6 +216,7 @@
   stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end);
   game.onPause = () => { joy = null; turnBtn = 0; };
 
+  game.intro = () => {
   const any = Object.keys(prog.best).length;
   game.setHudBest("—");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Mecanum Rush</h2>
@@ -223,4 +224,6 @@
     <div class="keys"><span class="kbd">W A S D</span><span style="color:#8594a7;font-size:13px;align-self:center">drive</span><span class="kbd">← →</span><span style="color:#8594a7;font-size:13px;align-self:center">turn</span><span class="kbd">V</span><span style="color:#8594a7;font-size:13px;align-self:center">drive mode</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>${any ? `Drive course ${ci + 1}` : "Start course 1"}</button><button class="btn" data-courses>Courses</button></div>`, { onPrimary: () => load(ci) });
   game.overlay.querySelector("[data-courses]").addEventListener("click", () => { Sound.select(); showCourses(); });
+  };
+  game.intro();
 })();

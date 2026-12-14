@@ -60,8 +60,9 @@
         { k: "arcade", label: "Arcade games", type: "bool" },
         { k: "calculator", label: "Match tools page (score calculator and scouting)", type: "bool" },
         { k: "codelab", label: "Code Lab (programming practice)", type: "bool" },
-        { k: "scouting", label: "Scouting tool (on the Match tools page)", type: "bool" },
+        { k: "scouting", label: "Event scouting and scouting sheets (on the Match tools page)", type: "bool" },
         { k: "weekly", label: "Weekly arcade challenge", type: "bool" },
+        { k: "online", label: "Online play with friends (arcade)", type: "bool" },
         { k: "media", label: "Media page", type: "bool" },
         { k: "trophies", label: "Trophies and trophy case", type: "bool" },
         { k: "steelAI", label: "Steel AI assistant", type: "bool" },
@@ -385,7 +386,7 @@
   };
   const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   /** Site presets: one click sets the banner, features, and home sections for a time of year. */
-  const ALL_ON = { arcade: true, calculator: true, codelab: true, scouting: true, weekly: true, media: true, trophies: true, steelAI: true, contactForm: true, searchEngines: true };
+  const ALL_ON = { arcade: true, calculator: true, codelab: true, scouting: true, weekly: true, online: true, media: true, trophies: true, steelAI: true, contactForm: true, searchEngines: true };
   const PRESETS = [
     { id: "normal", name: "Everyday", icon: "check", desc: "Everything on, no banner, no maintenance page. The safe default.",
       controls: () => ({ ...ALL_ON, maintenance: false, banner: false }), home: () => ({}) },
@@ -406,7 +407,7 @@
     { id: "maint", name: "Maintenance", icon: "gear", desc: "Hides the site behind a “We'll be right back” page while you fix something big. Remember to switch back to Everyday.",
       controls: () => ({ maintenance: true }), home: () => ({}) },
   ];
-  const CTL_NAMES = { maintenance: "Maintenance page", banner: "Announcement banner", bannerText: "Banner text", bannerLink: "Banner link", bannerTone: "Banner style", bannerUntil: "Banner end date", arcade: "Arcade", calculator: "Match tools", codelab: "Code Lab", scouting: "Scouting", weekly: "Weekly challenge", media: "Media page", trophies: "Trophies", steelAI: "Steel AI", contactForm: "Contact form", searchEngines: "Search engines" };
+  const CTL_NAMES = { maintenance: "Maintenance page", banner: "Announcement banner", bannerText: "Banner text", bannerLink: "Banner link", bannerTone: "Banner style", bannerUntil: "Banner end date", arcade: "Arcade", calculator: "Match tools", codelab: "Code Lab", scouting: "Scouting", weekly: "Weekly challenge", online: "Online play", media: "Media page", trophies: "Trophies", steelAI: "Steel AI", contactForm: "Contact form", searchEngines: "Search engines" };
   const HOME_NAMES = { season: "Season banner", stats: "Live stats", crews: "“What we do” cards", build: "Build steps", videos: "Videos", arcade: "Arcade games", codelab: "Code Lab band", sponsors: "Sponsor strip", cta: "Sponsor box" };
   function presetChanges(p) {
     const ctl = { ...(window.SS?.CONTROL_DEFAULTS || {}), ...(draft.controls || {}) }, next = { ...ctl, ...p.controls(draft) }, out = [];
@@ -480,7 +481,7 @@
       : health >= 90 ? ["All systems go", "Nothing needs fixing. A fresh update or outreach entry keeps it that way."]
       : health >= 65 ? ["Running smoothly", `${issues.length} small thing${issues.length === 1 ? "" : "s"} could be better. They're listed below.`]
       : ["Needs some attention", "A few things are out of date. Start with the orange items below."];
-    const SYS = [["maintenance", "Maintenance"], ["banner", "Banner"], ["arcade", "Arcade"], ["calculator", "Match tools"], ["scouting", "Scouting"], ["codelab", "Code Lab"], ["weekly", "Weekly challenge"], ["media", "Media"], ["trophies", "Trophies"], ["steelAI", "Steel AI"], ["contactForm", "Contact form"]];
+    const SYS = [["maintenance", "Maintenance"], ["banner", "Banner"], ["arcade", "Arcade"], ["calculator", "Match tools"], ["scouting", "Scouting"], ["codelab", "Code Lab"], ["weekly", "Weekly challenge"], ["online", "Online play"], ["media", "Media"], ["trophies", "Trophies"], ["steelAI", "Steel AI"], ["contactForm", "Contact form"]];
     host.innerHTML = `
       <div class="ed-ov">
         <section class="ed-hud${ctl.maintenance ? " is-alert" : ""}">
@@ -603,7 +604,7 @@
 
   function lockScreen() {
     $("#app").innerHTML = `
-      <div class="ed-lock">
+      <main class="ed-lock">
         <form class="ed-lock-card" id="lock-form">
           <div class="ed-lock-art"><img src="assets/img/logo-hero.webp" alt="Steel Surge logo" width="220" height="220"></div>
           <div class="ed-lock-body">
@@ -619,7 +620,7 @@
             <a class="ed-back" href="index.html">← Back to the website</a>
           </div>
         </form>
-      </div>`;
+      </main>`;
     $(".ed-pass-toggle").addEventListener("click", (e) => {
       const inp = $("#pass"), show = inp.type === "password"; inp.type = show ? "text" : "password";
       e.currentTarget.setAttribute("aria-pressed", String(show)); e.currentTarget.setAttribute("aria-label", show ? "Hide passcode" : "Show passcode"); inp.focus();

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>What is FTC? · Steel Surge FTC 27254</title>
-  <meta name="description" content="New to FIRST Tech Challenge? How FTC seasons and matches work, judged awards, a glossary, and how to get involved.">
+  <meta name="description" content="New to FIRST Tech Challenge? How FTC seasons and matches work, every game in 3D, a rule finder, team and event lookup, judged awards, and how to get involved.">
   <meta name="theme-color" content="#090c11" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
   <link rel="canonical" href="https://danielpthomas300-hub.github.io/SteelSurge/ftc.html">
@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Steel Surge FTC 27254">
   <meta property="og:title" content="What is FTC? · Steel Surge FTC 27254">
-  <meta property="og:description" content="New to FIRST Tech Challenge? How FTC seasons and matches work, judged awards, a glossary, and how to get involved.">
+  <meta property="og:description" content="New to FIRST Tech Challenge? How FTC seasons and matches work, every game in 3D, a rule finder, team and event lookup, judged awards, and how to get involved.">
   <meta property="og:image" content="https://danielpthomas300-hub.github.io/SteelSurge/assets/img/og/ftc.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./assets/img/favicon.png" type="image/png">
@@ -20,12 +20,16 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preload" href="./assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./assets/css/site.css?v=f42379d1">
+  <link rel="stylesheet" href="./assets/css/site.css?v=076cc561">
+  <link rel="stylesheet" href="./assets/css/ftc.css?v=076cc561">
   <script>try{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){if(a[k])h.classList.add("a11y-"+k)});if(a.calm)h.classList.add("no-motion")}catch(e){document.documentElement.dataset.theme="dark"}</script>
-  <script src="./assets/js/site.js?v=f42379d1" defer></script>
-  <script src="./assets/js/trophies.js?v=f42379d1" defer></script>
+  <script src="./assets/js/site.js?v=076cc561" defer></script>
+  <script src="./assets/js/trophies.js?v=076cc561" defer></script>
 
-  <script src="./assets/js/pages/ftc.js?v=f42379d1" defer></script>
+  <script src="./assets/js/calc-data.js?v=076cc561" defer></script>
+  <script src="./assets/js/ftc-model.js?v=076cc561" defer></script>
+  <script src="./assets/js/pages/ftc-tools.js?v=076cc561" defer></script>
+  <script src="./assets/js/pages/ftc.js?v=076cc561" defer></script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 </head>
@@ -39,10 +43,7 @@
         <div class="ftc-hero-logo"><img class="logo-dark" src="assets/img/brands/ftc-logo-reverse.png" alt="FIRST Tech Challenge" width="640" height="162"><img class="logo-light" src="assets/img/brands/ftc-logo.png" alt="FIRST Tech Challenge" width="640" height="162"></div>
         <span class="eyebrow">FTC</span>
         <h1>What is FTC?</h1>
-        <p class="lead">New to robotics competitions? Here's what you need to know about FIRST Tech Challenge: what it is, how a season and a match work, every recent game in interactive 3D, what teams win awards for, and how you can get involved.</p>
-        <nav class="ftc-toc" aria-label="On this page">
-          <a href="#what">What it is</a><a href="#season">The season</a><a href="#games">Every game in 3D</a><a href="calculator.html">Score calculator</a><a href="#match">A match</a><a href="#awards">Awards</a><a href="#values">Values</a><a href="#involved">Get involved</a><a href="#glossary">Glossary</a><a href="#faq">FAQ</a><a href="#links">Links</a>
-        </nav>
+        <p class="lead">New to robotics competitions? Here's what you need to know about FIRST Tech Challenge: what it is, how a season and a match work, every recent game in interactive 3D, and how you can get involved. You can also look up any rule, team, or event.</p>
         <a class="calc-promo" href="calculator.html">
           <span class="calc-promo-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/></svg></span>
           <span><b>FTC score calculator</b><small>Score a match for any game since 2017–18, with ranking points.</small></span>
@@ -60,6 +61,10 @@
         </a>
       </div>
     </section>
+
+    <nav class="ftc-nav" aria-label="On this page"><div class="wrap">
+      <a href="#what">What it is</a><a href="#season">The season</a><a href="#games">Every game</a><a href="#match">A match</a><a href="#explore">Teams and events</a><a href="#rules">Rule finder</a><a href="#awards">Awards</a><a href="#values">Values</a><a href="#involved">Get involved</a><a href="#glossary">Glossary</a><a href="#faq">FAQ</a><a href="#links">Links</a>
+    </div></nav>
 
     <section class="section ftc-prose" id="what">
       <div class="wrap split">
@@ -98,7 +103,7 @@
     <section class="section" id="games">
       <div class="wrap">
         <div class="section-head">
-          <div><span class="eyebrow">Game library</span><h2>Every FTC game, explained</h2><p>Pick a season to read how its game worked and explore an interactive 3D replica of its field. The current season opens first.</p></div>
+          <div><span class="eyebrow">Game library</span><h2>Every FTC game, explained</h2><p>Pick a season to read how its game worked, explore its field in 3D, see its record score, and take a quiz. The current season opens first.</p></div>
         </div>
         <div class="season-nav">
           <button class="icon-btn" type="button" id="season-prev" aria-label="Previous (older) season"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -129,6 +134,7 @@
           </div>
         </div>
         <div class="season-panel" id="season-panel" aria-live="polite"></div>
+        <div id="season-tools"></div>
       </div>
     </section>
 
@@ -149,6 +155,24 @@
           <li><b>Playoffs:</b> alliances face off until one is crowned the winning alliance.</li>
           <li><b>Inspection:</b> before competing, every robot is checked to make sure it's safe, legal, and within the size limit.</li>
         </ul>
+      </div>
+    </section>
+
+    <section class="section alt ftc-prose" id="explore">
+      <div class="wrap">
+        <span class="eyebrow">Teams and events</span>
+        <h2 style="font-size:clamp(28px,3.6vw,40px);margin:12px 0 4px">Explore the FTC world</h2>
+        <p>Every team's results and every event still to come this season, live from <a href="https://ftcscout.org" target="_blank" rel="noopener">FTCScout</a>.</p>
+        <div class="fx-explore"><div class="fx-card" id="team-finder"></div><div class="fx-card" id="event-finder"></div></div>
+      </div>
+    </section>
+
+    <section class="section ftc-prose" id="rules">
+      <div class="wrap">
+        <span class="eyebrow">Rule finder</span>
+        <h2 style="font-size:clamp(28px,3.6vw,40px);margin:12px 0 4px">Is that allowed?</h2>
+        <p>Search the official manual for any game since 2017–18 by rule number or topic.</p>
+        <div id="rule-finder"><noscript><p>The rule finder needs JavaScript.</p></noscript></div>
       </div>
     </section>
 
@@ -207,7 +231,7 @@
           <div><dt>Alliance</dt><dd>Two teams that play a match together, either red or blue.</dd></div>
           <div><dt>Autonomous (Auto)</dt><dd>The first 30 seconds of a match, when robots run on code alone.</dd></div>
           <div><dt>TeleOp</dt><dd>Short for "tele-operated": the driver-controlled period of a match.</dd></div>
-          <div><dt>Endgame</dt><dd>The last 30 seconds of a match, often with special scoring tasks.</dd></div>
+          <div><dt>Endgame</dt><dd>The last part of a match, often with special scoring tasks. It's 30 seconds in most games, and a full minute in BIOBUZZ.</dd></div>
           <div><dt>Ranking points (RP)</dt><dd>Points that decide a team's rank during qualification matches.</dd></div>
           <div><dt>OPR</dt><dd>Offensive Power Rating: an estimate of how many points a team adds to its alliance's score.</dd></div>
           <div><dt>Alliance selection</dt><dd>When the top-ranked teams pick their partners for the playoffs.</dd></div>
@@ -273,11 +297,11 @@
             <a class="contact-method" href="https://ftc-events.firstinspires.org/" target="_blank" rel="noopener"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></div><div><b>FTC Events</b><span>Official schedules, results, and awards</span></div></a>
           </div></div>
           <div class="res-group"><h3>On this site</h3><p class="muted">Free tools we built for FTC teams.</p><div class="link-list">
-            <a class="contact-method" href="calculator.html"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></div><div><b>Match tools</b><span>Score calculator, event scouting, portfolio check, robot calculators</span></div></a>
+            <a class="contact-method" href="calculator.html"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></div><div><b>Match tools</b><span>Score calculator, scouting sheets, portfolio check, robot calculators</span></div></a>
             <a class="contact-method" href="codelab.html"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></div><div><b>Code Lab</b><span>Practice FTC Java in your browser</span></div></a>
             <a class="contact-method" href="contact.html"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></div><div><b>Ask Steel Surge</b><span>We're happy to answer questions</span></div></a>
           </div></div>
-        
+                </div>
         <p id="ftc-end" style="margin-top:28px;font-size:14px;color:var(--dim)">FTC details change each season. For official rules, always check the current Competition Manual.</p>
       </div>
     </section>

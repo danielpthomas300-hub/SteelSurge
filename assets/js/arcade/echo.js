@@ -353,6 +353,7 @@
   saveProg();
   li = prog.last || 0; L = parse(LEVELS[li]); ghosts = []; loopCount = 1; resetLoop();
   game.setHud("level", `${li + 1}/${LEVELS.length}`);
+  game.intro = () => {
   const isNew = !Object.keys(prog.done).length;
   game.showOverlay(`
     <span class="kicker">Steel Surge Arcade</span>
@@ -361,4 +362,6 @@
     <div class="keys"><span class="kbd">←↑↓→</span><span style="color:#8594a7;font-size:13px;align-self:center">move</span><span class="kbd">Space</span><span style="color:#8594a7;font-size:13px;align-self:center">wait</span><span class="kbd">R</span><span style="color:#8594a7;font-size:13px;align-self:center">rewind</span><span class="kbd">Z</span><span style="color:#8594a7;font-size:13px;align-self:center">undo</span></div>
     <div class="overlay-actions"><button class="btn primary" data-primary>${isNew ? "Start" : `Continue · level ${li + 1}`}</button>${isNew ? "" : '<button class="btn" data-lv>Levels</button>'}</div>`, { onPrimary: () => load(li) });
   game.overlay.querySelector("[data-lv]")?.addEventListener("click", () => { Sound.select(); showLevels(); });
+  };
+  game.intro();
 })();

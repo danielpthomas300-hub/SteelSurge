@@ -185,6 +185,7 @@
   document.querySelector("[data-act=replay]")?.addEventListener("click", () => { Sound.ensure(); replay(); });
 
   function begin() { newRun(); game.start(); }
+  game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Watch the route, then drive it from memory.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Odometry</h2>

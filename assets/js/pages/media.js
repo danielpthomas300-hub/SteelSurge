@@ -5,7 +5,7 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const { $, ICON, esc, initReveal, loadVideos, pages, socialLinks, sortUpdates, updateCard, url, videoCard, videoEmbed, wireVideoCards, wireVideos, ytId } = window.SS._;
+  const { $, ICON, esc, eventUpdates, initReveal, loadFTC, loadVideos, pages, socialLinks, sortUpdates, updateCard, url, videoCard, videoEmbed, wireVideoCards, wireVideos, ytId } = window.SS._;
 
   pages.media = async (c) => {
     $("#media-video").innerHTML = videoEmbed(c.team.youtubeChannelId, "Steel Surge on YouTube");
@@ -21,9 +21,10 @@
     const ig = c.team.instagram ? String(c.team.instagram).replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/$/, "") : "";
     if (ig) $("#ig-link").outerHTML = `<a class="btn" href="https://www.instagram.com/${esc(ig)}/" target="_blank" rel="noopener">${ICON.instagram} Follow @${esc(ig)} on Instagram</a>`;
     else $("#ig-link")?.remove();
-    const ups = sortUpdates(c.updates);
-    $("#updates").innerHTML = ups.length ? ups.map(updateCard).join("") : `<div class="empty-state">No updates yet. Check our YouTube channel for the latest.</div>`;
-    $("#updates").closest("section").hidden = !ups.length;
+    // The team's own posts first, then event results join in from FTCScout when they load
+    const showUpdates = (list) => { const ups = sortUpdates(list); $("#updates").innerHTML = ups.map(updateCard).join(""); $("#updates").closest("section").hidden = !ups.length; };
+    showUpdates(c.updates);
+    loadFTC(c.team.number, c.team.rookieYear).then((f) => { const extra = eventUpdates(f, c.updates); if (extra.length) { showUpdates([...(c.updates || []), ...extra]); initReveal($("#updates")); } }).catch(() => {});
     $("#socials").innerHTML = socialLinks(c).map((s) => `<a class="contact-method reveal" href="${esc(s.url)}" target="_blank" rel="noopener"><div class="card-icon">${s.icon}</div><div><b>${esc(s.label)}</b><span>${esc(s.sub)}</span></div></a>`).join("");
     const grid = $("#video-grid");
     grid.innerHTML = `<div class="video-card skeleton" style="height:220px"></div>`.repeat(3);

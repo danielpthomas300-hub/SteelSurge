@@ -157,6 +157,7 @@
   game.stage.addEventListener("pointerdown", (e) => { if (e.target.closest(".overlay") || game.overlayOpen()) return; e.preventDefault(); Sound.ensure(); drop(); });
 
   function begin() { newRun(); game.start(); game.setMessage("Press Space or tap to drop. Land it dead-center for a perfect drop."); }
+  game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Stack game pieces as high as you can. Overhangs get trimmed off.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Stack Up</h2>

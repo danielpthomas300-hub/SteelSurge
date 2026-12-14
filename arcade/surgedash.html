@@ -20,14 +20,16 @@
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../assets/css/site.css?v=f42379d1">
-  <link rel="stylesheet" href="../assets/css/game.css?v=f42379d1">
+  <link rel="stylesheet" href="../assets/css/site.css?v=076cc561">
+  <link rel="stylesheet" href="../assets/css/game.css?v=076cc561">
   <script>try{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){if(a[k])h.classList.add("a11y-"+k)});if(a.calm)h.classList.add("no-motion")}catch(e){document.documentElement.dataset.theme="dark"}</script>
-  <script src="../assets/js/site.js?v=f42379d1" defer></script>
-  <script src="../assets/js/trophies.js?v=f42379d1" defer></script>
+  <script src="../assets/js/site.js?v=076cc561" defer></script>
+  <script src="../assets/js/trophies.js?v=076cc561" defer></script>
 
-  <script src="../assets/js/arcade/kit.js?v=f42379d1" defer></script>
-  <script src="../assets/js/arcade/surgedash.js?v=f42379d1" defer></script>
+  <script src="../assets/js/arcade/kit.js?v=076cc561" defer></script>
+  <script src="../assets/js/arcade/profile.js?v=076cc561" defer></script>
+  <script src="../assets/js/arcade/online.js?v=076cc561" defer></script>
+  <script src="../assets/js/arcade/surgedash.js?v=076cc561" defer></script>
 </head>
 <body data-page="game-surgedash">
   <noscript><div class="noscript">This site needs JavaScript for live stats and games. You can still reach us at <a href="mailto:surgesteel1@gmail.com">surgesteel1@gmail.com</a>.</div></noscript>
@@ -53,7 +55,7 @@
         <div class="touch-pad"><div class="pad-col" style="grid-auto-flow:column;gap:10px"><button class="pad-btn" type="button" data-pad="duck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m6 9 6 6 6-6"/></svg>Duck</button><button class="pad-btn" type="button" data-pad="jump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m6 15 6-6 6 6"/></svg>Jump</button></div></div>
       </div>
       <div class="game-info">
-        <div class="card"><h2>How to play</h2><ul><li>Our robot races across the field on its own. Each field tile is 2 feet.</li><li>Jump over crates and stacks. Press jump again in the air for a <b>double jump</b>.</li><li><b>Duck</b> under trusses (an orange warning shows on easier levels). Drones fly at different heights: jump them or duck them.</li><li>The battery drains every second. Grab green batteries for +25% charge. If it hits 0%, the run is over.</li><li>Shields absorb a crash. The robot speeds up the farther you go.</li></ul></div>
+        <div class="card"><h2>How to play</h2><ul><li>Our robot races across the field on its own. Each field tile is 2 feet.</li><li>Jump over crates and stacks. Press jump again in the air for a <b>double jump</b>.</li><li><b>Duck</b> under trusses (an orange warning shows on easier levels). Drones fly at different heights: jump them or duck them.</li><li>The battery drains every second. Grab green batteries for +25% charge. If it hits 0%, the run is over.</li><li>Shields absorb a crash. The robot speeds up the farther you go.</li><li><b>Play with friends:</b> make a room, share its code, and up to eight people play the same match on their own devices.</li></ul></div>
         <div class="card"><h2>Controls</h2><ul class="controls-list"><li><span>Jump / double jump</span><span><span class=kbd>Space</span> <span class=kbd>↑</span> </span></li><li><span>Duck</span><span><span class=kbd>↓</span> </span></li><li><span>On touch</span><span><span class=kbd>Tap</span> <span class=kbd>Tap low to duck</span> </span></li><li><span>Pause</span><span><span class=kbd>Esc</span> <span class=kbd>P</span> </span></li></ul><h2 style="margin-top:22px;font-size:16px">More games</h2><div class="more-games"><a class="btn sm" href="overclock.html">Overclock</a><a class="btn sm" href="gridlock.html">Gridlock</a><a class="btn sm" href="echo.html">Echo</a><a class="btn sm" href="pitcrew.html">Pit Crew</a><a class="btn sm" href="autonomous.html">Autonomous</a><a class="btn sm" href="signal.html">Signal Lost</a><a class="btn sm" href="flywheel.html">Flywheel</a><a class="btn sm" href="mecanum.html">Mecanum Rush</a><a class="btn sm" href="wireup.html">Wire Up</a><a class="btn sm" href="stackup.html">Stack Up</a><a class="btn sm" href="balance.html">Balance</a><a class="btn sm" href="odometry.html">Odometry</a><a class="btn sm" href="kilovolt.html">Kilovolt</a><a class="btn sm" href="mergelab.html">Merge Lab</a></div></div>
       </div>
     </div>

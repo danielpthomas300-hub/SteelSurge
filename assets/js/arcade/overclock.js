@@ -336,6 +336,7 @@
   game.onPause = () => { holding = false; };
 
   function begin() { newRun(); holding = false; game.start(); }
+  game.begin = begin; // online matches start runs too
 
   s = null;
   const best = game.best(); game.setHudBest(best?.label ?? "—");

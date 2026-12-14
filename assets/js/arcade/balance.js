@@ -168,6 +168,7 @@
   game.onPause = () => { dirHeld = 0; };
 
   function begin() { newRun(); game.start(); game.setMessage("Drive with ← → to collect pieces and keep the platform level."); }
+  game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Keep the platform level. Collect pieces before they slide off the ends.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Balance</h2>

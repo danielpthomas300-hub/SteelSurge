@@ -2,7 +2,9 @@ name: Site check
 
 # Runs on every push and pull request. Fails (and GitHub emails whoever pushed)
 # if a script has a syntax error, a content file is broken, a link or image is
-# missing, or the HTML pages weren't rebuilt after a script or style change.
+# missing, or a browser test fails (buttons, games, accessibility, phone layout,
+# Steel AI's tour, the editor). If someone changes a script or style on main and
+# forgets to rebuild the HTML pages, it rebuilds and saves them itself.
 on:
   push:
   pull_request:
@@ -14,6 +16,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only used to save rebuilt pages on main
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,7 +36,15 @@ jobs:
       - name: Pages are up to date
         run: |
           python tools/build_pages.py
-          if [ -n "$(git status --porcelain -- '*.html' sitemap.xml robots.txt)" ]; then
+          if [ -n "$(git status --porcelain -- '*.html' sitemap.xml robots.txt sw.js)" ]; then
+            if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              git config user.name "steel-surge-bot"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -- '*.html' sitemap.xml robots.txt sw.js
+              git commit -m "Rebuild pages"
+              git pull --rebase && git push
+              exit 0
+            fi
             echo "::error::The HTML pages are out of date. Run 'python tools/build_pages.py' and commit the result."
             git status --short -- '*.html' sitemap.xml robots.txt
             exit 1
@@ -49,3 +61,18 @@ jobs:
 
       - name: Kilovolt, scouting, calendar, and portfolio features work
         run: node tools/test_features.js
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Get a browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1 axe-core@4
+          npx playwright install --with-deps chromium
+      - name: Buttons, games, accessibility, phone layout, tour, and editor work
+        run: node tools/browser_test.mjs

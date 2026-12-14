@@ -1,13 +1,14 @@
-name: Website check-in
+name: Sunday maintenance
 
-# Every other Monday: checks that both live sites are up and current, that the
-# automatic jobs are passing, that outside links and videos work, and flags
-# content that's going stale (outreach log, team updates, the season's game,
-# maintenance mode left on...). Posts the result as a GitHub issue, which
-# emails the repo owner, and closes the previous check-in. No secrets needed.
+# Every Sunday: runs every test on the site's code, opens both live sites in a
+# real browser, checks outside links and videos, checks that the daily jobs are
+# passing, and flags content that's going stale (outreach log, team updates, the
+# season's game, maintenance mode left on...). Posts the result as a GitHub
+# issue, which emails the repo owner, and closes last week's. It runs on GitHub,
+# so nobody's computer has to be on. No secrets needed.
 on:
   schedule:
-    - cron: "15 13 * * 1"   # Mondays at 13:15 UTC; the first step skips every other week
+    - cron: "20 16 * * 0"   # Sundays at 16:20 UTC (late morning or noon Eastern), before the Claude task at 5 PM
   workflow_dispatch:          # run it any time from the Actions tab
 
 permissions:
@@ -16,31 +17,41 @@ permissions:
   actions: read
 
 jobs:
-  checkin:
+  maintenance:
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
-      - name: Every other week
-        id: week
-        run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ $(( $(date -u +%s) / 604800 % 2 )) -ne 0 ]; then
-            echo "Off week; skipping."; echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/checkout@v4
-        if: steps.week.outputs.run == 'true'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: actions/setup-node@v4
-        if: steps.week.outputs.run == 'true'
         with:
           node-version: 20
+      - name: Get a browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1 axe-core@4
+          npx playwright install --with-deps chromium
+      - name: Run every check (a failure goes in the report instead of stopping here)
+        run: |
+          : > tests.txt
+          try() { name="$1"; shift; if "$@" > one.log 2>&1; then echo "ok|$name" >> tests.txt; else echo "bad|$name|$(grep -E '✗|rror' one.log | head -3 | tr '\n|' '  ' | cut -c1-400)" >> tests.txt; fi; tail -15 one.log; }
+          again() { "$@" || { sleep 60; "$@"; }; }   # a short hiccup isn't worth a warning
+          try "Content files" python tools/check_content.py
+          try "Internal links and images" python tools/check_links.py
+          try "Puzzle levels" node tools/check_levels.js
+          try "Code Lab" node tools/test_codelab.js
+          try "Scouting, calculators, and other features" node tools/test_features.js
+          try "Full browser test (buttons, games, accessibility, phones, online play, editor)" again node tools/browser_test.mjs
+          try "Live site on GitHub Pages" again node tools/browser_test.mjs --live https://danielpthomas300-hub.github.io/SteelSurge/
+          try "Live site on Netlify" again node tools/browser_test.mjs --live https://steelsurge-27254.netlify.app/
       - name: Latest result of each automatic job
-        if: steps.week.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "{" > runs.json
           first=1
-          for wf in "Refresh site data" "Site check" "Weekly link check"; do
+          for wf in "Refresh site data" "Refresh game manual" "Site check" "Daily live check" "Weekly link check"; do
             r=$(gh run list --workflow "$wf" --limit 1 --json conclusion,createdAt --jq '.[0] // null' 2>/dev/null || echo null)
             [ -z "$r" ] && r=null
             [ $first -eq 1 ] || echo "," >> runs.json; first=0
@@ -49,13 +60,10 @@ jobs:
           echo "}" >> runs.json
           cat runs.json
       - name: Check outside links
-        if: steps.week.outputs.run == 'true'
         run: node tools/check_external.mjs links.md
-      - name: Write the check-in
-        if: steps.week.outputs.run == 'true'
-        run: node tools/checkin.mjs checkin.md runs.json links.md
+      - name: Write the report
+        run: node tools/checkin.mjs checkin.md runs.json links.md tests.txt
       - name: Post it as an issue
-        if: steps.week.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

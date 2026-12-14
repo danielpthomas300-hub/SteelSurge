@@ -358,6 +358,10 @@
   /** Standard gamepad layout → keys. A game can change these with `game.padKeys = { 2: "u" }` (null turns a button off). */
   const PAD_KEYS = { 0: " ", 1: "Backspace", 2: "x", 3: "r", 4: "q", 5: "e", 8: "l", 9: "Escape", 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
 
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>',
+    people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.400M18 14.5c2 .8 3.2 2.6 3.5 5.5"/></svg>',
+  };
   class Game {
     constructor(opts) {
       Object.assign(this, { width: 960, height: 540 }, opts);
@@ -391,6 +395,7 @@
         list.append(li);
       });
       addEventListener("gamepadconnected",(e) => { if (!this._padToast) { this._padToast = 1; window.SS?.toast?.(`Controller connected. ${this.padHelp || "D-pad or left stick moves, A is the main button, Start pauses."}`); } });
+      setTimeout(() => window.ArcadeOnline?.attach(this));
       requestAnimationFrame(this._frame);
     }
     /** Reads the first connected gamepad and turns its buttons into key presses for the game. */
@@ -415,7 +420,7 @@
     }
     /** In menus the D-pad moves focus between buttons and A presses the focused one. Returns true if handled. */
     _padMenu(layer, key) {
-      const items = [...layer.querySelectorAll("button:not([disabled]), a[href], input")].filter((el) => el.offsetParent !== null);
+      const items = [...layer.querySelectorAll("button:not([disabled]), a[href], input, summary")].filter((el) => el.offsetParent !== null);
       if (!items.length) return false;
       const i = items.indexOf(document.activeElement), step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[key];
       if (step) { const n = items[i < 0 ? 0 : (i + step + items.length) % items.length]; n.focus({ preventScroll: true }); n.scrollIntoView?.({ block: "nearest" }); Sound.hover(); return true; }
@@ -460,7 +465,7 @@
         if (e.target.closest && e.target.closest("input, textarea, select")) return;
         Sound.ensure();
         const gameKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Space"];
-        if (gameKeys.includes(e.key) && this.stage.getBoundingClientRect().bottom > 0) e.preventDefault();
+        if (gameKeys.includes(e.key) && !(e.key === " " && this.overlayOpen() && e.target.closest?.("button, summary")) && this.stage.getBoundingClientRect().bottom > 0) e.preventDefault();
         if (e.key === "Escape" || e.key === "p" || e.key === "P") { if (this.running && this.pausable !== false) { this.paused ? this.resume() : this.pause(); } return; }
         if (e.key === "m" || e.key === "M") { $("[data-act=mute]", this.root)?.click(); return; }
         if (this.stage.querySelector(".settings-layer")) return;
@@ -521,20 +526,44 @@
     }
     shake(n) { if (!Settings.shake) return; this.shakeAmt = Math.max(this.shakeAmt, n); if (navigator.vibrate && n > 6 && navigator.userActivation?.hasBeenActive) try { navigator.vibrate(Math.min(60, n * 4)); } catch {} }
 
-    showOverlay(html, { onPrimary, primarySelector = "[data-primary]" } = {}) {
+    showOverlay(html, { onPrimary, primarySelector = "[data-primary]", online = false, focus = true } = {}) {
+      if (!online && this.online?.blocks()) return this.overlay; // an online match is showing its own card
       // A game's title screen (it starts with the "Steel Surge Arcade" kicker) becomes the full game menu
+      this._firstMsg ??= $("[data-msg]", this.root)?.textContent || "";
       const isMenu = html.includes('class="kicker">Steel Surge Arcade<');
       this.overlay.innerHTML = isMenu ? this._menuHtml(html) : `<div class="overlay-card">${html}</div>`;
       this.overlay.classList.toggle("is-menu", isMenu);
       this.overlay.hidden = false; this.overlay.classList.remove("out");
       const btn = $(primarySelector, this.overlay);
-      if (btn && onPrimary) { btn.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); onPrimary(); }); setTimeout(() => btn.focus({ preventScroll: true }), 50); }
-      if (isMenu) this._wireMenu();
+      if (btn && onPrimary) { btn.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); onPrimary(); }); if (focus) setTimeout(() => btn.focus({ preventScroll: true }), 50); }
+      if (isMenu) { this._menu = [html, { onPrimary, primarySelector }]; this._wireMenu(); this._addOnline(); }
+      else if (!online) this._addMenuBtn(html);
       this._addShare(); this._addGap();
       const stars = (html.match(/class="stars"[\s\S]*?<\/div>/)?.[0].match(/class="on"/g) || []).length;
       for (let i = 0; i < stars; i++) setTimeout(() => Sound.star(i), 260 + i * 200);
       this._fitOverlay();
       return this.overlay;
+    }
+
+    /** Every card except the menu itself gets a way back to the menu. */
+    _addMenuBtn(html) {
+      const box = $(".overlay-actions", this.overlay); if (!box || !(this._menu || this.intro) || />Back</.test(html)) return;
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost"; b.dataset.toMenu = ""; b.textContent = this.paused ? "Quit to menu" : "Menu";
+      b.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); this.openMenu(); }); box.append(b);
+    }
+    /** Back to the game's menu. Games whose menu changes as you play (like "Continue · level 4") set game.intro. */
+    openMenu() {
+      this.paused = false; if (this.running) this.stop(); this._setPauseBtn(); this.setMessage(this._firstMsg || "");
+      if (this.intro) this.intro(); else if (this._menu) this.showOverlay(...this._menu);
+      if (this.stage.getBoundingClientRect().top < 0) this.root.scrollIntoView({ block: "start" });
+    }
+
+    /** "Play with friends" on the menu of games that support it (online.js). */
+    _addOnline() {
+      const box = this.overlay.classList.contains("is-menu") && $(".menu-main .overlay-actions", this.overlay); if (!box || !this.online) return;
+      $("[data-online]", box)?.remove(); if (!this.online.allowed()) return;
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.dataset.online = ""; b.innerHTML = `${ICONS.people}<span><b>Play with friends</b>${box.classList.contains("menu-modes") ? "<small>Online, up to 8 players</small>" : ""}</span>`;
+      b.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); this.online.open(); }); box.append(b); this._fitOverlay();
     }
 
     /** On end-of-run cards that show "Best: …", says how close the run came to it. */
@@ -567,18 +596,13 @@
 
     /* ---------- Game menu: art, play buttons, difficulty, your record, and this game's trophies ---------- */
     _menuHtml(inner) {
-      const SS = window.SS || {}, genre = document.querySelector(".game-title span")?.textContent || "";
-      const art = SS.gameArt ? SS.gameArt(this.id).replace("<svg ", '<svg preserveAspectRatio="xMidYMid slice" ') : "";
-      return `<div class="overlay-card game-menu">
-        ${art ? `<div class="menu-art" aria-hidden="true">${art}${genre ? `<span class="menu-genre">${genre}</span>` : ""}</div>` : ""}
-        <div class="menu-grid">
-          <div class="menu-main">${inner}</div>
-          <div class="menu-side">${this._menuSide()}</div>
-        </div></div>`;
+      const SS = window.SS || {}, genre = document.querySelector(".game-title span")?.textContent || "", art = SS.gameArt ? SS.gameArt(this.id).replace("<svg ", '<svg preserveAspectRatio="xMidYMid slice" ') : "";
+      inner = inner.replace('class="kicker">Steel Surge Arcade<', `class="kicker">${genre || "Steel Surge Arcade"}<`).replace(/(<button class="btn primary" data-primary>)/, `$1${ICONS.play}`);
+      return `<div class="overlay-card game-menu"><div class="menu-top"><div class="menu-main">${inner}</div>${art ? `<div class="menu-art" aria-hidden="true">${art}</div>` : ""}</div><div class="menu-side">${this._menuSide()}</div></div>`;
     }
     _menuSide() {
       const SS = window.SS || {}, earned = store.get("ss-trophies", {}), list = (SS.TROPHIES || []).filter((t) => t.group === this.id);
-      const got = list.filter((t) => earned[t.id]).length, plays = store.get("ss-arcade-plays", {})[this.id] || 0, best = this.best();
+      const got = list.filter((t) => earned[t.id]).length, plays = store.get("ss-arcade-plays", {})[this.id] || 0, best = this.best(), next = list.find((t) => !earned[t.id] && !t.hidden);
       const cup = (tier) => (SS.trophyCup ? SS.trophyCup(tier, 22) : "");
       const lv = level(), wk = window.SS?.weekly?.(); const lastRun = store.get("ss-arcade-last", {})[this.id]?.label;
       const wkSec = wk && wk.id === this.id ? `<section class="menu-sec menu-weekly${wk.done ? " done" : ""}"><h3>Weekly challenge</h3><p data-weekly>${wk.done ? "Completed this week. Nice work!" : `${wk.text(lv)} in one run on ${LEVELS[lv].label}.`}</p></section>` : "";
@@ -586,12 +610,12 @@
         <section class="menu-sec"><h3>Difficulty</h3>
           <div class="menu-diff" role="radiogroup" aria-label="Difficulty">${LEVELS.map((l, i) => `<button type="button" role="radio" aria-checked="${i === lv}" data-level="${l.key}" class="lv-${i}">${l.label}</button>`).join("")}</div>
           <p class="menu-note">${this.difficultyNote || "Higher levels are faster and less forgiving."}</p></section>
-        <section class="menu-sec menu-record${lastRun ? " four" : ""}"><h3>Your record</h3>
-          <div><span>Best</span><b>${best ? best.label : "—"}</b></div>${lastRun ? `<div><span>Last run</span><b>${lastRun}</b></div>` : ""}<div><span>Plays</span><b>${plays.toLocaleString()}</b></div><div><span>Trophies</span><b>${got}/${list.length}</b></div></section>
-        ${list.length ? `<section class="menu-sec"><h3>Trophies</h3><ul class="menu-trophies" tabindex="0" aria-label="Trophies for this game">${list.map((t) => {
+        <section class="menu-sec"><h3>Your record</h3>
+          ${plays || best ? `<div class="menu-record"><div><span>Best</span><b>${best ? best.label : "—"}</b></div>${lastRun ? `<div><span>Last run</span><b>${lastRun}</b></div>` : ""}<div><span>Plays</span><b>${plays.toLocaleString()}</b></div></div>` : '<p class="menu-note">Your best score shows up here after your first game.</p>'}</section>
+        ${list.length ? `<details class="menu-sec menu-tro"><summary><span class="menu-tro-h"><b>Trophies</b> ${got} of ${list.length}</span><span class="menu-bar" aria-hidden="true"><i style="width:${(got / list.length) * 100}%"></i></span><span class="menu-next">${next ? `Next: ${next.desc}` : got === list.length ? "You have them all!" : "Only hidden ones left."}</span></summary><ul class="menu-trophies">${list.map((t) => {
           const have = !!earned[t.id], secret = t.hidden && !have;
-          return `<li class="${have ? "have" : ""}">${cup(t.tier)}<span><b>${secret ? "Hidden trophy" : t.name}</b><small>${secret ? "Keep playing to find it." : t.desc}</small></span></li>`; }).join("")}</ul></section>` : ""}
-        <div class="menu-links"><button type="button" class="btn sm" data-menu-settings>Settings</button><button type="button" class="btn sm" data-menu-howto>How to play</button><a class="btn sm ghost" href="../trophies.html">All trophies</a></div>`;
+          return `<li class="${have ? "have" : ""}">${cup(t.tier)}<span><b>${secret ? "Hidden trophy" : t.name}</b><small>${secret ? "Keep playing to find it." : t.desc}</small></span></li>`; }).join("")}</ul></details>` : ""}
+        <div class="menu-links"><button type="button" class="btn sm" data-menu-howto>How to play</button><button type="button" class="btn sm" data-menu-settings>Settings</button><a class="btn sm ghost" href="../trophies.html">All trophies</a><a class="btn sm ghost" href="../arcade.html">All games</a></div>`;
     }
     _wireMenu() {
       const o = this.overlay;
@@ -601,6 +625,7 @@
         const wk = window.SS?.weekly?.(), wp = o.querySelector("[data-weekly]"); if (wk && wp && !wk.done) wp.textContent = `${wk.text(level())} in one run on ${levelName()}.`;
         o.querySelectorAll(".menu-diff [data-level]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
       }));
+      o.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => this._fitOverlay()));
       o.querySelector("[data-menu-settings]")?.addEventListener("click", (e) => { e.stopPropagation(); this.openSettings(); });
       o.querySelector("[data-menu-howto]")?.addEventListener("click", (e) => { e.stopPropagation(); document.querySelector(".game-info")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" }); });
     }
@@ -630,7 +655,9 @@
     stop() { this.running = false; this._setPauseBtn(); Sound.stopLoops(); }
     pause() {
       if (!this.running || this.paused) return; this.paused = true; this._setPauseBtn(); Sound.stopLoops(); Sound.tone({ f: 660, f2: 440, dur: 0.12, type: "sine", vol: 0.07 });
-      this.showOverlay(`<h2>Paused</h2><p>Take a breather.</p><div class="overlay-actions"><button class="btn primary" data-primary>Resume</button>${this.pauseExtra || ""}</div><p class="overlay-hint">Esc or P to resume</p>`, { onPrimary: () => this.resume() });
+      this.showOverlay(`<h2>Paused</h2><p>Take a breather.</p><div class="overlay-actions"><button class="btn primary" data-primary>${ICONS.play}Resume</button>${this.begin ? '<button class="btn" data-restart>Restart</button>' : ""}<button class="btn" data-set>Settings</button></div><p class="overlay-hint">Esc or P to resume</p>`, { onPrimary: () => this.resume() });
+      $("[data-restart]", this.overlay)?.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); this.stop(); this.paused = false; this.begin(); });
+      $("[data-set]", this.overlay)?.addEventListener("click", (e) => { e.stopPropagation(); this.openSettings(); });
       this.onPause?.();
     }
     resume() { if (!this.paused) return; this.paused = false; Sound.tone({ f: 440, f2: 660, dur: 0.12, type: "sine", vol: 0.07 }); this.last = performance.now(); this.hideOverlay(); this._setPauseBtn(); this.onResume?.(); }
@@ -650,11 +677,12 @@
           <p class="set-note">${this.difficultyNote || "Higher levels are faster and less forgiving."} ${this.puzzle ? "Changes apply right away." : "Takes effect on your next run."} Hard and Extreme unlock extra trophies.</p></fieldset>
         <fieldset><legend>Sound</legend>${check("sfx", "Sound effects")}<label class="range"><span>Volume</span><input type="range" name="volume" min="0" max="1" step="0.05" value="${Settings.volume}"></label></fieldset>
         <fieldset><legend>Accessibility</legend>${check("shake", "Screen shake", "Turn off if motion bothers you")}${check("particles", "Particle effects", "Sparks and bursts")}${check("glow", "Glow effects", "Neon bloom. Turn off if the game feels slow")}${check("contrast", "High contrast", "Brighter, stronger colors")}${check("bigText", "Larger text", "Bigger menus and labels")}</fieldset>
-        <div class="overlay-actions"><button class="btn primary" data-done>Done</button><button class="btn" data-reset>Reset to defaults</button></div></div>`;
+        <div class="overlay-actions"><button class="btn primary" data-done>Done</button><button class="btn" data-reset>Reset to defaults</button>${(this._menu || this.intro) && !(this.overlayOpen() && this.overlay.classList.contains("is-menu")) && !this.online?.active() ? '<button class="btn ghost" data-quit>Quit to menu</button>' : ""}</div></div>`;
       this.stage.append(layer);
       const close = () => { layer.remove(); removeEventListener("keydown", onKey, true); if (wasRunning) this.resume(); this.stage.querySelector("[data-primary]")?.focus({ preventScroll: true }); };
       const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); } };
       addEventListener("keydown", onKey, true);
+      layer.querySelector("[data-quit]")?.addEventListener("click", () => { layer.remove(); removeEventListener("keydown", onKey, true); Sound.select(); this.openMenu(); });
       layer.querySelector("[data-done]").addEventListener("click", close);
       layer.querySelector("[data-done]").focus({ preventScroll: true });
       layer.querySelector("[data-reset]").addEventListener("click", () => { Object.assign(Settings, DEFAULTS); saveSettings(); close(); this.openSettings(); });
@@ -668,8 +696,10 @@
     best() { return store.get(`ss-arcade-${this.id}`, null); }
     /** Saves if better. `better(a,b)` returns true when a beats b. Returns true on new record. */
     submitBest(value, label, better = (a, b) => a > b) {
+      this.online?.best(value);
       try { window.SS?.weeklySubmit?.(this.id, value, level()); } catch {}
       const last = store.get("ss-arcade-last", {}); last[this.id] = { label, at: Date.now() }; store.set("ss-arcade-last", last);
+      if (!(value > 0)) return false; // a score of 0 isn't a personal best
       const prev = this.best();
       if (!prev || better(value, prev.value)) {
         store.set(`ss-arcade-${this.id}`, { value, label, at: Date.now() }); this.setHudBest(label);
@@ -681,7 +711,7 @@
     setHudBest(label) { const el = $("[data-hud=best]", this.root); if (el) el.textContent = label ?? "—"; }
     /** One-line hint shown above the game (real text, so it stays readable on phones). */
     setMessage(text) { const el = $("[data-msg]", this.root); if (el && el.textContent !== text) { el.textContent = text || ""; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }
-    setHud(name, text) { const el = $(`[data-hud=${name}]`, this.root); if (el) el.textContent = text; if (name === (this.bestHud ?? "score") && this.running) this._checkPass(text); }
+    setHud(name, text) { const el = $(`[data-hud=${name}]`, this.root); if (el) el.textContent = text; if (name === (this.bestHud ?? "score") && this.running) { this.online?.score(Number(String(text).replace(/[^\d.]/g, ""))); if (this.bestHud !== null) this._checkPass(text); } }
     /** Celebrates once per run when the live score first passes the saved best (set bestHud = null to turn off). */
     _checkPass(text) {
       if (this._passed) return;

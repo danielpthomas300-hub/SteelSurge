@@ -209,6 +209,7 @@
   game.onKey = (e) => { const i = ["1", "2", "3", "4"].indexOf(e.key); if (i >= 0) useTool(i); };
 
   function begin() { newRun(); game.start(); }
+  game.begin = begin; // online matches start runs too
 
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Match each glowing fault to its tool: 1 wrench · 2 battery · 3 wire · 4 laptop.");

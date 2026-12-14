@@ -218,6 +218,7 @@
   game.onDifficulty = () => { if (s && !s.moves) newRun(); };
 
   function begin() { newRun(); game.start(); game.setMessage("Slide with the arrow keys or swipe. Match two of the same part to build the next one."); }
+  game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Merge matching parts to build your way up to a whole robot.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Merge Lab</h2>
