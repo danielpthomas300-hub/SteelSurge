@@ -60,6 +60,8 @@ def clean(s):
 
 def pages_of(pdf):
     txt = subprocess.run(["pdftotext", "-enc", "UTF-8", pdf, "-"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
+    # Some versions of pdftotext (GitHub's, for one) put a heading's number and name on separate lines: "10.6.1", "", "YELLOW and RED CARDS"
+    txt = re.sub(r"(?m)^(\f?\d{1,2}(?:\.\d{1,2}){1,3}|\f\d{1,2})[ \t]*\r?\n(?:[ \t]*\r?\n)?(?=[A-Z][^.\n]{2,80}$)", r"\1 ", txt)
     pages = [[clean(l) for l in p.split("\n")] for p in txt.split("\f")]
     # Running headers/footers repeat on many pages: drop any line (digits ignored) seen on a quarter of them
     norm = lambda l: re.sub(r"\d+", "#", l)
