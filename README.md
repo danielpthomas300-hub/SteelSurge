@@ -58,7 +58,7 @@ A static site: plain HTML, CSS, and JavaScript. No server, no database, no month
 - **Sunday maintenance:** every Sunday. Runs every test, opens both live sites, checks links and the daily jobs, and looks for stale content. Posts the result as an issue, so you get one email a week even when everything is fine.
 - **Open draft pull request:** when a Claude task below pushes a `claude/...` branch, this turns it into a pull request for the team to check and merge.
 
-**Netlify** has no copy of its own. It shows whatever GitHub Pages is showing, so it updates itself. The whole Netlify site is the one file in `tools/netlify/`; don't deploy anything else there.
+**Netlify** has no copy of its own. It shows whatever GitHub Pages is showing, so it updates itself. The whole Netlify site is the one file in `tools/netlify/`; don't deploy anything else there. `netlify.toml` tells Netlify to use that file and skip rebuilding for other changes, because each rebuild uses some of the free plan's monthly credits.
 
 **Two scheduled Claude tasks** (on the computer where they were set up; they run when the Claude app is open, and catch up the next time it opens):
 - **Steel Surge Sunday maintenance:** Sundays at about 5 PM. Runs every check, opens both live sites, reads the issues the jobs above open, and fixes what it can.

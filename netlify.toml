@@ -1,0 +1,7 @@
+# Netlify shows the GitHub Pages site at its own address (see tools/netlify/_redirects), so it never needs rebuilding for
+# content or code changes. Each rebuild uses some of the free plan's monthly credits, so "ignore" skips every commit that
+# doesn't change the mirror itself.
+[build]
+  publish = "tools/netlify"
+  command = ""
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- netlify.toml tools/netlify"
