@@ -20,7 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
 const LIVE = arg("--live"), REPORT = arg("--report");
 const problems = [], passed = [];
-const bad = (where, what) => { const t = `${where}: ${what}`; if (!problems.includes(t)) { problems.push(t); console.log("  ✗ " + t); } };
+const bad = (where, what) => { const t = `${where}: ${what}`; if (!problems.includes(t)) { problems.push(t); console.log("  ✗ " + t); if (process.env.GITHUB_ACTIONS) console.log(`::error title=Site check::${t.replace(/[\r\n%]/g, " ")}`); } }; // GitHub shows these on the run page, no sign-in needed
 const good = (t) => { passed.push(t); console.log("✓ " + t); };
 
 /* ---------- A small server for this folder ---------- */
