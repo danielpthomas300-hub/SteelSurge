@@ -91,7 +91,7 @@
     li = clamp(i, 0, LEVELS.length - 1); L = LEVELS[li]; hintsUsed = 0;
     pos = L.robots.map((p) => p.slice()); history = []; anim = null; queued = null; won = false; bump = pos.map(() => 0);
     dockedPrev = pos.map(() => false);
-    prog.last = li; saveProg();
+    if (!game.race) { prog.last = li; saveProg(); } game.racePuzzle();
     game.setHud("level", `${li + 1}/${LEVELS.length}`); game.setHud("par", String(L.par)); updateMoves();
     const lim = moveLimit();
     game.setMessage(lim ? `${window.Arcade.levelName()}: dock every robot within ${lim} moves${window.Arcade.level() === 4 ? " (no hints or undo)" : ""}. Par is ${L.par}.` : HINTS[li] || `Dock every robot in ${L.par} moves for 3 stars.`);
@@ -145,6 +145,7 @@
 
   function outOfMoves() {
     won = true; queued = null; Sound.gameOver();
+    if (game.race) { game.setMessage("Out of moves. Starting this level over."); game.raceNext(() => load(li), 1200); return; }
     game.showOverlay(`<span class="kicker">Level ${li + 1} · ${window.Arcade.levelName()}</span><h2>Out of moves</h2>
       <p>You used all ${moveLimit()} moves. Par for this level is ${L.par}. Plan the route, then try again.</p>
       <div class="overlay-actions"><button class="btn primary" data-primary>Try again</button></div>`, { onPrimary: () => load(li) });
@@ -173,6 +174,7 @@
     Sound.win(); game.shake(3);
     const geo = layout();
     pos.forEach((q, i) => { const [cx, cy] = cellCenter(geo, q[0], q[1]); game.particles.burst(cx, cy, { n: 30, color: ROBOT_COLORS[i], speed: 320, life: 0.9, size: 4 }); });
+    if (game.race) { game.raceSolved(moves <= L.par ? 50 : Math.max(0, 50 - (moves - L.par) * 10)); game.raceNext(() => load((li + 1) % LEVELS.length), 700); return; }
     const last = li === LEVELS.length - 1;
     setTimeout(() => {
       game.showOverlay(`
@@ -191,6 +193,7 @@
   }
 
   function showLevels() {
+    if (game.race) return game.setMessage("Levels come in order during a match.");
     const top = unlockedUpTo();
     const btns = LEVELS.map((_, i) => {
       const st = prog.stars[i], locked = i > top;
@@ -316,6 +319,10 @@
     game.setMessage(`${auto ? "Guide" : "Hint"}: move ${names[first]}. You can still finish in ${len} move${len === 1 ? "" : "s"} from here.${!auto && Number.isFinite(left) ? ` (${left} hint${left === 1 ? "" : "s"} left)` : ""}`);
     if (!auto) Sound.select();
   }
+
+  /** Online match: everyone plays the same levels in order, starting further in on harder settings. */
+  game.onlineAbout = "A race: everyone gets the same levels in the same order. Each one finished scores 100 points, plus extra for speed and few moves. Most points when time runs out wins.";
+  game.begin = (seed) => { if (seed == null) return load(li); game.startRace(seed); load(window.Arcade.pick([0, 0, 4, 10, 20])); };
 
   saveProg();
   L = LEVELS[prog.last || 0]; li = prog.last || 0; pos = L.robots.map((p) => p.slice()); bump = pos.map(() => 0); dockedPrev = pos.map(() => false); history = [];

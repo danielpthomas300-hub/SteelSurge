@@ -422,7 +422,8 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
     r.reveal(); eq(reveals(), 2); r.got(b.id, { t: "ans", round: 1, i: 0, k: 5, p: 100, a: 7 }); eq(b.v, 0); r.advance(); r.got(b.id, { t: "ans", round: 1, i: 1, k: 2, p: 30, a: 1 }); eq(b.v, 30);
   });
   test("Online: every game with online play is set up for it", () => {
-    const fs = require("fs"), list = JSON.parse(`[${fs.readFileSync(path.join(ROOT, "tools/build_pages.py"), "utf8").match(/ONLINE_GAMES = \(([^)]*)\)/)[1]}]`);
+    const fs = require("fs"), py = fs.readFileSync(path.join(ROOT, "tools/build_pages.py"), "utf8"), tuple = (n) => JSON.parse(`[${py.match(new RegExp(`${n} = \\(([^)]*)\\)`))[1].replace(/,?\s*\*\w+/g, "")}]`), list = [...tuple("ONLINE_GAMES"), ...tuple("PUZZLE_RACES")];
+    ok(list.length >= 15, "every game should have online play");
     for (const g of list) { ok(/game\.(begin|match) = /.test(fs.readFileSync(path.join(ROOT, `assets/js/arcade/${g}.js`), "utf8")), `${g}.js needs game.begin or game.match`); ok(fs.readFileSync(path.join(ROOT, `arcade/${g}.html`), "utf8").includes("online.js"), `${g}.html doesn't load online.js`); }
   });
 }

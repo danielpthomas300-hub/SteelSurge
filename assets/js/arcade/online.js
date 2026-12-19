@@ -11,6 +11,8 @@
 
    A game joins in with one of these:
      game.begin = fn      start a run. The highest score in the time limit wins.
+                          It gets a seed shared by the room (puzzle games use it with
+                          game.startRace, so everyone gets the same puzzles).
      game.match = {...}   its own kind of match (see kilovolt.js)
    ========================================================================== */
 (() => {
@@ -117,7 +119,7 @@
       if (this.phase === "play" || this.players.length < 2) return false;
       this.phase = "play"; this.round++; this.step = 0; this.asks = data != null; this.end = this.now() + 4000 + this.secs * 1000;
       for (const p of this.players) Object.assign(p, { v: 0, done: false, play: true, ans: null });
-      this.sync(); for (const p of this.players) this.out(p.id, { t: "start", level: this.level, secs: this.secs, round: this.round, data }); return true;
+      this.sync(); const seed = any(1e9) + 1; for (const p of this.players) this.out(p.id, { t: "start", level: this.level, secs: this.secs, round: this.round, data, seed }); return true;
     }
     /** s: score so far. fin: final score. ans: an answer to prompt i in a question game. */
     got(id, m) {
@@ -205,7 +207,7 @@
       const joinBox = `<section class="on-box"><h3>${code ? "Your friend's room" : "Join a room"}</h3><p>${code ? "Check your name, then join." : "Type the code your friend sent you."}</p>
           <form class="on-join"><label class="sr-only" for="on-code">Room code</label><input id="on-code" class="on-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" value="${esc(code)}"><button class="btn${code ? " primary" : ""}" type="submit">Join</button></form></section>`;
       const o = card(`<span class="kicker">Play with friends</span><h2>${code ? "Join the room" : "Online match"}</h2>
-        <p>${M ? M.about : "Everyone plays at the same time on their own screen. The highest score wins."} Up to ${MAX} players.</p>${meRow()}<p class="on-err" role="alert">${esc(err)}</p>
+        <p>${M ? M.about : game.onlineAbout || "Everyone plays at the same time on their own screen. The highest score wins."} Up to ${MAX} players.</p>${meRow()}<p class="on-err" role="alert">${esc(err)}</p>
         <div class="on-two">${code ? joinBox : `<section class="on-box"><h3>Host a match</h3><p>You'll get a code to share.</p><button type="button" class="btn primary" data-primary>Make a room</button></section>${joinBox}`}</div>
         <p class="on-fine">Only share the code with people you know. There's no chat.</p>
         <details class="menu-more"><summary>What other players can see</summary><p class="on-fine">Your name, picture, and scores, and only people in your room see them. Your name and picture are saved on this device. Players connect directly, so their devices can see each other's internet address.</p></details>
@@ -231,7 +233,7 @@
     const why = (e) => (e.message === "none" ? "No room with that code. Check it with your friend, and that they still have the room open." : e.message === "blocked" ? "Found the room, but couldn't connect. Some school networks block this. Try another Wi-Fi or a phone hotspot." : "Couldn't reach the matchmaking service. Check your internet, or try again in a minute.");
     async function make() {
       const t = ++busy; wait("Making a room…"); const ids = new Map(), out = new Set();
-      room = new Room({ level: window.Arcade.level(), secs: secs || 120, out: (id, m) => { if (id === 1) take(m); else for (const [p, x] of ids) if (x === id) p.send(m); } });
+      room = new Room({ level: window.Arcade.level(), secs: secs || 120, out: (id, m) => { if (id === 1) { if (t === busy) take(m); } else for (const [p, x] of ids) if (x === id) p.send(m); } });
       const r = room; r.onReveal = () => { clearTimeout(r.timer); r.timer = setTimeout(nextPrompt, 9000); };
       try {
         const h = await hostRoom(game.id, {
@@ -260,11 +262,11 @@
       const t = busy; setTimeout(() => { if (t === busy && tries === n) join(code); }, 1500 * n);
     }
     function leave(quiet) {
-      busy++; net?.close(); net = host = room = view = null; editing = false; reacts.clear(); round = 0; done = false; until = 0; clearInterval(count); board.hidden = true; M?.leave?.();
+      busy++; net?.close(); net = host = room = view = null; editing = false; reacts.clear(); round = 0; done = false; until = 0; clearInterval(count); board.hidden = true; M?.leave?.(); game.race = null;
       if (oldLevel != null) { Settings.difficulty = oldLevel; oldLevel = null; game._syncBadge?.(); }
       if (!quiet) menu();
     }
-    const menu = () => { tries = 0; if (game.running) game.stop(); leave(true); const u = new URL(location.href); if (u.searchParams.has("room")) { u.searchParams.delete("room"); history.replaceState(null, "", u); } M ? M.menu() : game._menu ? game.showOverlay(...game._menu) : location.reload(); };
+    const menu = () => { tries = 0; pend = ""; if (game.running) game.stop(); leave(true); const u = new URL(location.href); if (u.searchParams.has("room")) { u.searchParams.delete("room"); history.replaceState(null, "", u); } M ? M.menu() : game._menu ? game.showOverlay(...game._menu) : location.reload(); };
     function closed(text) { if (game.running) game.stop(); const won = view?.phase === "results"; leave(true); tries = 0; card(`<span class="kicker">Play with friends</span><h2>${text}</h2><p>${won ? "Thanks for playing!" : "The player who made it left, or the connection dropped."}</p><div class="overlay-actions"><button type="button" class="btn primary" data-primary>OK</button></div>`, menu); }
 
     /* ---- Messages from the host (the host's own page gets them too) ---- */
@@ -313,7 +315,7 @@
     function go(m) {
       round = int(m.round, 1, 1e6); live = 0; done = false; sentV = -1; until = Date.now() + 4000 + int(m.secs, 10, 3600) * 1000;
       oldLevel ??= Settings.difficulty; Settings.difficulty = LEVELS[int(m.level, 0, 4)].key; game._syncBadge?.(); // only for this room; your own setting isn't saved over
-      let k = 3; const tick = () => { if (!inRoom()) return clearInterval(count); if (k) { Sound.tick(); card(`<span class="kicker">${LEVELS[int(m.level, 0, 4)].label}</span><h2>Get ready</h2><div class="big-score" aria-live="assertive">${k--}</div>`); return; } clearInterval(count); Sound.tick(true); game.hideOverlay(); M ? M.begin(m.data) : game.begin(); bar(); };
+      let k = 3; const tick = () => { if (!inRoom()) return clearInterval(count); if (k) { Sound.tick(); card(`<span class="kicker">${LEVELS[int(m.level, 0, 4)].label}</span><h2>Get ready</h2><div class="big-score" aria-live="assertive">${k--}</div>`); return; } clearInterval(count); Sound.tick(true); game.hideOverlay(); game.race = null; M ? M.begin(m.data) : game.begin(int(m.seed, 1, 1e9)); bar(); };
       clearInterval(count); tick(); count = setInterval(tick, 1000);
     }
     function bar() {
@@ -324,7 +326,7 @@
     function finish(v) { if (done || !round) return; done = true; live = Math.max(live, int(v, 0, 1e9)); net?.send({ t: "fin", round, v: M ? v : live }); }
     const waiting = () => { card(`<span class="kicker">Your score</span><div class="big-score" data-share>${fmt(live)}</div><p>Waiting for everyone to finish.</p>${rows(ranked(view.players), { rank: true })}${reactRow()}<div class="overlay-actions"><button type="button" class="btn ghost" data-out>Leave</button></div>`, null, "waiting"); on("[data-out]", () => menu()); };
     function results(again) {
-      if (game.running) game.stop(); done = true; board.hidden = true; clearInterval(count); M?.leave?.(); const l = ranked(view.players), top = l.filter((p) => p.v > 0 && p.v === l[0].v), mine = l.find((p) => p.id === me), won = top.some((p) => p.id === me);
+      if (game.running) game.stop(); game.race = null; done = true; board.hidden = true; clearInterval(count); M?.leave?.(); const l = ranked(view.players), top = l.filter((p) => p.v > 0 && p.v === l[0].v), mine = l.find((p) => p.id === me), won = top.some((p) => p.id === me);
       if (!again && mine) won ? Sound.win() : Sound.select();
       card(`<span class="kicker">Match over</span><h2>${!top.length ? "Nobody scored" : top.length > 1 ? (won ? "You tied for the win!" : "It's a tie!") : won ? "You win!" : `${label(top[0])} wins!`}</h2>${top.length === 1 ? P.picture(top[0].f, "big") : ""}${rows(l, { rank: true })}${reactRow()}
         <div class="overlay-actions">${room ? `<button type="button" class="btn primary" data-primary ${view.players.length < 2 ? "disabled" : ""}>Play again</button><button type="button" class="btn" data-lobby>Change settings</button>` : ""}<button type="button" class="btn ghost" data-out>Leave</button></div>${room ? "" : '<p class="on-fine">The player who made the room can start another match.</p>'}`, room ? begin : null, "results");
@@ -354,8 +356,10 @@
       playing: () => round > 0, send: (m) => net?.send({ ...m, round }), finish, next: nextPrompt, isHost: () => !!room,
     };
     game._addOnline(); window.SS?.loadContent?.().then(() => game._addOnline(), () => {});
-    const code = cleanCode(new URLSearchParams(location.search).get("room"));
-    if (validCode(code)) { const t = setInterval(() => { if (game._menu) { clearInterval(t); if (allowed()) door(code); } }, 100); }
+    // A room link (?room=CODE) opens the join screen. A game that draws its menu again while loading (Kilovolt) would hide it, so it comes back until you join or go back.
+    const code = cleanCode(new URLSearchParams(location.search).get("room")); let pend = validCode(code) ? code : "";
+    if (pend) { const t = setInterval(() => { if (game._menu) { clearInterval(t); if (allowed() && pend && !inRoom()) door(pend); } }, 100); }
+    game.online.menuShown = () => { if (pend && !inRoom() && allowed()) setTimeout(() => { if (pend && !inRoom() && game.overlay.classList.contains("is-menu")) door(pend); }); };
   }
 
   window.ArcadeOnline = { attach, Model };

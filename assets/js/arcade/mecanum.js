@@ -44,7 +44,7 @@
   let s, ci = prog.last || 0, joy = null, turnBtn = 0;
 
   function load(i) {
-    ci = clamp(i, 0, COURSES.length - 1); prog.last = ci; store.set("ss-mecanum", prog);
+    ci = clamp(i, 0, COURSES.length - 1); if (!game.race) { prog.last = ci; store.set("ss-mecanum", prog); } game.racePuzzle();
     const c = COURSES[ci];
     s = { x: c.start[0], y: c.start[1], h: Math.atan2(c.gates[0][0] - c.start[0], -(c.gates[0][1] - c.start[1])), vx: 0, vy: 0, t: 0, started: false, done: false, gate: 0, penalty: 0, touched: 0, rec: [], hit: new Map(), cones: c.cones.map(([x, y]) => ({ x, y, ox: x, oy: y })) };
     s.ghost = prog.best[ci]?.rec || null;
@@ -74,6 +74,7 @@
     game.trophy("mr-first"); if (!s.touched) game.trophy("mr-clean"); if (window.Arcade.level() === 4 && medal === "gold") game.trophy("mr-extreme"); if (prog.mode === "robot") game.trophy("mr-robot"); if (golds === COURSES.length) game.trophy("mr-gold");
     medal ? Sound.win() : Sound.pickup();
     game.particles.burst(s.x, s.y, { n: 40, color: medal === "gold" ? "#f2c443" : C.surge, speed: 300, life: 0.9, gravity: 0 });
+    if (game.race) { game.raceSolved({ gold: 100, silver: 60, bronze: 30 }[medal] || 0); game.raceNext(() => load((ci + 1) % COURSES.length), 1000); return; }
     const last = ci === COURSES.length - 1;
     setTimeout(() => {
       game.stop();
@@ -89,6 +90,7 @@
   }
 
   function showCourses() {
+    if (game.race) return game.setMessage("Courses come in order during a match.");
     const btns = COURSES.map((c, i) => { const b = prog.best[i]; return `<button class="level-btn${b ? " done" : ""}${i === ci ? " current" : ""}" data-course="${i}" style="aspect-ratio:auto;padding:12px 6px" aria-label="${c.name}">${i + 1}<small>${b ? (b.medal ? b.medal.toUpperCase() : `${b.time.toFixed(1)}s`) : c.name}</small></button>`; }).join("");
     game.stop();
     game.showOverlay(`<span class="kicker">Mecanum Rush</span><h2>Choose a course</h2><div class="level-grid" style="grid-template-columns:repeat(3,1fr)">${btns}</div>
@@ -215,6 +217,10 @@
   const end = (e) => { if (joy && e.pointerId === joy.id) joy = null; };
   stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end);
   game.onPause = () => { joy = null; turnBtn = 0; };
+
+  /** Online match: everyone drives the same courses in order. Pause > Restart (no seed) just restarts the course. */
+  game.onlineAbout = "A race: everyone gets the same courses in the same order. Each one finished scores 100 points, plus extra for speed and medals. Most points when time runs out wins.";
+  game.begin = (seed) => { if (seed == null) return load(ci); game.startRace(seed); load(0); };
 
   game.intro = () => {
   const any = Object.keys(prog.best).length;

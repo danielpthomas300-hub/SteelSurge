@@ -120,7 +120,7 @@
 
   function load(i) {
     li = clamp(i, 0, LEVELS.length - 1); L = parse(LEVELS[li]); L.T += extraBattery();
-    ghosts = []; loopCount = 1; won = false; prog.last = li; saveProg();
+    ghosts = []; loopCount = 1; won = false; if (!game.race) { prog.last = li; saveProg(); } game.racePuzzle();
     resetLoop(); game.setMessage(L.hint);
     game.setHud("level", `${li + 1}/${LEVELS.length}`);
     game.start();
@@ -168,6 +168,7 @@
   }
   function outOfLoops() {
     won = true; anim = null; queue = []; Sound.gameOver();
+    if (game.race) { game.setMessage("Out of loops. Starting this level over."); game.raceNext(() => load(li), 1200); return; }
     game.showOverlay(`<span class="kicker">Level ${li + 1} · ${window.Arcade.levelName()}</span><h2>Out of loops</h2>
       <p>${window.Arcade.levelName()} allows ${loopLimit()} loops on this level. Plan each echo before you record it, then try again.</p>
       <div class="overlay-actions"><button class="btn primary" data-primary>Try again</button></div>`, { onPrimary: () => load(li) });
@@ -191,6 +192,7 @@
     if (cleared >= 5) game.trophy("ec-half"); if (cleared >= LEVELS.length) game.trophy("ec-all");
     if (window.Arcade.level() === 4) { prog.extreme = [...new Set([...(prog.extreme || []), li])]; if (prog.extreme.length >= 3) game.trophy("ec-extreme"); }
     saveProg();
+    if (game.race) { game.raceSolved(Math.max(0, 50 - (loopCount - 1 - L.echoes) * 15)); game.raceNext(() => load((li + 1) % LEVELS.length), 800); return; }
     const last = li === LEVELS.length - 1;
     setTimeout(() => {
       game.showOverlay(`
@@ -205,6 +207,7 @@
   }
 
   function showLevels() {
+    if (game.race) return game.setMessage("Levels come in order during a match.");
     let top = 0; while (prog.done[top] != null && top < LEVELS.length - 1) top++;
     const btns = LEVELS.map((lv, i) => `<button class="level-btn${prog.done[i] != null ? " done" : ""}${i === li ? " current" : ""}" data-level="${i}" ${i > top ? "disabled" : ""} aria-label="Level ${i + 1}: ${lv.name}">${i + 1}<small>${prog.done[i] != null ? "✓" : ""}</small></button>`).join("");
     game.showOverlay(`<span class="kicker">Echo</span><h2>Choose a level</h2><div class="level-grid" style="grid-template-columns:repeat(5,1fr)">${btns}</div>
@@ -353,6 +356,10 @@
   saveProg();
   li = prog.last || 0; L = parse(LEVELS[li]); ghosts = []; loopCount = 1; resetLoop();
   game.setHud("level", `${li + 1}/${LEVELS.length}`);
+  /** Online match: everyone plays the same levels in order. */
+  game.onlineAbout = "A race: everyone gets the same levels in the same order. Each one finished scores 100 points, plus extra for speed and few moves. Most points when time runs out wins.";
+  game.begin = (seed) => { if (seed == null) return load(li); game.startRace(seed); load(window.Arcade.pick([0, 0, 0, 2, 4])); };
+
   game.intro = () => {
   const isNew = !Object.keys(prog.done).length;
   game.showOverlay(`

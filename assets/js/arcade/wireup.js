@@ -30,7 +30,7 @@
   let b; // board
   let cur = -1; // keyboard / controller cursor (-1 until a key is used)
 
-  function generate(diffKey) {
+  function generate(diffKey, rnd = Math.random) {
     const d = DIFF[diffKey], n = d.size, cells = Array(n * n).fill(0), seen = Array(n * n).fill(false);
     const at = (x, y) => y * n + x, center = at(n >> 1, n >> 1);
     const wrapXY = (x, y) => (d.wrap ? [(x + n) % n, (y + n) % n] : [x, y]);
@@ -39,17 +39,17 @@
     const addFrontier = (i) => { const x = i % n, y = (i / n) | 0; for (const [bit, dx, dy, opp] of DIRS) { const [nx, ny] = wrapXY(x + dx, y + dy); if (nx >= 0 && ny >= 0 && nx < n && ny < n && !seen[at(nx, ny)]) frontier.push([i, at(nx, ny), bit, opp]); } };
     seen[center] = true; addFrontier(center);
     while (frontier.length) {
-      const [from, to, bit, opp] = frontier.splice((Math.random() * frontier.length) | 0, 1)[0];
+      const [from, to, bit, opp] = frontier.splice((rnd() * frontier.length) | 0, 1)[0];
       if (seen[to]) continue;
       // Avoid 4-way crosses on small boards so pieces stay readable.
       const deg = (m) => [N, E, S, Wd].filter((q) => m & q).length;
-      if (deg(cells[from]) >= 3 && Math.random() < 0.7 && frontier.some(([f, t]) => !seen[t] && f !== from)) { frontier.push([from, to, bit, opp]); continue; }
+      if (deg(cells[from]) >= 3 && rnd() < 0.7 && frontier.some(([f, t]) => !seen[t] && f !== from)) { frontier.push([from, to, bit, opp]); continue; }
       seen[to] = true; cells[from] |= bit; cells[to] |= opp; addFrontier(to);
     }
     const solution = cells.slice();
     // Scramble every tile; make sure the start isn't already solved.
     let tiles;
-    do { tiles = solution.map((m) => { let r = m; const k = (Math.random() * 4) | 0; for (let i = 0; i < k; i++) r = rot(r); return r; }); } while (isSolved(tiles, n, d.wrap, center));
+    do { tiles = solution.map((m) => { let r = m; const k = (rnd() * 4) | 0; for (let i = 0; i < k; i++) r = rot(r); return r; }); } while (isSolved(tiles, n, d.wrap, center));
     const par = solution.reduce((a, m, i) => { let r = tiles[i], k = 0; while (r !== m && k < 4) { r = rot(r); k++; } const opts = [k, (4 - k) % 4]; if (m === (N | S) || m === (E | Wd)) opts.push(k % 2); if (m === 15) opts.push(0); return a + Math.min(...opts); }, 0);
     return { n, wrap: d.wrap, diff: diffKey, tiles, center, angle: tiles.map(() => 0), moves: 0, par, done: false, powered: [], leaves: solution.map((m) => [N, E, S, Wd].filter((q) => m & q).length === 1) };
   }
@@ -70,8 +70,8 @@
   function isSolved(tiles, n, wrap, center) { return powerMap(tiles, n, wrap, center).every(Boolean); }
 
   function newBoard(diffKey = prog.diff) {
-    prog.diff = diffKey; store.set("ss-wireup", prog);
-    b = generate(diffKey); if (cur >= 0) cur = b.center; b.powered = powerMap(b.tiles, b.n, b.wrap, b.center);
+    if (game.race) diffKey = game.race.diff; else { prog.diff = diffKey; store.set("ss-wireup", prog); } // a room's board size isn't saved as yours
+    b = generate(diffKey, game.race?.rng); if (cur >= 0) cur = b.center; b.powered = powerMap(b.tiles, b.n, b.wrap, b.center); game.racePuzzle();
     game.setHud("moves", "0"); game.setHud("size", DIFF[diffKey].label); game.setHud("solved", String(prog.solved));
     game.setMessage(`${DIFF[diffKey].label} circuit${b.wrap ? " · wires can wrap around the edges" : ""} · power every motor. Fewest possible turns: ${b.par}.`);
     renderDiff(); game.start();
@@ -97,6 +97,7 @@
     Sound.win(); game.shake(3);
     const g = geo();
     b.leaves.forEach((leaf, i) => { if (leaf) { const [cx, cy] = cellXY(g, i); game.particles.burst(cx, cy, { n: 10, color: C.surge, speed: 160, life: 0.6, gravity: 0 }); } });
+    if (game.race) { game.raceSolved(b.moves <= b.par ? 50 : Math.max(0, 50 - (b.moves - b.par) * 5)); game.raceNext(() => newBoard()); return; }
     setTimeout(() => {
       game.showOverlay(`<span class="kicker">Circuit complete</span><h2>It's alive!</h2><p>${b.moves} turns${b.moves <= b.par ? " · as few as possible!" : ` · fewest possible was ${b.par}`}</p><p>${prog.solved} circuit${prog.solved === 1 ? "" : "s"} powered so far.</p>
         <div class="overlay-actions"><button class="btn primary" data-primary>Next circuit</button></div>`, { onPrimary: () => newBoard(prog.diff) });
@@ -150,7 +151,7 @@
   game.onKey = (e) => {
     if (game.overlayOpen() || !b) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (k === "n") return newBoard(prog.diff);
+    if (k === "n") { if (game.race) return game.setMessage("No new boards during a match. Every player gets the same ones."); return newBoard(prog.diff); }
     if (MOVES[k]) {
       e.preventDefault();
       if (cur < 0) { cur = b.center; game.setMessage("Arrow keys move the cursor. Space turns a tile, X turns it back."); }
@@ -158,13 +159,16 @@
     } else if ((k === " " || k === "Enter") && cur >= 0) { e.preventDefault(); rotateAt(cur, 1); }
     else if ((k === "x" || k === "z" || k === "Backspace") && cur >= 0) { e.preventDefault(); rotateAt(cur, -1); }
   };
-  document.querySelector("[data-act=restart]")?.addEventListener("click", () => { Sound.select(); newBoard(prog.diff); });
+  document.querySelector("[data-act=restart]")?.addEventListener("click", () => { if (game.race) return; Sound.select(); newBoard(prog.diff); });
   const pick = document.getElementById("diff-pick");
   function renderDiff() {
     pick.innerHTML = Object.entries(DIFF).map(([k, d]) => `<button type="button" class="chip" data-diff="${k}" aria-pressed="${prog.diff === k}">${d.label} · ${d.size}×${d.size}<span class="count">${prog.byDiff[k] || 0} solved</span></button>`).join("");
-    pick.querySelectorAll("[data-diff]").forEach((btn) => btn.addEventListener("click", () => { Sound.select(); game.hideOverlay(); setDiff(btn.dataset.diff); newBoard(btn.dataset.diff); }));
+    pick.querySelectorAll("[data-diff]").forEach((btn) => btn.addEventListener("click", () => { if (game.race) return; Sound.select(); game.hideOverlay(); setDiff(btn.dataset.diff); newBoard(btn.dataset.diff); }));
   }
   renderDiff();
+  /** Online match: everyone wires the same boards (from the room's seed) at the room's size. */
+  game.onlineAbout = "A race: everyone gets the same circuits in the same order. Each one finished scores 100 points, plus extra for speed and few moves. Most points when time runs out wins.";
+  game.begin = (seed) => { if (seed == null) return newBoard(); game.startRace(seed); game.race.diff = Settings.difficulty in DIFF ? Settings.difficulty : "medium"; game.setHud("solved", "0"); newBoard(); };
 
   game.setHudBest(prog.solved ? String(prog.solved) : "—"); game.setHud("solved", String(prog.solved));
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Wire Up</h2>

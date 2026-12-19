@@ -406,12 +406,14 @@ ICO = {
 ALL_GAMES = [("overclock", "Overclock"), ("gridlock", "Gridlock"), ("echo", "Echo"), ("pitcrew", "Pit Crew"), ("autonomous", "Autonomous"), ("signal", "Signal Lost"), ("flywheel", "Flywheel"), ("mecanum", "Mecanum Rush"), ("wireup", "Wire Up"), ("stackup", "Stack Up"), ("balance", "Balance"), ("odometry", "Odometry"), ("kilovolt", "Kilovolt"), ("mergelab", "Merge Lab"), ("surgedash", "Surge Dash")]
 
 
-# Games with "Play with friends" (assets/js/arcade/online.js)
-ONLINE_GAMES = ("kilovolt", "balance", "flywheel", "mergelab", "odometry", "overclock", "pitcrew", "signal", "stackup", "surgedash")
+# Games with "Play with friends" (assets/js/arcade/online.js). Puzzle games race: same puzzles for everyone, points for each one solved.
+PUZZLE_RACES = ("autonomous", "echo", "gridlock", "mecanum", "wireup")
+ONLINE_GAMES = ("kilovolt", "balance", "flywheel", "mergelab", "odometry", "overclock", "pitcrew", "signal", "stackup", "surgedash", *PUZZLE_RACES)
 def game_page(gid, title, genre, desc, stats, buttons, howto, controls, touch, aria, extra_js=()):
     hud = "".join(f'<div class="hud-stat"><span>{lab}</span><b data-hud="{key}">{val}</b></div>' for key, lab, val in stats)
     btns = "".join(f'<button class="icon-btn" type="button" data-act="{act}" aria-label="{lab}" title="{lab}">{ICO[ic]}</button>' for act, ic, lab in buttons)
-    if gid in ONLINE_GAMES: howto = [*howto, "<b>Play with friends:</b> make a room, share its code, and up to eight people play the same match on their own devices."]
+    if gid in PUZZLE_RACES: howto = [*howto, "<b>Play with friends:</b> make a room and share its code. Up to eight people race through the same puzzles on their own devices, and each one solved scores points, with extra for speed."]
+    elif gid in ONLINE_GAMES: howto = [*howto, "<b>Play with friends:</b> make a room, share its code, and up to eight people play the same match on their own devices."]
     how = "".join(f"<li>{h}</li>" for h in howto)
     ctr = "".join(f'<li><span>{a}</span><span>{"".join(f"<span class=kbd>{k}</span> " for k in ks)}</span></li>' for a, ks in controls)
     others = "".join(f'<a class="btn sm" href="{g}.html">{n}</a>' for g, n in ALL_GAMES if g != gid)

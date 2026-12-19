@@ -202,18 +202,28 @@ if (!LIVE) {
   await test("Friends can play an online match", async () => {
     // Stands in for the public matchmaking service, so the test never depends on it. The players' connection is real.
     const socks = new Map(), meet = (ws) => { const id = new URL(ws.url()).searchParams.get("id"); socks.set(id, ws); ws.onMessage((t) => { const m = JSON.parse(t), to = socks.get(m.dst); if (m.dst) (to || ws).send(JSON.stringify(to ? { ...m, src: id } : { type: "EXPIRE", src: m.dst })); }); ws.onClose(() => socks.delete(id)); ws.send('{"type":"OPEN"}'); };
-    for (const g of ["stackup", "kilovolt"]) {
+    for (const g of ["stackup", "kilovolt", "gridlock"]) {
       const A = await open("404.html", "404"), B = await open("404.html", "404", { width: 390, height: 844 }); for (const x of [A, B]) await x.p.routeWebSocket(/peerjs\.com/, meet);
       const a = A.p, b = B.p; await a.goto(`${BASE}arcade/${g}.html`); await a.locator("[data-online]").click(); await a.locator(".on-card [data-primary]").click(); const code = await a.locator(".on-big").innerText();
       await b.goto(`${BASE}arcade/${g}.html?room=${code}`); await b.locator(".on-join button").click(); await a.locator(".on-list li").nth(1).waitFor();
       await a.waitForTimeout(900); await a.evaluate(axeSrc); for (const x of await a.evaluate(async () => (await window.axe.run("#game")).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad("Online room", x);
+      if (g === "gridlock") { await a.locator("[data-lv]").selectOption("0"); await a.locator("[data-secs]").selectOption("60"); }
       await a.locator(".on-card [data-primary]").click();
-      if (g === "stackup") for (const x of [a, b]) { await x.locator(".on-board").waitFor(); for (let i = 0; i < 60 && !(await x.locator(".overlay:not([hidden]) .on-list").count()); i++) { await x.keyboard.press("Space"); await x.waitForTimeout(250); } }
+      if (g === "gridlock") { // a puzzle race: same levels for everyone, points for each one solved
+        await a.locator(".on-board").waitFor(); await a.waitForTimeout(4600); const lv = (p) => p.locator("[data-hud=level]").first().innerText();
+        if ((await lv(a)) !== (await lv(b))) bad("Online Gridlock", "players started on different levels");
+        const score = () => a.locator(".on-board .me b").innerText().then((t) => +t.replace(/\D/g, ""));
+        for (let i = 0; i < 40 && !(await score()); i++) { const d = /move (up|down|left|right)/.exec(await a.locator("[data-msg]").innerText()); if (d) await a.keyboard.press({ up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }[d[1]]); await a.waitForTimeout(450); }
+        if (!((await score()) > 100)) bad("Online Gridlock", "solving a level didn't score points"); await a.waitForTimeout(1200); if ((await lv(a)) === "1/40") bad("Online Gridlock", "didn't move on to the next level");
+        for (const x of [a, b]) await x.getByText("Match over").waitFor({ timeout: 90000 });
+      } else if (g === "stackup") for (const x of [a, b]) { await x.locator(".on-board").waitFor(); for (let i = 0; i < 60 && !(await x.locator(".overlay:not([hidden]) .on-list").count()); i++) { await x.keyboard.press("Space"); await x.waitForTimeout(250); } }
       else for (let i = 0; i < 7; i++) {
         await a.locator("#kv-in:visible").waitFor(); await b.locator("#kv-in:visible").waitFor(); if ((await a.locator(".kv-prompt").innerText()) !== (await b.locator(".kv-prompt").innerText())) bad("Online Kilovolt", "players got different prompts");
         for (const x of [a, b]) await x.locator("[data-skip]").click(); await b.getByText("Everyone's answers").waitFor(); await a.locator("[data-go]").click();
       }
-      for (const x of [a, b]) await x.getByText("Match over").waitFor(); await A.done(); await B.done();
+      for (const x of [a, b]) await x.getByText("Match over").waitFor();
+      await a.locator(".on-card [data-out]").click(); await a.waitForTimeout(800); if (!(await a.locator(".overlay.is-menu").count())) bad("Online", `Leave does not go back to the ${g} menu`);
+      await A.done(); await B.done();
     }
   });
   await test("Online names, pictures, reactions, and reconnecting", async () => {

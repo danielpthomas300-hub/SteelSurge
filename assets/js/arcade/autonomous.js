@@ -89,7 +89,7 @@
 
   function load(i) {
     li = clamp(i, 0, LEVELS.length - 1); L = LEVELS[li]; program = []; won = false; hintN = 0; hintsUsed = 0; runs = 0; reset();
-    prog$.last = li; saveProg();
+    if (!game.race) { prog$.last = li; saveProg(); } game.racePuzzle();
     game.setHud("level", `${li + 1}/${LEVELS.length}`); game.setHud("par", String(L.par));
     game.setMessage(li === 0 ? "Add blocks below, then press Run. Drive onto the sample, Grab, then go to the basket and Score." : li === 4 ? "New block: Repeat. ×3 then Forward drives three squares using only two blocks." : `Score all ${L.samples.length} sample${L.samples.length > 1 ? "s" : ""} in ${L.par} blocks for 3 stars.`);
     renderUI(); game.start();
@@ -123,7 +123,7 @@
     if (st.scored === L.samples.length) return win();
     const left = L.samples.length - st.scored;
     const rl = runLimit() - runs;
-    if (rl <= 0) { game.setMessage(`Out of runs: ${left} sample${left > 1 ? "s" : ""} not scored. Starting the level over.`); setTimeout(() => load(li), 1600); }
+    if (rl <= 0) { game.setMessage(`Out of runs: ${left} sample${left > 1 ? "s" : ""} not scored. Starting the level over.`); const r = game.race; setTimeout(() => { if (game.race === r && (!r || game.running)) load(li); }, 1600); }
     else game.setMessage(`Autonomous over: ${left} sample${left > 1 ? "s" : ""} not scored. Edit your program and run it again.${Number.isFinite(rl) ? ` ${rl} run${rl === 1 ? "" : "s"} left.` : ""}`);
     if (rl <= 0) Sound.gameOver(); else Sound.fail();
     renderUI();
@@ -136,6 +136,7 @@
     if (Object.keys(prog$.stars).length >= LEVELS.length) game.trophy("au-all");
     if (window.Arcade.level() === 4) { prog$.extreme = [...new Set([...(prog$.extreme || []), li])]; saveProg(); if (prog$.extreme.length >= 5) game.trophy("au-extreme"); }
     const STAR = (on) => `<svg viewBox="0 0 24 24" fill="currentColor" class="${on ? "on" : ""}"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>`;
+    if (game.race) { game.raceSolved(n <= L.par ? 50 : Math.max(0, 50 - (n - L.par) * 10)); game.raceNext(() => load((li + 1) % LEVELS.length), 900); return; }
     const last = li === LEVELS.length - 1;
     setTimeout(() => {
       game.showOverlay(`<span class="kicker">Level ${li + 1} · autonomous complete</span><h2>${stars === 3 ? "Perfect auto!" : "All samples scored"}</h2>
@@ -158,6 +159,7 @@
   };
 
   function showLevels() {
+    if (game.race) return game.setMessage("Levels come in order during a match.");
     let top = 0; while (prog$.stars[top] != null && top < LEVELS.length - 1) top++;
     const btns = LEVELS.map((_, i) => `<button class="level-btn${prog$.stars[i] != null ? " done" : ""}${i === li ? " current" : ""}" data-level="${i}" ${i > top ? "disabled" : ""} aria-label="Level ${i + 1}">${i + 1}<small>${prog$.stars[i] ? "★".repeat(prog$.stars[i]) : ""}</small></button>`).join("");
     game.showOverlay(`<span class="kicker">Autonomous</span><h2>Choose a level</h2><div class="level-grid">${btns}</div><div class="overlay-actions"><button class="btn primary" data-primary>Play level ${top + 1}</button></div>`, { onPrimary: () => load(top) });
@@ -283,6 +285,10 @@
   saveProg();
   li = prog$.last || 0; L = LEVELS[li]; reset(); renderUI();
   game.setHud("level", `${li + 1}/${LEVELS.length}`); game.setHud("par", String(L.par));
+  /** Online match: everyone programs the same levels in order. */
+  game.onlineAbout = "A race: everyone gets the same levels in the same order. Each one finished scores 100 points, plus extra for speed and few moves. Most points when time runs out wins.";
+  game.begin = (seed) => { if (seed == null) return load(li); game.startRace(seed); load(window.Arcade.pick([0, 0, 2, 5, 9])); };
+
   game.intro = () => {
   const isNew = !Object.keys(prog$.stars).length;
   game.showOverlay(`

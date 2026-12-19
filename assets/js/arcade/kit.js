@@ -563,7 +563,7 @@
       const box = this.overlay.classList.contains("is-menu") && $(".menu-main .overlay-actions", this.overlay); if (!box || !this.online) return;
       $("[data-online]", box)?.remove(); if (!this.online.allowed()) return;
       const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.dataset.online = ""; b.innerHTML = `${ICONS.people}<span><b>Play with friends</b>${box.classList.contains("menu-modes") ? "<small>Online, up to 8 players</small>" : ""}</span>`;
-      b.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); this.online.open(); }); box.append(b); this._fitOverlay();
+      b.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); this.online.open(); }); box.append(b); this._fitOverlay(); this.online.menuShown?.();
     }
 
     /** On end-of-run cards that show "Best: …", says how close the run came to it. */
@@ -653,6 +653,23 @@
     /** Awards a site trophy (see assets/js/trophies.js). */
     trophy(id) { window.SS?.trophy?.(id); }
     stop() { this.running = false; this._setPauseBtn(); Sound.stopLoops(); }
+    /* ---- Puzzle race (online matches in puzzle games): everyone gets the same puzzles, in the same order,
+       and each one solved is worth 100 points plus up to 50 for speed and whatever bonus the game adds. ---- */
+    /** Starts a race. seed comes from the room, so random puzzles come out the same on every screen. */
+    startRace(seed) {
+      let s = (seed >>> 0) || 1; const rng = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      this.race = { pts: 0, n: 0, rng, t0: performance.now() };
+    }
+    /** Call when a new puzzle appears, so the speed bonus counts from there. */
+    racePuzzle() { if (this.race) this.race.t0 = performance.now(); }
+    /** Call when a puzzle is solved. Returns the points it earned. */
+    raceSolved(extra = 0) {
+      const r = this.race; if (!r) return 0;
+      const speed = Math.max(0, Math.round(50 - (performance.now() - r.t0) / 1000)), add = 100 + speed + Math.max(0, Math.round(extra));
+      r.n++; r.pts += add; this.online?.score(r.pts); this.setMessage(`Solved ${r.n}! +${add} points (${r.pts} total). Here comes the next one.`); return add;
+    }
+    /** Runs fn after a short pause, unless the match ended in the meantime. */
+    raceNext(fn, ms = 900) { const r = this.race; setTimeout(() => { if (this.race === r && this.running) fn(); }, ms); }
     pause() {
       if (!this.running || this.paused) return; this.paused = true; this._setPauseBtn(); Sound.stopLoops(); Sound.tone({ f: 660, f2: 440, dur: 0.12, type: "sine", vol: 0.07 });
       this.showOverlay(`<h2>Paused</h2><p>Take a breather.</p><div class="overlay-actions"><button class="btn primary" data-primary>${ICONS.play}Resume</button>${this.begin ? '<button class="btn" data-restart>Restart</button>' : ""}<button class="btn" data-set>Settings</button></div><p class="overlay-hint">Esc or P to resume</p>`, { onPrimary: () => this.resume() });
