@@ -127,9 +127,10 @@ await test("Find anything opens pages, tools, and games", async () => {
 await test("The subteam quiz gives a result", async () => {
   const { p, done } = await open("team.html", "Subteam quiz");
   await p.locator("#subteam-quiz [data-go]").click();
-  for (let i = 0; i < 12 && !(await p.locator(".sq-result").count()); i++) { await p.locator(".sq-opt").nth(i % 4).click(); await p.waitForTimeout(300); }
+  for (let i = 0; i < 20 && !(await p.locator(".sq-result").count()); i++) { await p.locator(".sq-opt").nth(i % 4).click(); await p.waitForTimeout(300); }
   await p.locator(".sq-result h3").waitFor();
   if (!(await p.locator(".sq-dept b").textContent())) bad("Subteam quiz", "no subteam in the result");
+  for (const t of ["day", "grow", "team", "overview"]) { await p.locator(`[data-tab="${t}"]`).click(); if (!(await p.locator("#sq-panel").textContent()).trim()) bad("Subteam quiz", `the ${t} tab is empty`); }
   await p.locator("[data-show]").click(); if ((await p.locator('#team-filter [aria-pressed="true"]').getAttribute("data-filter")) === "all") bad("Subteam quiz", "See the subteam didn't filter the team");
   await done();
 });

@@ -133,7 +133,12 @@ pages["index.html"] = shell("Steel Surge — FTC Robotics Team 27254", "Steel Su
   + section(f'''        <div class="cta-band reveal codelab-band">
           <div><span class="eyebrow">Code Lab</span><h2>Learn to program a robot</h2><p>Free FTC programming practice in your browser: short lessons, real-code bug hunts, coding drills, and a simulated robot you program and drive yourself.</p></div>
           <div class="actions"><a class="btn primary" href="codelab.html">Open the Code Lab {A}</a><a class="btn" href="codelab.html#drive">Drive the robot</a></div>
-        </div>''')
+        </div>
+        <a class="quiz-strip reveal" href="team.html#quiz">
+          <span class="quiz-strip-dots" aria-hidden="true"><i style="--c:#ff8a3d"></i><i style="--c:#9b7bff"></i><i style="--c:#34d399"></i><i style="--c:#ff5c7a"></i><i style="--c:#ffb547"></i><i style="--c:#38c8e8"></i></span>
+          <span><b>Which subteam are you?</b><small>Builder, Coder, Driver, or Storyteller? Take our 2-minute quiz and compare with a friend.</small></span>
+          <span class="quiz-strip-go">Take the quiz {A}</span>
+        </a>''')
   + section(f'''        <div id="home-sponsors" style="margin-bottom:40px"></div>
         <div class="cta-band reveal" id="home-cta">
           <div><h2>Power the surge</h2><p>Sponsors keep our robot running and our outreach growing. Every tier comes with real visibility for your business.</p></div>
@@ -143,7 +148,7 @@ pages["index.html"] = shell("Steel Surge — FTC Robotics Team 27254", "Steel Su
 pages["team.html"] = shell("Team" + T, "Meet the students behind Steel Surge, FTC team 27254: mechanical, programming, and outreach.", "team",
   page_hero("The team", "Meet the crew", "Students who design, build, code, and promote our robot every season.", "team-lead")
   + section('        <h2 class="sr-only">Team members</h2>\n        <div class="filter-bar" id="team-filter" role="group" aria-label="Filter by department"></div>\n        <div class="team-grid" id="team-grid"></div>')
-  + section(head_block("Find your fit", "Which subteam are you?", "Eight quick questions about how you like to work. There are no wrong answers, and plenty of us help out on more than one subteam.") + '\n        <div class="sq" id="subteam-quiz" aria-live="polite"></div>', cls="section alt", attrs=' id="quiz" hidden')
+  + section(head_block("Find your fit", "Which subteam are you?", "Twelve quick questions about how you like to work. There are no wrong answers, and plenty of us help out on more than one subteam.") + '\n        <div class="sq" id="subteam-quiz" aria-live="polite"></div>', cls="section alt", attrs=' id="quiz" hidden')
   + section(head_block("How we work", "What Steel Surge stands for") + '\n        <div class="values-grid" id="values-grid"></div>', attrs=' id="values" hidden')
   + section(head_block("Made by Steel Surge", "Designed by our team", "Beyond the robot, we design our own merch, 3D-printed team gear, and shop tools.") + '\n        <div class="projects-grid" id="projects-grid"></div>', attrs=' id="projects" hidden')
   + section(head_block("Giving back", "Outreach log", "Every event where we shared robotics with our community, newest first.") + '\n        <div class="outreach-summary" id="outreach-summary"></div>\n        <div class="outreach-list" id="outreach-list"></div>', attrs=' id="outreach" hidden')
@@ -152,7 +157,7 @@ pages["team.html"] = shell("Team" + T, "Meet the students behind Steel Surge, FT
   + section(head_block("Our story", "Milestones and awards", "Official awards appear here automatically from FTCScout.", f'<a class="link-arrow" id="results-link" href="https://ftcscout.org/teams/27254" target="_blank" rel="noopener">Every event and match on FTCScout {A}</a>') + '\n        <div class="timeline" id="timeline"></div>', attrs=' id="milestones"')
   + section(f'''        <div class="cta-band reveal">
           <div><h2>Want to join Steel Surge?</h2><p>Builders, coders, designers, and storytellers welcome. No experience needed, just curiosity and commitment.</p></div>
-          <div class="actions"><a class="btn primary" id="join-link" href="#" target="_blank" rel="noopener">Fill out the interest form {A}</a></div>
+          <div class="actions"><a class="btn primary" id="join-link" href="#" target="_blank" rel="noopener">Fill out the interest form {A}</a><a class="btn" href="#quiz">Not sure where you fit? Take the quiz</a></div>
         </div>'''), path="team.html", js=("ics.js", "pages/calendar.js", "pages/subteam-quiz.js", "pages/team.js"))
 
 # The old Competition page now forwards to the team's story on the Team page
@@ -275,7 +280,7 @@ pages["contact.html"] = shell("Contact" + T, "Contact Steel Surge, FTC team 2725
         <div class="faq">
           <details><summary>How quickly will you reply?</summary><p>We're a student team, so replies usually come within a few days, a little longer during busy competition weekends. Team leads answer with mentor oversight.</p></details>
           <details><summary>Can our robot visit my school or event?</summary><p>We love doing demos. Choose "Book a demo" above and tell us the date, location, and what kind of event it is.</p></details>
-          <details><summary>Who can join Steel Surge?</summary><p>Students in grades 7–12 in our area. No experience is needed. Fill out the interest form or send us a message.</p></details>
+          <details><summary>Who can join Steel Surge?</summary><p>Students in grades 7–12 in our area. No experience is needed. Fill out the interest form or send us a message. Not sure what you'd do? Take the <a href="team.html#quiz">Which subteam are you?</a> quiz.</p></details>
           <details><summary>What is FTC?</summary><p>FIRST Tech Challenge is a robotics program for grades 7–12. Our <a href="ftc.html">FTC page</a> explains everything, including every recent game.</p></details>
         </div>'''), path="contact.html", js=("pages/contact.js",))
 

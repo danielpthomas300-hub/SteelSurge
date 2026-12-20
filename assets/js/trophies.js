@@ -24,7 +24,7 @@
     autonomous: "Autonomous", signal: "Signal Lost", flywheel: "Flywheel", mecanum: "Mecanum Rush", wireup: "Wire Up",
     stackup: "Stack Up", balance: "Balance", odometry: "Odometry", kilovolt: "Kilovolt", mergelab: "Merge Lab", surgedash: "Surge Dash", codelab: "Code Lab", all: "Steel Surge",
   };
-  const BONUS = new Set(["pocket", "team-up"]); // depend on the device or on friends, so Surge Ahead doesn't need them
+  const BONUS = new Set(["pocket", "team-up", "quiz-buddy"]); // depend on the device or on friends, so Surge Ahead doesn't need them
   const MAIN_PAGES = ["home", "team", "ftc", "calculator", "media", "arcade", "sponsors", "contact", "trophies"];
   const GAME_IDS = ["overclock", "gridlock", "echo", "pitcrew", "autonomous", "signal", "flywheel", "mecanum", "wireup", "stackup", "balance", "odometry", "kilovolt", "mergelab", "surgedash"];
 
@@ -53,6 +53,8 @@
     ["field-trip", "site", "silver", "Field Trip", "Explore 5 different FTC fields in 3D on the FTC page."],
     ["historian", "site", "gold", "FTC Historian", "Explore every FTC field in 3D on the FTC page."],
     ["my-crew", "site", "bronze", "Found My Crew", "Find out which subteam fits you on the team page."],
+    ["all-types", "site", "bronze", "Know Every Role", "Read the profile of every subteam personality type."],
+    ["quiz-buddy", "site", "silver", "Quiz Buddy", "Compare your subteam quiz result with a friend's."],
     ["quick-find", "site", "bronze", "Shortcut", "Jump somewhere with Find anything (Ctrl+K or the search button)."],
     ["pocket", "site", "silver", "Pocket Robot", "Install the site as an app on your phone, tablet, or computer."],
     ["team-up", "site", "silver", "Team Up", "Finish an online arcade match with friends."],
@@ -145,7 +147,7 @@
     ["cl-first-run", "codelab", "bronze", "Hello, Robot", "Run your code on the Code Lab field."],
     ["cl-first-auto", "codelab", "silver", "Autonomous Rookie", "Complete a Drive It challenge."],
     ["cl-auto-all", "codelab", "gold", "Auto Ace", "Complete every Drive It challenge."],
-    ["platinum", "all", "platinum", "Surge Ahead", "Earn every other trophy (Pocket Robot and Team Up are bonuses)."],
+    ["platinum", "all", "platinum", "Surge Ahead", "Earn every other trophy (Pocket Robot, Team Up, and Quiz Buddy are bonuses)."],
   ].map(([id, group, tier, name, desc, hidden]) => ({ id, group, tier, name, desc, hidden: !!hidden }));
   const BY_ID = Object.fromEntries(LIST.map((t) => [t.id, t]));
 

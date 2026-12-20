@@ -20,15 +20,15 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preload" href="./assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./assets/css/site.css?v=86759179">
+  <link rel="stylesheet" href="./assets/css/site.css?v=1b3117f2">
   <script>try{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){if(a[k])h.classList.add("a11y-"+k)});if(a.calm)h.classList.add("no-motion")}catch(e){document.documentElement.dataset.theme="dark"}</script>
-  <script src="./assets/js/site.js?v=86759179" defer></script>
-  <script src="./assets/js/trophies.js?v=86759179" defer></script>
+  <script src="./assets/js/site.js?v=1b3117f2" defer></script>
+  <script src="./assets/js/trophies.js?v=1b3117f2" defer></script>
 
-  <script src="./assets/js/ics.js?v=86759179" defer></script>
-  <script src="./assets/js/pages/calendar.js?v=86759179" defer></script>
-  <script src="./assets/js/pages/subteam-quiz.js?v=86759179" defer></script>
-  <script src="./assets/js/pages/team.js?v=86759179" defer></script>
+  <script src="./assets/js/ics.js?v=1b3117f2" defer></script>
+  <script src="./assets/js/pages/calendar.js?v=1b3117f2" defer></script>
+  <script src="./assets/js/pages/subteam-quiz.js?v=1b3117f2" defer></script>
+  <script src="./assets/js/pages/team.js?v=1b3117f2" defer></script>
 </head>
 <body data-page="team">
   <noscript><div class="noscript">This site needs JavaScript for live stats and games. You can still reach us at <a href="mailto:surgesteel1@gmail.com">surgesteel1@gmail.com</a>.</div></noscript>
@@ -51,7 +51,7 @@
     </section>
     <section class="section alt" id="quiz" hidden>
       <div class="wrap">
-        <div class="section-head"><div><span class="eyebrow">Find your fit</span><h2>Which subteam are you?</h2><p>Eight quick questions about how you like to work. There are no wrong answers, and plenty of us help out on more than one subteam.</p></div></div>
+        <div class="section-head"><div><span class="eyebrow">Find your fit</span><h2>Which subteam are you?</h2><p>Twelve quick questions about how you like to work. There are no wrong answers, and plenty of us help out on more than one subteam.</p></div></div>
         <div class="sq" id="subteam-quiz" aria-live="polite"></div>
       </div>
     </section>
@@ -96,7 +96,7 @@
       <div class="wrap">
         <div class="cta-band reveal">
           <div><h2>Want to join Steel Surge?</h2><p>Builders, coders, designers, and storytellers welcome. No experience needed, just curiosity and commitment.</p></div>
-          <div class="actions"><a class="btn primary" id="join-link" href="#" target="_blank" rel="noopener">Fill out the interest form <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+          <div class="actions"><a class="btn primary" id="join-link" href="#" target="_blank" rel="noopener">Fill out the interest form <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn" href="#quiz">Not sure where you fit? Take the quiz</a></div>
         </div>
       </div>
     </section>

@@ -12,6 +12,7 @@
    Usage: node tools/test_features.js */
 "use strict";
 const path = require("path");
+const fs = require("fs");
 const ROOT = path.join(__dirname, "..");
 global.window = global.window || {};
 const KM = require(path.join(ROOT, "assets/js/arcade/kilovolt-match.js"));
@@ -300,16 +301,33 @@ test("Robot: shooter launch speed, wheel speed, spin-up", () => {
 });
 test("Team: the subteam quiz is complete and balanced", () => {
   const Q = require(path.join(ROOT, "assets/js/pages/subteam-quiz.js"));
-  for (const [k, t] of Object.entries(Q.TYPES)) ok(t.name && t.dept && t.color && t.icon && t.tagline && t.blurb && t.first && t.does.length >= 3 && t.strengths.length >= 3, `type ${k} is missing something`);
+  for (const [k, t] of Object.entries(Q.TYPES)) {
+    ok(t.name && t.dept && t.color && t.icon && t.tagline && t.blurb && t.first && t.watch && t.does.length >= 3 && t.strengths.length >= 3, `type ${k} is missing something`);
+    ok(t.day.length === 3 && t.grow.length === 3 && t.try.length === 3, `type ${k} needs 3 day steps, 3 growth steps, and 3 things to try`);
+    for (const [, href] of t.try) ok(fs.existsSync(path.join(ROOT, href.split("#")[0])), `type ${k} links to a missing page: ${href}`);
+    ok(Object.keys(t.pairs).length >= 2 && Object.keys(t.pairs).every((x) => Q.TYPES[x] && x !== k), `type ${k} needs 2 real teammates to pair with`);
+  }
   for (const [q, opts] of Q.QUIZ) { ok(q && opts.length === 4, `"${q}" needs 4 answers`); for (const [a, w] of opts) ok(a && Object.keys(w).every((k) => Q.TYPES[k]) && Object.values(w).reduce((x, y) => x + y, 0) === 2, `"${a}" should give 2 points to real types`); }
   // Every type can reach about the same top score…
   const max = Q.ORDER.map((k) => Q.QUIZ.reduce((a, [, o]) => a + Math.max(...o.map(([, w]) => w[k] || 0)), 0));
   ok(Math.max(...max) - Math.min(...max) <= 2, `top scores are uneven: ${max}`);
   // …and wins a fair share of all possible answer sets (ties go to the most recent pick)
-  const n = Q.QUIZ.length, wins = Object.fromEntries(Q.ORDER.map((k) => [k, 0]));
-  for (let c = 0; c < 4 ** n; c++) { const p = []; for (let i = 0, x = c; i < n; i++, x = Math.floor(x / 4)) p.push(x % 4); wins[Q.rank(Q.score(p))[0]]++; }
-  for (const k of Q.ORDER) ok(wins[k] / 4 ** n > 0.08, `${k} almost never wins (${((100 * wins[k]) / 4 ** n).toFixed(1)}%)`);
+  // (Every answer set, scored the same way as rank(): points, then the most recent pick, then type order.)
+  const n = Q.QUIZ.length, K = Q.ORDER, W = Q.QUIZ.map(([, o]) => o.map(([, w]) => Object.entries(w).map(([k, v]) => [K.indexOf(k), v])));
+  const wins = new Array(K.length).fill(0), pts = new Int32Array(K.length), last = new Int32Array(K.length), all = 4 ** n;
+  for (let c = 0; c < all; c++) {
+    pts.fill(0); last.fill(-1);
+    for (let i = 0, x = c; i < n; i++, x >>= 2) for (const [k, v] of W[i][x & 3]) { pts[k] += v; last[k] = i; }
+    let best = 0; for (let k = 1; k < K.length; k++) if (pts[k] > pts[best] || (pts[k] === pts[best] && last[k] > last[best])) best = k;
+    wins[best]++;
+  }
+  K.forEach((k, i) => ok(wins[i] / all > 0.08 && wins[i] / all < 0.3, `${k} wins ${((100 * wins[i]) / all).toFixed(1)}% of the time`));
+  for (let t = 0; t < 2000; t++) { const p = Array.from({ length: n }, () => (Math.random() * 4) | 0); const r = Q.rank(Q.score(p))[0]; const pt = Q.score(p); ok(K.every((k) => pt[k] <= pt[r]), "rank() should put the top score first"); }
   eq(Q.rank(Q.score(Array(n).fill(0)))[0], "builder");
+  // Friend compare: answers pack into a link and back; likeness is 100 for the same answers
+  const p = Array.from({ length: n }, (_, i) => i % 4);
+  eq(Q.unpackPicks(Q.packPicks(p)).join(""), p.join("")); eq(Q.unpackPicks("0123"), null); eq(Q.unpackPicks("4".repeat(n)), null);
+  eq(Q.likeness(p, p), 100); ok(Q.likeness(Array(n).fill(0), Array(n).fill(2)) < 50, "very different answers should be less alike");
 });
 
 /* ---------------- Arcade: every game is fully wired up ---------------- */
