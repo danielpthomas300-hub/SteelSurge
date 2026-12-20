@@ -24,6 +24,7 @@
     autonomous: "Autonomous", signal: "Signal Lost", flywheel: "Flywheel", mecanum: "Mecanum Rush", wireup: "Wire Up",
     stackup: "Stack Up", balance: "Balance", odometry: "Odometry", kilovolt: "Kilovolt", mergelab: "Merge Lab", surgedash: "Surge Dash", codelab: "Code Lab", all: "Steel Surge",
   };
+  const BONUS = new Set(["pocket", "team-up"]); // depend on the device or on friends, so Surge Ahead doesn't need them
   const MAIN_PAGES = ["home", "team", "ftc", "calculator", "media", "arcade", "sponsors", "contact", "trophies"];
   const GAME_IDS = ["overclock", "gridlock", "echo", "pitcrew", "autonomous", "signal", "flywheel", "mecanum", "wireup", "stackup", "balance", "odometry", "kilovolt", "mergelab", "surgedash"];
 
@@ -51,6 +52,11 @@
     ["weekly", "site", "silver", "Weekly Winner", "Complete a weekly arcade challenge."],
     ["field-trip", "site", "silver", "Field Trip", "Explore 5 different FTC fields in 3D on the FTC page."],
     ["historian", "site", "gold", "FTC Historian", "Explore every FTC field in 3D on the FTC page."],
+    ["my-crew", "site", "bronze", "Found My Crew", "Find out which subteam fits you on the team page."],
+    ["quick-find", "site", "bronze", "Shortcut", "Jump somewhere with Find anything (Ctrl+K or the search button)."],
+    ["pocket", "site", "silver", "Pocket Robot", "Install the site as an app on your phone, tablet, or computer."],
+    ["team-up", "site", "silver", "Team Up", "Finish an online arcade match with friends."],
+    ["regular", "site", "silver", "Back for More", "Play the arcade on 5 different days."],
     // Games
     ["oc-first", "overclock", "bronze", "Ignition", "Finish a run in Overclock."],
     ["oc-close", "overclock", "silver", "Close Call", "Earn a close-call bonus in Overclock."],
@@ -139,7 +145,7 @@
     ["cl-first-run", "codelab", "bronze", "Hello, Robot", "Run your code on the Code Lab field."],
     ["cl-first-auto", "codelab", "silver", "Autonomous Rookie", "Complete a Drive It challenge."],
     ["cl-auto-all", "codelab", "gold", "Auto Ace", "Complete every Drive It challenge."],
-    ["platinum", "all", "platinum", "Surge Ahead", "Earn every other trophy."],
+    ["platinum", "all", "platinum", "Surge Ahead", "Earn every other trophy (Pocket Robot and Team Up are bonuses)."],
   ].map(([id, group, tier, name, desc, hidden]) => ({ id, group, tier, name, desc, hidden: !!hidden }));
   const BY_ID = Object.fromEntries(LIST.map((t) => [t.id, t]));
 
@@ -161,6 +167,7 @@
   function chime(tier) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC || get("ss-arcade-muted", false)) return;
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // browsers block sound before the first tap
       const ctx = chime.ctx || (chime.ctx = new AC()); if (ctx.state === "suspended") ctx.resume();
       const notes = tier === "platinum" ? [523, 659, 784, 1047, 1319] : tier === "gold" ? [659, 880, 1175] : [784, 1175];
       notes.forEach((f, i) => {
@@ -196,7 +203,7 @@
     updateBadge();
     window.dispatchEvent(new CustomEvent("ss:trophy", { detail: t }));
     if (/-extreme$/.test(id) && Object.keys(e).filter((k) => /-extreme$/.test(k)).length >= 3) setTimeout(() => trophy("daredevil"), 900);
-    if (id !== "platinum" && LIST.every((x) => x.id === "platinum" || e[x.id])) setTimeout(() => trophy("platinum"), 1200);
+    if (id !== "platinum" && LIST.every((x) => x.id === "platinum" || BONUS.has(x.id) || e[x.id])) setTimeout(() => trophy("platinum"), 1200);
     return true;
   }
 
@@ -214,6 +221,9 @@
     } else if (event === "play") {
       s.games[data] = 1;
       if (GAME_IDS.every((g) => s.games[g])) trophy("arcade-regular");
+      const d = new Date(), day = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+      s.days = [...new Set([...(s.days || []), day])].slice(-30);
+      if (s.days.length >= 5) trophy("regular");
     }
     set(STATS, s);
   }
@@ -279,6 +289,8 @@
     const end = document.getElementById("ftc-end");
     if (end && "IntersectionObserver" in window) new IntersectionObserver(([en], io) => { if (en.isIntersecting) { trophy("rookie"); io.disconnect(); } }).observe(end);
     addEventListener("ss:theme", (ev) => { if (ev.detail === "light" || ev.detail === "dark") trophy("night-shift"); });
+    if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) trophy("pocket");
+    addEventListener("appinstalled", () => trophy("pocket"));
   }
   document.addEventListener("ss:ready", () => { if (trophiesOff()) queue.length = 0; updateBadge(); renderCase(); pop(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

@@ -1,7 +1,7 @@
 /* ==========================================================================
    Steel Surge — Robot calculators (Match tools page, "Robot calculators" tab)
-   Four tools: drivetrain (gear ratio, wheel and robot speed), encoder ticks,
-   a mecanum wheel visualizer, and an arm / lift torque check.
+   Five tools: drivetrain (gear ratio, wheel and robot speed), encoder ticks,
+   a mecanum wheel visualizer, an arm / lift torque check, and a flywheel shooter.
    The math lives in robot-math.js. Values are kept in SI units and shown in
    inches and pounds or millimetres and kilograms. Works offline.
    ========================================================================== */
@@ -21,6 +21,7 @@
     enc: { motor: "gb-312", stages: [], mode: "wheel", wheelD: 0.096, dist: 24 * IN, deg: 90, ticks: 1000 },
     arm: { mode: "arm", motor: "gb-117", stages: [], motors: 1, length: 0.3, loadKg: 0.25, armKg: 0.3, angle: 0, spoolD: 0.038, massKg: 2 },
     mec: { drive: 0, strafe: 0, turn: 0, field: false, heading: 0 },
+    sh: { motor: "gb-6000", stages: [], motors: 1, wheelD: 0.096, wheelKg: 0.25, pieceKg: 0.075, type: "hood", angle: 50, dist: 96 * IN, rise: 27 * IN },
     custom: { rpm: 312, stallNm: 2.4, stallA: 9.2, cpr: 537.7 },
   };
   const S = (() => {
@@ -95,7 +96,7 @@
   }
   const stat = (label, value, sub = "") => `<div class="rc-stat"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
 
-  /* ---------------- The four tools ---------------- */
+  /* ---------------- The five tools ---------------- */
   const TOOLS = {
     dt: {
       name: "Drivetrain", form: () => `
@@ -259,6 +260,57 @@ arm.setPower(hold + pidOutput);`) : ""}
       },
       fine: "Torque uses 85% of the motor's stall torque for gearbox losses. An arm needs the most torque when it's straight out to the side; elastic bands or springs that help it up reduce the load. Lifts ignore friction in the slides, so leave some margin.",
     },
+    sh: {
+      name: "Shooter", form: () => `
+        <div class="rc-f rc-wide"><span>Shooter type</span>${seg("sh.type", [["hood", "One wheel and a hood"], ["double", "Two wheels"]])}</div>
+        ${motorPicker("sh.motor")}${gearing("sh.stages")}
+        ${field("Motors on it", "sh.motors", "n", { min: 1, max: 4 })}
+        ${field("Wheel diameter", "sh.wheelD", "len", { hint: S.metric ? "Common: 72, 96, 104 mm" : "Common: 2.83, 3.78, 4 in" })}
+        ${field("Spinning weight", "sh.wheelKg", "mass", { hint: "Wheels plus any added flywheel" })}
+        ${field("Game piece weight", "sh.pieceKg", "mass")}
+        ${field("Distance to the goal", "sh.dist", "len", { hint: "Shooter to goal, flat on the floor" })}
+        ${field("Goal above the shooter", "sh.rise", "len", { hint: "Goal opening minus launch height" })}
+        ${field("Launch angle", "sh.angle", "deg", { min: 1, max: 89, hint: "Above level" })}`,
+      out() {
+        const m = motorOf(S.sh.motor), ext = RM.gearRatio(S.sh.stages), A = S.sh;
+        const calc = (mm, dist = A.dist) => RM.shooter({ m: mm, ext, motors: A.motors, wheelD: A.wheelD, wheelKg: A.wheelKg, pieceKg: A.pieceKg, type: A.type, angle: A.angle, dist, rise: A.rise });
+        const r = calc(m);
+        if (!r) return `<p class="muted">Enter a wheel diameter and a gear ratio above zero.</p>`;
+        if (r.exit == null) return `<p class="muted">At ${f(A.angle, 0)}° the shot can't reach a goal that high from there. Raise the launch angle or move closer.</p>`;
+        const pct = Math.round(r.share * 100), V = r.share >= 1 ? ["danger", "Can't reach it", "The wheel's top speed is too low. Gear it up, use a faster motor or a bigger wheel, or shoot from closer."]
+          : r.share > 0.9 ? ["danger", "No headroom", "The motor would run flat out, so the battery sagging mid-match will make shots fall short. Gear it up a little."]
+          : r.share > 0.75 ? ["amber", "Tight", "It works on a full battery; shots may drop as it drains. A bit more speed would help."]
+          : r.share < 0.3 ? ["ok", "Lots of spare speed", "Gearing it down (a bigger gear on the wheel) would spin up and recover faster."]
+          : ["ok", "Good", "Room for the velocity PID to hold speed as the battery drains."];
+        const tiles = [1, 2, 3, 4, 5, 6].map((t) => ({ t, r: calc(m, t * 0.6096) }));
+        const tps = Math.round(r.ticksPerSec);
+        return `
+          <div class="rc-gauge rc-${V[0]}"><div class="rc-gauge-bar"><i style="width:${Math.min(100, pct)}%"></i><span style="left:75%"></span><span style="left:90%"></span></div>
+            <p><b>${V[1]}: ${pct}% of the wheel's top speed.</b> ${V[2]}</p></div>
+          <div class="rc-stats">
+            ${stat("Wheel speed needed", `${f(r.needRpm, 0)} RPM`, `top speed ${f(r.freeRpm, 0)} RPM`)}
+            ${stat("Launch speed", speed(r.exit), `about ${Math.round(r.slip * 100)}% of the wheel's surface speed`)}
+            ${stat("Spin-up", r.share < 1 ? secs(r.spinUp) : "doesn't get there", "from stopped to shooting speed")}
+            ${stat("Speed lost per shot", r.drop == null ? "—" : `${f(r.drop * 100, 0)}%`, r.drop == null ? "" : `back to speed in ${secs(r.recover)}`)}
+            ${stat("setVelocity()", `${f(tps, 0)} ticks/s`, "on the motor's own encoder")}
+          </div>
+          <details class="rc-compare"><summary>Shooting table by distance <small>for aiming from anywhere</small></summary>
+            <div class="rc-table-wrap"><table class="rc-table"><thead><tr><th scope="col">Tiles away</th><th scope="col">Distance</th><th scope="col">Wheel RPM</th><th scope="col">Ticks/s</th><th scope="col">Top speed used</th></tr></thead><tbody>
+            ${tiles.map(({ t, r: x }) => `<tr${x?.share >= 0.9 || x?.exit == null ? ' class="slow"' : ""}><th scope="row">${t}</th><td>${len(t * 0.6096, 0)}</td><td>${x?.needRpm == null ? "out of reach" : f(x.needRpm, 0)}</td><td>${x?.ticksPerSec == null ? "—" : f(x.ticksPerSec, 0)}</td><td>${x?.share == null ? "—" : `${Math.round(x.share * 100)}%`}</td></tr>`).join("")}
+            </tbody></table></div>
+            <p class="fine">Measure the distance from your robot to the goal (odometry or a camera), then set the speed from this table, interpolating between rows.</p></details>
+          ${r.share < 1 ? code(`// Flywheel shooter: hold a set speed, and feed only once it's there.
+static final double SHOOT_TPS = ${tps};   // ticks per second, from the calculator; tune on the robot
+
+DcMotorEx shooter = hardwareMap.get(DcMotorEx.class, "shooter");
+shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+shooter.setVelocity(SHOOT_TPS);
+
+boolean ready = Math.abs(shooter.getVelocity() - SHOOT_TPS) < ${Math.max(20, Math.round(tps * 0.03))};
+if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
+      },
+      fine: "No air drag, so real shots land a little short from far away. The launch speed uses rules of thumb (about half the wheel's surface speed with a hood, 90% with two wheels); film a few shots and tune. Spin-up assumes a solid wheel and 85% of stall torque. The ticks per second assume the encoder is on the motor, before any gears or belts.",
+    },
   };
   function slider(label, k) {
     return `<label class="rc-slide"><span>${label}<output data-out="${k}">${f(S.mec[k], 2)}</output></span><input type="range" min="-1" max="1" step="0.05" value="${S.mec[k]}" data-mec="${k}"></label>`;
@@ -309,7 +361,7 @@ arm.setPower(hold + pidOutput);`) : ""}
   host.innerHTML = `
     <div class="rc-top">
       <div class="rc-tools" role="group" aria-label="Calculator">${Object.entries(TOOLS).map(([k, t]) => `<button type="button" class="chip" data-tool="${k}" aria-pressed="${S.tool === k}">${t.name}</button>`).join("")}</div>
-      <div class="rc-top-right"><button type="button" class="btn sm ghost" data-reset>Reset</button>
+      <div class="rc-top-right"><button type="button" class="btn sm ghost" data-share>Copy link</button><button type="button" class="btn sm ghost" data-reset>Reset</button>
       <label class="rc-units"><span>Units</span><select class="input select" data-units><option value="in"${S.metric ? "" : " selected"}>Inches, pounds</option><option value="mm"${S.metric ? " selected" : ""}>Millimetres, kilograms</option></select></label></div>
     </div>
     <div class="rc-card"><div class="rc-form" data-form></div><div class="rc-out" data-results aria-live="polite"></div><p class="fine" data-fine></p></div>`;
@@ -364,6 +416,13 @@ arm.setPower(hold + pidOutput);`) : ""}
     else if (b.dataset.stage) { get(b.dataset.stage).push({ driver: 20, driven: 40 }); render(); }
     else if (b.dataset.unstage) { get(b.dataset.unstage).splice(Number(b.dataset.i), 1); render(); }
     else if (b.hasAttribute("data-reset")) { S[S.tool] = structuredClone(DEFAULTS[S.tool]); render(); }
+    else if (b.hasAttribute("data-share")) {
+      const name = Object.keys(LINK).find((k) => LINK[k] === S.tool), data = { [S.tool]: S[S.tool], metric: S.metric };
+      if (S[S.tool].motor === "custom") data.custom = S.custom;
+      const u = `${location.origin}${location.pathname}#robot-${name}=${btoa(JSON.stringify(data)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+      const done = (t) => { b.textContent = t; setTimeout(() => (b.textContent = "Copy link"), 1800); };
+      (navigator.clipboard?.writeText(u) || Promise.reject()).then(() => { done("Link copied"); window.SS?.toast?.("Link copied. Anyone who opens it sees these numbers."); }, () => { prompt("Copy this link:", u); });
+    }
     else if (b.dataset.use) { set(b.dataset.use, b.dataset.v); render(); $("[data-motor]", host)?.scrollIntoView({ block: "nearest" }); }
     else if (b.dataset.fc) { S.mec.field = b.dataset.fc === "true"; render(); }
     else if (b.dataset.preset) { const [d, s, t] = b.dataset.preset.split(",").map(Number); Object.assign(S.mec, { drive: d, strafe: s, turn: t }); render(); }
@@ -389,5 +448,27 @@ arm.setPower(hold + pidOutput);`) : ""}
     pad.addEventListener("pointermove", move); pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
   });
 
+  // Links can open one calculator: calculator.html#robot-shooter, #robot-arm, …
+  const LINK = { drivetrain: "dt", encoder: "enc", mecanum: "mec", arm: "arm", shooter: "sh" };
+  const fromHash = () => {
+    const m = location.hash.match(/^#robot-(\w+)(?:=([\w-]+))?/), k = m && LINK[m[1]]; if (!k) return;
+    S.tool = k;
+    if (m[2]) {
+      try {
+        const d = JSON.parse(atob(m[2].replace(/-/g, "+").replace(/_/g, "/"))), num = (v) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e6;
+        // Only known fields with sensible values are taken from a shared link
+        for (const key of [k, "custom"]) if (d[key] && typeof d[key] === "object") for (const f in DEFAULTS[key]) {
+          const v = d[key][f], def = DEFAULTS[key][f];
+          if (Array.isArray(def)) { if (Array.isArray(v)) S[key][f] = v.slice(0, 3).filter((s) => s && num(s.driver) && num(s.driven)).map((s) => ({ driver: s.driver, driven: s.driven })); }
+          else if (typeof def === "number" ? num(v) : typeof def === typeof v && (f !== "motor" || v === "custom" || RM.motor(v))) S[key][f] = v;
+        }
+        if (typeof d.metric === "boolean") S.metric = d.metric;
+        $("[data-units]", host).value = S.metric ? "mm" : "in";
+        history.replaceState(null, "", `${location.pathname}${location.search}#robot-${m[1]}`);
+      } catch {}
+    }
+    render();
+  };
+  fromHash(); addEventListener("hashchange", fromHash);
   render();
 })();

@@ -1,13 +1,22 @@
 {
+  "id": "./index.html",
   "name": "Steel Surge FTC 27254",
   "short_name": "Steel Surge",
+  "description": "FTC team 27254: match tools, scouting sheets, the Code Lab, and the Steel Surge arcade. Works offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#090c11",
   "theme_color": "#090c11",
+  "categories": ["education", "sports", "games"],
   "icons": [
     { "src": "assets/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "assets/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Scouting sheet", "short_name": "Scout", "url": "./calculator.html#sheets", "icons": [{ "src": "assets/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Score calculator", "short_name": "Calculator", "url": "./calculator.html", "icons": [{ "src": "assets/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Arcade", "url": "./arcade.html", "icons": [{ "src": "assets/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Code Lab", "url": "./codelab.html", "icons": [{ "src": "assets/img/icon-192.png", "sizes": "192x192" }] }
   ]
 }

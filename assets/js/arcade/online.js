@@ -328,6 +328,7 @@
     function results(again) {
       if (game.running) game.stop(); game.race = null; done = true; board.hidden = true; clearInterval(count); M?.leave?.(); const l = ranked(view.players), top = l.filter((p) => p.v > 0 && p.v === l[0].v), mine = l.find((p) => p.id === me), won = top.some((p) => p.id === me);
       if (!again && mine) won ? Sound.win() : Sound.select();
+      if (mine && l.length > 1) window.SS?.trophy?.("team-up");
       card(`<span class="kicker">Match over</span><h2>${!top.length ? "Nobody scored" : top.length > 1 ? (won ? "You tied for the win!" : "It's a tie!") : won ? "You win!" : `${label(top[0])} wins!`}</h2>${top.length === 1 ? P.picture(top[0].f, "big") : ""}${rows(l, { rank: true })}${reactRow()}
         <div class="overlay-actions">${room ? `<button type="button" class="btn primary" data-primary ${view.players.length < 2 ? "disabled" : ""}>Play again</button><button type="button" class="btn" data-lobby>Change settings</button>` : ""}<button type="button" class="btn ghost" data-out>Leave</button></div>${room ? "" : '<p class="on-fine">The player who made the room can start another match.</p>'}`, room ? begin : null, "results");
       on("[data-out]", () => menu()); on("[data-lobby]", () => room.lobby());

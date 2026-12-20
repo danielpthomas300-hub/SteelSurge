@@ -113,6 +113,27 @@ await test("Rule finder and quiz work on the FTC page", async () => {
   await done();
 });
 
+await test("Find anything opens pages, tools, and games", async () => {
+  const { p, done } = await open("index.html", "Find anything");
+  await p.keyboard.press("Control+k"); await p.locator("#find-dialog .find-input").waitFor();
+  await p.keyboard.type("robot calc"); await p.keyboard.press("Enter"); await p.waitForURL(/calculator\.html#robot/);
+  await p.locator("#mt-bot:not([hidden])").waitFor();
+  await p.locator(".find-btn").click(); await p.keyboard.type("gridlock"); await p.keyboard.press("Enter"); await p.waitForURL(/arcade\/gridlock\.html/);
+  await p.setViewportSize({ width: 375, height: 800 }); await p.locator(".menu-btn").click(); await p.locator(".mobile-find").click();
+  await p.keyboard.type("zzqx"); if (!(await p.locator("#find-list .find-ai").isVisible())) bad("Find anything", "no Steel AI fallback for an unknown search");
+  await done();
+});
+
+await test("The subteam quiz gives a result", async () => {
+  const { p, done } = await open("team.html", "Subteam quiz");
+  await p.locator("#subteam-quiz [data-go]").click();
+  for (let i = 0; i < 12 && !(await p.locator(".sq-result").count()); i++) { await p.locator(".sq-opt").nth(i % 4).click(); await p.waitForTimeout(300); }
+  await p.locator(".sq-result h3").waitFor();
+  if (!(await p.locator(".sq-dept b").textContent())) bad("Subteam quiz", "no subteam in the result");
+  await p.locator("[data-show]").click(); if ((await p.locator('#team-filter [aria-pressed="true"]').getAttribute("data-filter")) === "all") bad("Subteam quiz", "See the subteam didn't filter the team");
+  await done();
+});
+
 /* ---------- Full test only ---------- */
 if (!LIVE) {
   await test("Accessibility rules pass in dark and light", async () => {

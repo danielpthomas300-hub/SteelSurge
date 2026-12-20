@@ -52,6 +52,7 @@
     pin: P('<path d="M12 22s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>'),
     pencil: P('<path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>'),
     instagram: P('<rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.6" cy="6.4" r=".6" fill="currentColor"/>'),
+    search: P('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
     gamepad: P('<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><rect x="2" y="6" width="20" height="12" rx="6"/>'),
   };
   // Team logo (built from assets/img/brand/logo-source.png by tools/make_images.py).
@@ -105,6 +106,119 @@
     };
     draw(); dlg.showModal();
   }
+
+  /* ---------------- Find anything (Ctrl+K or /) ---------------- */
+  const memberSlug = (name) => String(name).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  function findItems(c) {
+    const k = controls(c), on = (id) => !(id in PAGE_SWITCH) || k[id];
+    const P = (title, href, sub, words = "") => ({ title, href, sub, words });
+    const items = [
+      P("Home", "index.html", "Page", "start main"),
+      P("Meet the team", "team.html", "Page", "members students mentors roles people"),
+      P("Which subteam are you?", "team.html#quiz", "Quiz", "personality quiz subteam fit join mechanical programming outreach builder coder"),
+      P("What is FTC?", "ftc.html#what", "FTC", "first tech challenge robotics explain"),
+      P("This season", "ftc.html#season", "FTC", "current game events schedule up next"),
+      P("Every FTC game since 2017", "ftc.html#games", "FTC", "past seasons history 3d field manual"),
+      P("How a match works", "ftc.html#match", "FTC", "autonomous teleop endgame driver"),
+      P("Find a team or event", "ftc.html#explore", "FTC", "team finder event finder search nearby"),
+      P("Rules and manuals", "ftc.html#rules", "FTC", "game manual rules penalties"),
+      P("Score calculator", "calculator.html", "Match tools", "points score add up match"),
+      P("Event scouting", "calculator.html#scout", "Match tools", "rankings opr predict alliance picks event"),
+      P("Scouting sheets", "calculator.html#sheets", "Match tools", "scout robots notes qr csv export"),
+      P("Path planner", "calculator.html#planner", "Match tools", "autonomous sketch draw route field"),
+      P("Portfolio check", "calculator.html#portfolio", "Match tools", "engineering portfolio judging awards inspire"),
+      P("Robot calculators", "calculator.html#robot", "Match tools", "motor gear ratio rpm speed torque encoder mecanum arm lift"),
+      P("Shooter calculator", "calculator.html#robot-shooter", "Match tools", "flywheel launcher shoot launch rpm velocity distance"),
+      P("Code Lab", "codelab.html", "Page", "java programming learn debug drills autonomous code"),
+      P("Media and videos", "media.html", "Page", "photos youtube videos merch shirt stickers"),
+      P("Arcade", "arcade.html", "Page", "games play weekly challenge leaderboard online multiplayer"),
+      P("Achievements", "achievements.html", "Page", "awards history results"),
+      P("Trophy case", "trophies.html", "Page", "trophies badges unlock arcade"),
+      P("Sponsor us", "sponsors.html", "Page", "donate support company partner"),
+      P("Contact us", "contact.html", "Page", "email message reach join"),
+    ].filter((i) => {
+      const page = i.href.split(/[.#]/)[0];
+      if (page === "calculator" && /#(scout|sheets|planner)/.test(i.href) && k.scouting === false) return false;
+      if (page === "trophies") return !!k.trophies;
+      return NAV.every(([h, , id]) => h.split(".")[0] !== page || on(id));
+    });
+    if (on("arcade")) GAMES.forEach((g) => items.push(P(g.title, `arcade/${g.id}.html`, `Game · ${g.genre}`, `${g.blurb} play`)));
+    (c.members || []).filter((m) => m.name).forEach((m) => items.push(P(m.name, `team.html#member-${memberSlug(m.name)}`, `Team · ${m.role || "Member"}`, `${m.dept || ""} member student`)));
+    items.push(
+      { title: "Accessibility settings", sub: "Setting", words: "text size contrast dyslexia motion a11y", run: openA11y },
+      { title: theme.get() === "dark" ? "Switch to light theme" : "Switch to dark theme", sub: "Setting", words: "theme dark light mode colors", run: theme.toggle },
+    );
+    if (installEvt || (iosSafari() && !standalone())) items.push({ title: "Install the app", sub: "Setting", words: "install app home screen offline phone", run: installApp });
+    return items;
+  }
+  const findNorm = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  /** Items matching every word, best first: title starts with a word > whole word in the title > anywhere. */
+  function findMatches(items, q) {
+    const words = findNorm(q).split(/[^a-z0-9]+/).filter(Boolean);
+    const score = (it) => {
+      const t = findNorm(it.title), all = `${t} ${findNorm(it.sub)} ${findNorm(it.words)}`;
+      let s = 0;
+      for (const w of words) { if (!all.includes(w)) return -1; s += t.startsWith(w) ? 6 : new RegExp(`\\b${w}`).test(t) ? 4 : t.includes(w) ? 2 : 1; }
+      return s;
+    };
+    return words.length ? items.map((it, i) => [it, score(it), i]).filter(([, s]) => s >= 0).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([it]) => it) : [];
+  }
+  /** 404: suggest pages that match the address that was typed. */
+  function suggestFor404(c) {
+    const host = $(".notfound > div"); if (!host) return;
+    const path = decodeURIComponent(location.pathname).replace(/\.html?$/i, "").split("/").filter(Boolean).pop() || "";
+    const items = findItems(c).filter((i) => i.href);
+    let hits = findMatches(items, path.replace(/[-_]+/g, " "));
+    if (!hits.length) hits = path.split(/[-_ ]+/).flatMap((w) => (w.length > 2 ? findMatches(items, w) : [])).filter((x, i, a) => a.indexOf(x) === i);
+    hits = hits.slice(0, 3);
+    host.insertAdjacentHTML("beforeend", `${hits.length ? `<div class="nf-suggest"><p>Were you looking for one of these?</p><ul>${hits.map((h) => `<li><a href="${url(h.href)}"><b>${esc(h.title)}</b><small>${esc(h.sub)}</small></a></li>`).join("")}</ul></div>` : ""}<p class="nf-find"><button type="button" class="btn ghost sm">${ICON.search} Search the site</button></p>`);
+    $(".nf-find button", host).addEventListener("click", () => openFind(path.replace(/[-_]+/g, " ")));
+  }
+  function openFind(q0 = "") {
+    const c = window.SS.content; if (!c) return;
+    let dlg = document.getElementById("find-dialog");
+    if (!dlg) {
+      dlg = document.createElement("dialog"); dlg.id = "find-dialog"; dlg.className = "find-dialog"; dlg.setAttribute("aria-label", "Find anything");
+      dlg.innerHTML = `<div class="find-inner"><div class="find-bar">${ICON.search}<input type="search" class="find-input" placeholder="Find a page, tool, or game…" aria-label="Find a page, tool, or game" role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div><ul class="find-list" id="find-list" role="listbox" aria-label="Results"></ul><p class="find-hint"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open</p></div>`;
+      document.body.append(dlg);
+      dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    }
+    const input = $(".find-input", dlg), list = $("#find-list", dlg), items = findItems(c);
+    let shown = [], sel = 0;
+    const go = (it) => {
+      dlg.close(); window.SS.trophy?.("quick-find");
+      if (it.run) return it.run();
+      if (it.ask) { if (window.SteelAI) return window.SteelAI.ask(it.ask); const u = new URL(location.href); u.searchParams.set("ask", it.ask); location.href = u; return; }
+      const dest = new URL(url(it.href), location.href);
+      if (dest.pathname === location.pathname && dest.hash) { location.hash = dest.hash; if (dest.hash === location.hash) dispatchEvent(new HashChangeEvent("hashchange")); document.querySelector(dest.hash)?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); }
+      else location.href = dest.href;
+    };
+    const draw = () => {
+      const q = input.value.trim();
+      shown = q ? findMatches(items, q).slice(0, 8) : items.filter((it) => it.sub === "Page" || it.sub === "Match tools").slice(0, 8);
+      if (q) shown.push({ title: `Ask Steel AI: “${input.value.trim()}”`, sub: "Steel AI", ask: input.value.trim() });
+      sel = Math.min(sel, shown.length - 1);
+      list.innerHTML = shown.length ? shown.map((it, i) => `<li role="option" id="find-${i}" aria-selected="${i === sel}"${it.ask ? ' class="find-ai"' : ""}><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></li>`).join("") : `<li class="find-empty">Nothing found.</li>`;
+      input.setAttribute("aria-activedescendant", shown.length ? `find-${sel}` : "");
+      list.querySelectorAll("[role=option]").forEach((li, i) => { li.addEventListener("click", () => go(shown[i])); li.addEventListener("mousemove", () => { if (sel !== i) { sel = i; mark(); } }); });
+    };
+    const mark = () => { list.querySelectorAll("[role=option]").forEach((li, i) => li.setAttribute("aria-selected", String(i === sel))); input.setAttribute("aria-activedescendant", `find-${sel}`); list.querySelector(`#find-${sel}`)?.scrollIntoView({ block: "nearest" }); };
+    input.oninput = () => { sel = 0; draw(); };
+    input.onkeydown = (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (shown.length) { sel = (sel + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length; mark(); } }
+      else if (e.key === "Enter" && shown[sel]) { e.preventDefault(); go(shown[sel]); }
+    };
+    input.value = q0; sel = 0; draw();
+    if (!dlg.open) dlg.showModal();
+    input.focus(); input.select();
+  }
+  addEventListener("keydown", (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+    if (((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "k" || e.key === "K")) || (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !PAGE.startsWith("game-") && !document.querySelector("dialog[open]"))) {
+      if (!window.SS.content || PAGE === "editor") return;
+      e.preventDefault(); openFind();
+    }
+  });
 
   const theme = {
     get: () => document.documentElement.dataset.theme || "dark",
@@ -351,6 +465,7 @@
         <nav class="nav" aria-label="Main">${links}</nav>
         <div class="header-actions">
           ${trophiesOn ? `<a class="icon-btn trophy-btn" href="${url("trophies.html")}" aria-label="Your trophies" title="Your trophies">${ICON.trophy}<span class="trophy-count" data-trophy-count hidden></span></a>` : ""}
+          <button class="icon-btn find-btn" type="button" aria-label="Find anything (Ctrl+K)" title="Find anything (Ctrl+K)">${ICON.search}</button>
           <button class="icon-btn a11y-btn" type="button" aria-label="Accessibility settings" title="Accessibility settings"><span aria-hidden="true">Aa</span></button>
           <button class="icon-btn theme-btn" type="button" aria-label="Switch light or dark theme">${ICON.moon}${ICON.sun}</button>
           <a class="btn primary sm header-cta" href="${url("sponsors.html")}">Sponsor us</a>
@@ -359,13 +474,15 @@
       </div>`;
     const mobile = document.createElement("nav");
     mobile.id = "mobile-nav"; mobile.className = "mobile-nav"; mobile.setAttribute("aria-label", "Mobile");
-    mobile.innerHTML = nav.map(([href, label, id]) => `<a href="${url(href)}"${id === cur ? ' aria-current="page"' : ""}>${label}${ICON.arrow.replace("<svg", '<svg width="20" height="20"')}</a>`).join("")
+    mobile.innerHTML = `<button type="button" class="mobile-find">${ICON.search}<span>Find anything</span></button>` + nav.map(([href, label, id]) => `<a href="${url(href)}"${id === cur ? ' aria-current="page"' : ""}>${label}${ICON.arrow.replace("<svg", '<svg width="20" height="20"')}</a>`).join("")
       + (trophiesOn ? `<a href="${url("trophies.html")}">Trophies${ICON.arrow.replace("<svg", '<svg width="20" height="20"')}</a>` : "") + `<a class="btn primary" href="${url("sponsors.html")}">Sponsor us</a>`;
     host.after(mobile);
 
     $(".theme-btn", host).addEventListener("click", theme.toggle);
     $(".a11y-btn", host).addEventListener("click", openA11y);
+    $(".find-btn", host).addEventListener("click", () => openFind());
     const menuBtn = $(".menu-btn", host);
+    $(".mobile-find", mobile).addEventListener("click", () => { setMenu(false); openFind(); });
     const setMenu = (open) => {
       mobile.classList.toggle("open", open); document.body.classList.toggle("nav-open", open);
       menuBtn.setAttribute("aria-expanded", String(open)); menuBtn.innerHTML = open ? ICON.close : ICON.menu;
@@ -396,6 +513,7 @@
             <li><a href="${esc(c.team.joinFormUrl)}" target="_blank" rel="noopener">Join the team</a></li>
             <li><a href="${url("contact.html")}">Contact us</a></li>
             <li><button type="button" class="footer-link" data-a11y>Accessibility settings</button></li>
+            <li data-install hidden><button type="button" class="footer-link">Install the app</button></li>
           </ul></div>
           <div><h2>Follow</h2><ul>${c.team.instagram ? `<li><a href="https://www.instagram.com/${esc(String(c.team.instagram).replace(/^@/, ""))}/" target="_blank" rel="noopener">Instagram</a></li>` : ""}${socials}<li><a href="https://www.firstinspires.org/robotics/ftc" target="_blank" rel="noopener">About FIRST Tech Challenge</a></li></ul></div>
         </div>
@@ -411,7 +529,28 @@
         </div>
       </div>`;
     host.querySelector("[data-a11y]")?.addEventListener("click", openA11y);
+    host.querySelector("[data-install] button")?.addEventListener("click", installApp);
+    showInstall();
   }
+
+  /* ---------------- Install as an app (the site already works offline) ---------------- */
+  let installEvt = null;
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const iosSafari = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function showInstall() {
+    const li = $("#site-footer [data-install]");
+    if (li) li.hidden = standalone() || !(installEvt || iosSafari());
+  }
+  async function installApp() {
+    if (installEvt) {
+      const e = installEvt; installEvt = null; e.prompt();
+      try { const { outcome } = await e.userChoice; if (outcome === "accepted") toast("Installing Steel Surge…"); } catch {}
+      showInstall(); return;
+    }
+    toast("To install: tap Share, then “Add to Home Screen”.", "bolt");
+  }
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; showInstall(); });
+  addEventListener("appinstalled", () => { installEvt = null; showInstall(); toast("Installed! Steel Surge is on your device now."); });
 
   function renderPreviewPill() {
     if (!isPreview()) return;
@@ -955,6 +1094,7 @@
       if (!tried && err instanceof TypeError) { location.replace(`${location.pathname}?fresh=${Date.now()}${location.hash}`); return; }
     }
     try { if (sessionStorage.getItem("ss-fresh") === location.pathname && !params.has("fresh")) sessionStorage.removeItem("ss-fresh"); } catch {}
+    if (PAGE === "404") suggestFor404(c);
     applySwitches(c);
     initReveal();
     initToTop();
@@ -964,7 +1104,7 @@
   }
 
   // Helpers for the page files in assets/js/pages/ (each page loads only its own)
-  const kit = { $, $$, ASSET_V, BUILD_STEPS, EVENT_KINDS, GAMES, HOME_CREWS, HOME_DEFAULTS, ICON, LEVEL_NAMES, MONTHS, a11y, awardName, bestFor, controls, currentSeason, esc, eventUpdates, fmtDate, ftcFetch, gameArt, gameCards, hexRgb, initReveal, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, params, parseDate, reducedMotion, runCounts, savedLevel, seasonLabel, socialLinks, sortUpdates, summarize, theme, toast, updateCard, url, videoCard, videoEmbed, weekly, wireVideoCards, wireVideos, ytId };
+  const kit = { $, $$, memberSlug, ASSET_V, BUILD_STEPS, EVENT_KINDS, GAMES, HOME_CREWS, HOME_DEFAULTS, ICON, LEVEL_NAMES, MONTHS, a11y, awardName, bestFor, controls, currentSeason, esc, eventUpdates, fmtDate, ftcFetch, gameArt, gameCards, hexRgb, initReveal, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, params, parseDate, reducedMotion, runCounts, savedLevel, seasonLabel, socialLinks, sortUpdates, summarize, theme, toast, updateCard, url, videoCard, videoEmbed, weekly, wireVideoCards, wireVideos, ytId };
   window.SS = Object.assign(window.SS || {}, { ICON, LOGO, esc, store, toast, url, loadContent, loadFTC, theme, GAMES, gameArt, seasonLabel, currentSeason, DRAFT_KEY, PREVIEW_KEY, CONTROL_DEFAULTS, controls, siteOff, weekly, weeklySubmit, outreachStat, LOOK_DEFAULTS, ACCENTS, applyLook, HOME_DEFAULTS, HOME_CREWS, BUILD_STEPS, a11y, openA11y, _: kit });
   // Page files (assets/js/pages/*.js) load right after this script, so start once they've all run
   let booted = false; const start = () => { if (!booted) { booted = true; boot(); } };

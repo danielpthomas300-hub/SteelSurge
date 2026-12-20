@@ -5,7 +5,7 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const { $, $$, ICON, awardName, esc, fmtDate, initReveal, loadFTC, pages, url } = window.SS._;
+  const { $, $$, ICON, awardName, esc, fmtDate, initReveal, loadFTC, memberSlug, pages, url } = window.SS._;
   const { renderCalendar } = window.SS._; // pages/calendar.js
 
   pages.team = async (c) => {
@@ -21,7 +21,7 @@
     if (alumni.length) $("#team-grid").insertAdjacentHTML("afterend", `<div class="alumni reveal" id="team-alumni"><h3>Alumni</h3><p>Past Steel Surge members. Thank you for building the team!</p><ul>${alumni
       .sort((a, b) => (Number(b.gradYear) || 0) - (Number(a.gradYear) || 0)).map((m) => `<li>${m.photo ? `<img src="${url(m.photo)}" alt="" loading="lazy" width="40" height="40" onerror="this.remove()">` : `<span class="ini">${esc((m.name || "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join(""))}</span>`}<span><b>${esc(m.name)}</b><small>${esc([m.role, m.gradYear ? `Class of ${m.gradYear}` : ""].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul></div>`);
     $("#team-grid").innerHTML = team.map((m) => `
-      <article class="member reveal" data-dept="${esc((m.dept || "").toLowerCase())}">
+      <article class="member reveal" id="member-${esc(memberSlug(m.name))}" tabindex="-1" data-dept="${esc((m.dept || "").toLowerCase())}">
         <div class="member-photo">
           <span class="initials" aria-hidden="true">${esc(initials(m.name))}</span>
           ${m.photo ? `<img src="${url(m.photo)}" alt="${esc(m.name)}" loading="lazy" decoding="async" width="640" height="640" onerror="this.remove()">` : ""}
@@ -36,6 +36,11 @@
     bar.addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; apply(b.dataset.filter); if (b.dataset.filter !== "all") window.SS?.trophy?.("dept"); history.replaceState(null, "", b.dataset.filter === "all" ? location.pathname : `#${b.dataset.filter}`); });
     const fromHash = location.hash.slice(1).toLowerCase();
     apply(depts.some((d) => d.toLowerCase() === fromHash) ? fromHash : "all");
+    window.SS._.subteamQuiz?.(c, team, apply); // pages/subteam-quiz.js
+    if (location.hash === "#quiz" || location.hash.startsWith("#quiz=")) requestAnimationFrame(() => $("#quiz")?.scrollIntoView({ block: "start" }));
+    // Links from search (team.html#member-name) go straight to that person
+    const showMember = () => { const el = /^#member-/.test(location.hash) && document.getElementById(location.hash.slice(1)); if (!el) return; el.classList.add("in", "flash"); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); setTimeout(() => el.classList.remove("flash"), 2200); };
+    requestAnimationFrame(showMember); addEventListener("hashchange", showMember);
 
     const values = c.values || [];
     $("#values").hidden = !values.length;

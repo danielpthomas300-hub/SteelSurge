@@ -69,6 +69,7 @@ const reference = {
   angleError: (t, h) => { let e = t - h; while (e > 180) e -= 360; while (e <= -180) e += 360; return e; }, justPressed: (n, b) => n && !b,
   maxAbs: (a) => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0), countAbove: (a, l) => a.filter((x) => x > l).length,
   averageAll: (a) => (a.length ? a.reduce((t, x) => t + x, 0) / a.length : 0), ramp: (c, t) => (Math.abs(t - c) <= 0.05 ? t : c + Math.sign(t - c) * 0.05),
+  rpmToTicksPerSecond: (r) => (r / 60) * 28, readyToShoot: (v, t) => t > 0 && Math.abs(v - t) <= t * 0.03,
 };
 const raw = (a) => (a.t === "array" ? a.v.items.map((x) => x.v) : a.v);
 for (const d of DRILLS) {

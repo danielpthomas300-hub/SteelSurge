@@ -679,6 +679,43 @@ double holdArm(int target, int current) {
       hint: "Find <code>diff = target - current</code>. If it's small, return the target. Otherwise add 0.05 in the right direction: <code>Math.signum(diff)</code> is 1.0 or -1.0.",
       tests: [[D(0), D(1)], [D(0.5), D(0.52)], [D(0.3), D(-1)], [D(1), D(1)], [D(-0.2), D(0)]],
     },
+    {
+      id: "shootspeed", topic: "Shooter", title: "RPM to ticks per second",
+      intro: "<code>setVelocity()</code> on a DcMotorEx wants ticks per second, but shooter speeds are usually planned in RPM (turns per minute). The flywheel is on a bare motor whose encoder counts <code>TICKS_PER_REV</code> ticks each turn. Return the ticks per second for <code>rpm</code>.",
+      method: "rpmToTicksPerSecond", returns: "double", params: ["rpm"],
+      template: `static final double TICKS_PER_REV = 28;   // bare goBILDA 6000 rpm motor
+
+double rpmToTicksPerSecond(double rpm) {
+    // Your code here
+
+    return rpm;
+}`,
+      solution: `static final double TICKS_PER_REV = 28;   // bare goBILDA 6000 rpm motor
+
+double rpmToTicksPerSecond(double rpm) {
+    return rpm / 60.0 * TICKS_PER_REV;
+}`,
+      hint: "Turns per second is <code>rpm / 60.0</code>. Each turn is <code>TICKS_PER_REV</code> ticks, so multiply.",
+      tests: [[D(3000)], [D(6000)], [D(0)], [D(2250)], [D(1234.5)]],
+    },
+    {
+      id: "readyshoot", topic: "Shooter", title: "Up to speed?",
+      intro: "Feeding a ball before the flywheel is up to speed makes it fall short. Return <code>true</code> only when <code>target</code> is above 0 and <code>velocity</code> is within 3% of <code>target</code> (either side). For a target of 1000, anything from 970 to 1030 counts.",
+      method: "readyToShoot", returns: "boolean", params: ["velocity", "target"],
+      template: `boolean readyToShoot(double velocity, double target) {
+    // Your code here
+
+    return false;
+}`,
+      solution: `boolean readyToShoot(double velocity, double target) {
+    if (target <= 0) {
+        return false;
+    }
+    return Math.abs(velocity - target) <= target * 0.03;
+}`,
+      hint: "<code>Math.abs(velocity - target)</code> is how far off the speed is. Compare it with <code>target * 0.03</code>, and check <code>target > 0</code> first.",
+      tests: [[D(1000), D(1000)], [D(980), D(1000)], [D(960), D(1000)], [D(1031), D(1000)], [D(0), D(0)], [D(2100), D(2150)], [D(500), D(1050)]],
+    },
   ];
 
   /* ------------------------------------------------------------ Level 3 */
@@ -1571,6 +1608,16 @@ frontLeft.setPower((y + x + rx) / d);
 backLeft.setPower((y - x + rx) / d);
 frontRight.setPower((y - x - rx) / d);
 backRight.setPower((y + x - rx) / d);` },
+    { id: "shooter", title: "Flywheel shooters", body: `<p>A shooter only scores the same way every time if its wheel spins at the same <b>speed</b> every time. Setting a <i>power</i> isn't enough: as the battery drains, the same power spins the wheel slower and shots fall short.</p>
+<p>Use a <b>DcMotorEx</b> and <code>setVelocity()</code> instead. It takes <b>ticks per second</b>, and the motor controller adjusts the power on its own to hold that speed. Turn RPM into ticks per second with <code>rpm / 60 × TICKS_PER_REV</code>.</p>
+<p>Each shot slows the wheel down, so only feed the next ball once <code>getVelocity()</code> is close to the target again. The <a href="calculator.html#robot-shooter">Shooter calculator</a> works out the speed you need for a distance.</p>`,
+      code: `DcMotorEx shooter = hardwareMap.get(DcMotorEx.class, "shooter");
+shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+shooter.setVelocity(1050);   // ticks per second
+
+if (Math.abs(shooter.getVelocity() - 1050) < 30) {
+    feeder.setPower(1);      // up to speed: shoot
+}` },
     /* ---------------- CAD track ---------------- */
     { id: "cad-why", track: "cad", title: "Why design in CAD?", body: `<p><b>CAD</b> (computer-aided design) lets you build the robot on a computer before cutting a single part. You find out whether things fit, how much they weigh, and where the motors go, while changes are still free.</p>
 <p>Most FTC teams use <b>Onshape</b>. It runs in a web browser (even on a Chromebook), saves automatically, keeps every version, and lets the whole team work on the same robot at once. Students and teachers can get it free through Onshape's education plan.</p>`,
@@ -1618,7 +1665,7 @@ backRight.setPower((y + x - rx) / d);` },
     "OpMode basics": "opmode", "Gamepad": "gamepad", "Motors": "motors", "Motor power": "motors", "Motors and sleep": "motors", "Motor direction": "motors",
     "Java math": "java", "Java logic": "java", "Java basics": "java", "TeleOp loops": "loops", "Loops and timing": "loops", "Loops and arrays": "loops",
     "Encoders": "encoders", "Telemetry": "telemetry", "Servos": "servos", "Servos and sequencing": "servos", "Drive code": "mecanum", "Mecanum drive": "mecanum",
-    "Control": "control", "IMU": "imu", "IMU and methods": "imu", "Methods": "methods", "Planning a path": "methods", "TeleOp buttons": "gamepad",
+    "Control": "control", "Shooter": "shooter", "IMU": "imu", "IMU and methods": "imu", "Methods": "methods", "Planning a path": "methods", "TeleOp buttons": "gamepad",
   };
 
   const api = { DEBUG, DRILLS, CHALLENGES, LESSONS, TOPIC_LESSON };

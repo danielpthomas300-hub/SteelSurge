@@ -282,6 +282,35 @@ test("Robot: arm torque at an angle and hold power", () => {
   near(up.need, flat.need * 0.5, 1e-9); near(up.flat, flat.need, 1e-12); near(flat.kG, flat.share, 1e-12);
   near(RM.arm({ m, length: 0.3, loadKg: 1, angle: 90 }).need, 0, 1e-9); near(RM.arm({ m, length: 0.3, loadKg: 1, angle: -60 }).need, up.need, 1e-9);
 });
+test("Robot: shooter launch speed, wheel speed, spin-up", () => {
+  // Level shot: lands where it started at range v² sin(2θ) / g
+  const v = RM.launchSpeed(3, 0, 45); near(v * v / 9.80665, 3, 1e-9);
+  eq(RM.launchSpeed(1, 2, 45), null); // aiming below a goal that high
+  ok(RM.launchSpeed(3, 1, 45) > v, "a higher goal needs more speed");
+  const m = RM.motor("gb-6000"), base = { m, wheelD: 0.096, wheelKg: 0.3, dist: 2.5, rise: 0.6, angle: 45 };
+  const hood = RM.shooter(base), two = RM.shooter({ ...base, type: "double" });
+  near(hood.needRpm * Math.PI * 0.096 / 60 * 0.5, hood.exit, 1e-9); // hood: half the surface speed
+  ok(two.needRpm < hood.needRpm, "two wheels need less wheel speed");
+  near(hood.ticksPerSec, hood.needRpm / 60 * 28, 1e-9); // bare motor: 28 ticks a turn
+  near(hood.spinUp, -hood.tau * Math.log(1 - hood.share), 1e-12);
+  ok(hood.drop > 0 && hood.drop < 1 && hood.recover > 0 && hood.recover < hood.spinUp, "a shot slows the wheel and it recovers");
+  const geared = RM.shooter({ ...base, ext: 2 }); ok(geared.spinUp < hood.spinUp, "gearing down spins up faster when there's speed to spare");
+  near(geared.ticksPerSec, hood.ticksPerSec * 2, 1e-9); // same wheel speed, but the motor (and its encoder) turns twice as fast
+  eq(RM.shooter({ ...base, m: RM.motor("gb-312") }).spinUp, Infinity); // too slow to reach
+});
+test("Team: the subteam quiz is complete and balanced", () => {
+  const Q = require(path.join(ROOT, "assets/js/pages/subteam-quiz.js"));
+  for (const [k, t] of Object.entries(Q.TYPES)) ok(t.name && t.dept && t.color && t.icon && t.tagline && t.blurb && t.first && t.does.length >= 3 && t.strengths.length >= 3, `type ${k} is missing something`);
+  for (const [q, opts] of Q.QUIZ) { ok(q && opts.length === 4, `"${q}" needs 4 answers`); for (const [a, w] of opts) ok(a && Object.keys(w).every((k) => Q.TYPES[k]) && Object.values(w).reduce((x, y) => x + y, 0) === 2, `"${a}" should give 2 points to real types`); }
+  // Every type can reach about the same top score…
+  const max = Q.ORDER.map((k) => Q.QUIZ.reduce((a, [, o]) => a + Math.max(...o.map(([, w]) => w[k] || 0)), 0));
+  ok(Math.max(...max) - Math.min(...max) <= 2, `top scores are uneven: ${max}`);
+  // …and wins a fair share of all possible answer sets (ties go to the most recent pick)
+  const n = Q.QUIZ.length, wins = Object.fromEntries(Q.ORDER.map((k) => [k, 0]));
+  for (let c = 0; c < 4 ** n; c++) { const p = []; for (let i = 0, x = c; i < n; i++, x = Math.floor(x / 4)) p.push(x % 4); wins[Q.rank(Q.score(p))[0]]++; }
+  for (const k of Q.ORDER) ok(wins[k] / 4 ** n > 0.08, `${k} almost never wins (${((100 * wins[k]) / 4 ** n).toFixed(1)}%)`);
+  eq(Q.rank(Q.score(Array(n).fill(0)))[0], "builder");
+});
 
 /* ---------------- Arcade: every game is fully wired up ---------------- */
 {

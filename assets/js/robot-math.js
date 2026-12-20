@@ -8,6 +8,7 @@
      encoder()       ticks per inch/mm of travel or per degree of an arm
      mecanum()       wheel powers for drive / strafe / turn, and the reverse
      arm(), lift()   torque needed vs. what the motor has
+     shooter()       flywheel speed needed to score from a distance, spin-up and recovery time
    ========================================================================== */
 (function (root) {
   "use strict";
@@ -115,6 +116,46 @@
     return { ...res, speed: (res.rpm / 60) * Math.PI * spoolD };
   }
 
-  const RobotMath = { G, KGCM, EFF, SPEED_LOSS, MOTORS, motor, gearRatio, drivetrain, timeTo, encoder, mecanum, mecanumMotion, fieldCentric, arm, lift };
+  /** Exit speed (m/s) a launched piece needs to pass through a target dist (m) away and rise (m)
+      above the launch point, fired at angle (degrees above level). No air drag. null if that angle
+      can't reach it (aiming below the target, or straight up). */
+  function launchSpeed(dist, rise, angle) {
+    const a = (angle * Math.PI) / 180, c = Math.cos(a), drop = dist * Math.tan(a) - rise;
+    if (!(dist > 0) || !(c > 1e-6) || !(drop > 0)) return null;
+    return Math.sqrt((G * dist * dist) / (2 * c * c * drop));
+  }
+  /* How much of the wheel's surface speed the piece leaves with (FTC and FRC rules of thumb):
+     one wheel against a fixed hood rolls the piece, so it leaves at about half; two wheels
+     spinning against each other pass on most of their speed. */
+  const SLIP = { hood: 0.5, double: 0.9 };
+  /** Flywheel shooter. m: motor, ext: gearing after the motor (below 1 = geared up for speed),
+      wheelD (m), motors on the wheel, wheelKg: everything that spins (wheels, added flywheel mass),
+      pieceKg, type "hood" or "double", angle (°), dist (m) to the goal, rise (m) from launch to goal. */
+  function shooter({ m, ext = 1, motors = 1, wheelD, wheelKg = 0.2, pieceKg = 0.07, type = "hood", angle = 45, dist, rise = 0 }) {
+    if (!m || !(wheelD > 0) || !(ext > 0)) return null;
+    const r = wheelD / 2, slip = SLIP[type] || SLIP.hood;
+    const freeRpm = m.rpm / ext, w0 = (freeRpm / 60) * 2 * Math.PI;       // wheel speed with no load, rad/s
+    const exit = launchSpeed(dist, rise, angle);
+    const needRpm = exit == null ? null : (exit / slip / (Math.PI * wheelD)) * 60;
+    const share = needRpm == null ? null : needRpm / freeRpm;               // of free speed: keep under ~0.85 so the PID has headroom
+    // Spin-up: torque falls off linearly with speed, so speed rises as w0 (1 - e^(-t/tau)).
+    const I = 0.5 * Math.max(wheelKg, 0.01) * r * r;                        // solid wheel; real wheels sit a little higher
+    const stall = motors * m.stallNm * ext * EFF;                           // N·m at the wheel
+    const tau = (I * w0) / stall;
+    const timeTo = (p) => (p > 0 && p < 1 ? -tau * Math.log(1 - p) : Infinity);
+    let spinUp = Infinity, drop = null, recover = Infinity;
+    if (share != null && share < 1) {
+      spinUp = timeTo(share);
+      // One shot takes the piece's energy out of the wheel (with the same slip losses).
+      const w = share * w0, eWheel = 0.5 * I * w * w, ePiece = (0.5 * pieceKg * exit * exit) / slip;
+      const after = eWheel > ePiece ? Math.sqrt(1 - ePiece / eWheel) : 0;    // fraction of speed left
+      drop = 1 - after;
+      recover = after > 0 ? tau * Math.log((1 - share * after) / (1 - share)) : spinUp;
+    }
+    const ticksPerSec = needRpm == null ? null : (needRpm * ext / 60) * m.cpr; // what DcMotorEx.setVelocity() wants (motor encoder)
+    return { freeRpm, freeSurface: (freeRpm / 60) * Math.PI * wheelD, exit, needRpm, share, ticksPerSec, spinUp, drop, recover, tau, slip };
+  }
+
+  const RobotMath = { G, KGCM, EFF, SPEED_LOSS, MOTORS, motor, gearRatio, drivetrain, timeTo, encoder, mecanum, mecanumMotion, fieldCentric, arm, lift, launchSpeed, shooter };
   if (typeof module === "object" && module.exports) module.exports = RobotMath; else root.RobotMath = RobotMath;
 })(typeof window !== "undefined" ? window : globalThis);
