@@ -1,5 +1,5 @@
 /* Steel Surge — Engineering portfolio check (Match tools page) */
-.mt-tabs { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); max-width: 980px; }
+.mt-tabs { max-width: 980px; } @media (min-width: 900px) { .mt-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mt-tab:last-child:nth-child(4n+3) { grid-column: span 2; } }
 
 #portfolio { display: grid; gap: 14px; }
 .pf-card { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: clamp(16px, 2.4vw, 24px); }

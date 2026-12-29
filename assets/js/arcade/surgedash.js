@@ -11,6 +11,7 @@
   const GRAV = 2700, JUMP = -930, BOT_H = 58, DUCK_H = 30, BOT_W = 64;
 
   const game = new Game({ id: "surgedash", width: W, height: H });
+  game.modes = [["classic", "Classic", "Drive until the battery is flat or you crash."], ["sprint", "Sprint", "60 seconds, no crashing out. Batteries give a speed boost, and hitting something slows you way down."]];
 
   game.padHelp = "A jumps, hold down to duck.";
   game.bestHud = "dist";
@@ -19,6 +20,7 @@
 
   function newRun() {
     s = {
+      sprint: game.mode === "sprint", left: 60, boost: 0, base: 380 * diff(),
       x: 0, speed: 380 * diff(), maxSpeed: 980, ramp: pick([5, 7, 9, 12, 15]), drain: pick([2.5, 3.5, 4.5, 6, 7.5]),
       y: GROUND, vy: 0, jumps: 0, duck: false, charge: 100, shields: pick([3, 2, 1, 1, 0]), hurt: 0,
       obs: [], cells: [], nextObs: 700, nextCell: 500, batteries: 0, over: false, t: 0, lastTile: 0, warn: level() <= 1,
@@ -65,6 +67,7 @@
     game.shake(12); Sound.hit();
     game.particles.burst(BOT_X, s.y - 30, { n: 26, color: C.danger, speed: 260, life: 0.6, gravity: 500 });
     o.gone = true;
+    if (s.sprint) { s.speed = s.base * 0.6; s.boost = 0; s.hurt = 1.2; game.floaters.add("SLOWED", BOT_X, s.y - 80, C.danger, 18); return; }
     if (s.shields > 0) { s.shields--; s.hurt = 1.4; game.floaters.add("SHIELD USED", BOT_X, s.y - 80, C.amber, 18); updateHud(); return; }
     endRun("Crashed");
   }
@@ -73,28 +76,30 @@
     if (s.over) return; s.over = true; game.stop();
     const d = tiles(), rec = game.submitBest(d, `${d} tiles`);
     Sound.gameOver();
-    game.showOverlay(`<span class="kicker">${why === "Battery" ? "Battery flat" : "Robot down"}</span><h2>${d >= 1000 ? "Marathon machine" : d >= 500 ? "Long haul" : d >= 100 ? "Good run" : "Keep driving"}</h2>
+    game.showOverlay(`<span class="kicker">${why === "Battery" ? "Battery flat" : why === "Time" ? "Time" : "Robot down"}</span><h2>${d >= 1000 ? "Marathon machine" : d >= 500 ? "Long haul" : d >= 100 ? "Good run" : "Keep driving"}</h2>
       <div class="big-score">${d}</div><p>tiles driven · ${s.batteries} batter${s.batteries === 1 ? "y" : "ies"} grabbed · ${levelName()}</p>
       ${why === "Battery" ? "<p>Tip: grab batteries early. The charge drains faster than you think, just like a real match.</p>" : ""}
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Run again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
   }
   function updateHud() {
-    game.setHud("dist", String(tiles())); game.setHud("charge", `${Math.ceil(s.charge)}%`); game.setHud("shields", String(s.shields));
+    game.setHud("dist", String(tiles())); game.setHud("charge", s.sprint ? "—" : `${Math.ceil(s.charge)}%`); game.setHud("shields", s.sprint ? "—" : String(s.shields));
   }
 
   game.update = (dt) => {
     if (!s || s.over) return;
     s.t += dt; s.hurt = Math.max(0, s.hurt - dt);
-    s.speed = Math.min(s.maxSpeed, s.speed + s.ramp * dt);
-    const dx = s.speed * dt; s.x += dx;
+    s.speed = Math.min(s.maxSpeed, s.speed + (s.sprint ? Math.max(s.ramp * 1.4, s.speed < s.base ? 160 : 0) : s.ramp) * dt);
+    s.boost = Math.max(0, s.boost - dt);
+    if (s.sprint && game.runClock(s, dt)) { updateHud(); return endRun("Time"); }
+    const dx = s.speed * (s.boost > 0 ? 1.3 : 1) * dt; s.x += dx;
     // physics
     s.duck = holdDown && s.y >= GROUND - 0.5;
     if (holdDown && s.y < GROUND - 0.5) s.vy += GRAV * 1.6 * dt; // fast-fall
     s.vy += GRAV * dt; s.y += s.vy * dt;
     if (s.y >= GROUND) { if (s.vy > 600) Sound.thud(); s.y = GROUND; s.vy = 0; s.jumps = 0; }
     // battery
-    s.charge -= s.drain * dt;
+    if (!s.sprint) s.charge -= s.drain * dt;
     if (s.charge <= 20 && Math.floor(s.t * 2) !== Math.floor((s.t - dt) * 2)) Sound.warn?.();
     if (s.charge <= 0) { s.charge = 0; updateHud(); return endRun("Battery"); }
     // spawn
@@ -108,7 +113,7 @@
       c.x -= dx; c.spin += dt * 3;
       if (!c.got && hit(bb, { x: c.x - 16, y: c.y - 22, w: 32, h: 44 })) {
         c.got = true; s.batteries++; s.charge = Math.min(100, s.charge + 25);
-        Sound.pickup(); game.floaters.add("+25%", c.x, c.y - 30, C.ok, 18);
+        if (s.sprint) s.boost = 2.5; Sound.pickup(); game.floaters.add(s.sprint ? "BOOST" : "+25%", c.x, c.y - 30, C.ok, 18);
         game.particles.burst(c.x, c.y, { n: 14, color: C.ok, speed: 160, life: 0.4, gravity: 0 });
         if (s.batteries >= 15) game.trophy("sd-charge");
       }
@@ -119,6 +124,7 @@
     if (t !== s.lastTile) {
       s.lastTile = t;
       if (t % 100 === 0) { game.floaters.add(`${t} TILES`, W / 2, 120, C.amber, 26); Sound.win(); }
+      if (s.sprint && t >= 250) game.trophy("sd-mode");
       if (t >= 100) game.trophy("sd-100");
       if (t >= 500) game.trophy("sd-500");
       if (t >= 1000) game.trophy("sd-1000");
@@ -174,7 +180,7 @@
         for (let x = b.x + 8; x < b.x + b.w - 8; x += 18) { ctx.beginPath(); ctx.moveTo(x, b.y + 4); ctx.lineTo(x + 9, b.y + b.h - 4); ctx.stroke(); }
       } else {
         const col = o.kind === "tall" ? C.violet : C.amber;
-        for (let y = b.y + b.h; y > b.y + 1; y -= 28) {
+        for (let y = b.y + b.h; y > b.y + 6; y -= 28) {
           const h = Math.min(28, y - b.y);
           ctx.fillStyle = "#1f2a38"; roundRect(ctx, b.x, y - h, b.w, h - 2, 5); ctx.fill();
           ctx.fillStyle = col; roundRect(ctx, b.x, y - h, b.w, 5, 3); ctx.fill();
@@ -184,6 +190,8 @@
     // robot
     const sq = s.duck ? 0.45 : s.y < GROUND - 1 ? -0.06 : 0, hh = BOT_W * 0.82 * (1 - sq), blink = s.hurt > 0 && Math.floor(s.hurt * 12) % 2 === 0;
     if (!blink) drawBot(ctx, BOT_X, s.y - hh / 2, BOT_W, { glow: 12, squash: sq, hot: s.charge < 20 ? 0.6 : 0 });
+    if (s.boost > 0) { ctx.strokeStyle = C.surge2; ctx.lineWidth = 3; ctx.globalAlpha = Math.min(1, s.boost); for (let i = 0; i < 4; i++) { const y = s.y - 12 - i * 14, x = BOT_X - 44 - ((s.t * 400 + i * 37) % 60); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 40, y); ctx.stroke(); } ctx.globalAlpha = 1; }
+    if (s.sprint) { game.drawClock(ctx, s.left, W - 80); game.particles.draw(ctx); game.floaters.draw(ctx); return; }
     // battery bar
     const bw = 220, bx = W - bw - 24, by = 22;
     ctx.fillStyle = "#0e151d"; roundRect(ctx, bx, by, bw, 20, 6); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
@@ -210,7 +218,7 @@
   db?.addEventListener("pointerdown", (e) => { e.preventDefault(); Sound.ensure(); holdDown = true; });
   db?.addEventListener("pointerleave", () => { holdDown = false; });
 
-  function begin() { holdDown = false; newRun(); game.start(); game.setMessage("Space or tap to jump (twice for a double jump). Hold ↓ to duck. Grab batteries!"); }
+  function begin() { holdDown = false; newRun(); game.start(); game.setMessage("Space or tap to jump (twice for a double jump). Hold ↓ to duck. Grab batteries!" + (s.sprint ? " They speed you up." : "")); }
   game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Drive as far as you can before the battery runs out.");

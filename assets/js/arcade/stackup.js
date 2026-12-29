@@ -10,6 +10,7 @@
   const PIECE_COLORS = [C.surge, C.amber, C.violet, C.ok, "#ff8a3d"];
 
   const game = new Game({ id: "stackup", width: W, height: H });
+  game.modes = [["classic", "Classic", "Miss the stack once and the run is over."], ["blitz", "Blitz", "60 seconds. A miss costs 5 seconds instead of ending the run, and perfect drops in a row add time."]];
 
   game.padHelp = "A drops the block.";
   game.bestHud = "height";
@@ -18,6 +19,7 @@
 
   function newRun() {
     s = {
+      blitz: game.mode === "blitz", left: 60,
       blocks: [{ x: W / 2 - BW0 / 2, w: BW0, color: C.steelHi, flash: 0 }],
       moving: null, falling: [], score: 0, combo: 0, bestCombo: 0, perfects: 0, camY: 0, over: false, t: 0, dropT: 0,
       tol: pick([12, 8, 6, 4.5, 3.5]), base: pick([150, 195, 240, 285, 330]), ramp: pick([2.2, 3, 4, 5, 6.5]), regrow: pick([14, 8, 0, 0, 0]),
@@ -41,7 +43,13 @@
     s.dropT = 0.08;
     if (overlap <= 0) { // missed completely
       s.falling.push({ x: m.x, y, w: m.w, vx: m.dir * 60, vy: 0, rot: 0, vr: m.dir * 2.5, color: m.color });
-      s.moving = null; Sound.boom(); game.shake(10);
+      s.moving = null;
+      if (s.blitz) { // keep going, on a wider block
+        const w = Math.max(prev.w, BW0 * 0.6); prev.x = clamp(prev.x + prev.w / 2 - w / 2, MIN_X, MAX_X - w); prev.w = w; prev.flash = 1;
+        s.combo = 0; s.left -= 5; Sound.miss(); game.shake(6); game.floaters.add("−5 seconds", W / 2, y - 30, C.danger, 22); updateHud();
+        const run = s; setTimeout(() => { if (s === run && !s.over) spawn(); }, 250); return;
+      }
+      Sound.boom(); game.shake(10);
       return setTimeout(endRun, 800);
     }
     const perfect = Math.abs(m.x - prev.x) <= s.tol;
@@ -49,6 +57,7 @@
     if (perfect) {
       x = prev.x; w = prev.w; s.combo++; s.perfects++; s.bestCombo = Math.max(s.bestCombo, s.combo);
       if (s.combo >= 3 && s.regrow) { const grow = Math.min(s.regrow, BW0 - w); x -= grow / 2; w += grow; }
+      if (s.blitz && s.combo >= 2) s.left = Math.min(60, s.left + 1);
       Sound.combo(s.combo); Sound.thud();
       game.particles.burst(x + w / 2, y + BH / 2, { n: 18 + s.combo * 2, color: m.color, speed: 220, life: 0.6, gravity: 200, spread: Math.PI, angle: -Math.PI / 2 });
       game.floaters.add(s.combo > 1 ? `PERFECT ×${s.combo}` : "PERFECT", x + w / 2, y - 18, C.ok, 20);
@@ -64,6 +73,7 @@
     const h = s.score;
     if (h >= 10) game.trophy("su-10"); if (h >= 25) game.trophy("su-25"); if (h >= 50) game.trophy("su-50");
     if (s.combo >= 5) game.trophy("su-perfect");
+    if (s.blitz && h >= 40) game.trophy("su-mode");
     if (level() === 4 && h >= 20) game.trophy("su-extreme");
     if (h % 10 === 0) { game.floaters.add(`${h} HIGH`, W / 2, rowY(s.blocks.length - 1) - 30, C.amber, 24); Sound.win(); }
     s.moving = null; updateHud();
@@ -74,7 +84,7 @@
     if (s.over) return; s.over = true; game.stop();
     const h = s.score, rec = game.submitBest(h, `${h} high`);
     Sound.gameOver();
-    game.showOverlay(`<span class="kicker">Tower down</span><h2>${h >= 40 ? "Sky-high!" : h >= 20 ? "Great stack" : h >= 10 ? "Nice build" : "Keep stacking"}</h2>
+    game.showOverlay(`<span class="kicker">${s.blitz ? "Time" : "Tower down"}</span><h2>${h >= 40 ? "Sky-high!" : h >= 20 ? "Great stack" : h >= 10 ? "Nice build" : "Keep stacking"}</h2>
       <div class="big-score">${h}</div><p>pieces stacked · ${s.perfects} perfect drop${s.perfects === 1 ? "" : "s"} · best combo ${s.bestCombo} · ${window.Arcade.levelName()}</p>
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Stack again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
@@ -84,6 +94,7 @@
   game.update = (dt) => {
     if (!s) return;
     s.t += dt; s.dropT = Math.max(0, s.dropT - dt);
+    if (s.blitz && !s.over && game.runClock(s, dt)) return endRun();
     const m = s.moving;
     if (m && !s.over) {
       m.x += m.dir * m.speed * dt;
@@ -150,6 +161,7 @@
     }
     game.particles.draw(ctx); game.floaters.draw(ctx);
     ctx.restore();
+    if (s?.blitz) game.drawClock(ctx, s.left, 86);
   };
 
   /* ---------------- Input ---------------- */

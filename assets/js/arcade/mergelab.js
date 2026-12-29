@@ -19,6 +19,7 @@
 
   try { document.fonts?.load(`700 16px "Space Grotesk"`); document.fonts?.load(`600 12px "JetBrains Mono"`); } catch {}
   const game = new Game({ id: "mergelab", width: W, height: H, pausable: false });
+  game.modes = [["classic", "Classic", "Build up to a whole robot."], ["orders", "Work Orders", "The shop needs parts. Make what each order asks for before its moves run out, and it ships off the board. Three late orders end the game."]];
   game.padHelp = "D-pad or left stick slides, B takes a pit stop (undo).";
   game.padKeys = { 1: "u", 2: "u" };
   game.puzzle = true;
@@ -28,8 +29,27 @@
   const cfg = () => ({ n: pick([5, 4, 4, 4, 4]), wild: pick([0.12, 0.08, 0.05, 0.025, 0]), two: pick([0.05, 0.1, 0.1, 0.2, 0.28]), undos: pick([5, 3, 2, 1, 0]) });
   function newRun() {
     const c = cfg();
-    s = { ...c, tiles: [], score: 0, moves: 0, best: 0, over: false, won: false, animAt: 0, undoLeft: c.undos, hist: [], made: new Set() };
+    s = { ...c, tiles: [], score: 0, moves: 0, best: 0, over: false, won: false, animAt: 0, undoLeft: c.undos, hist: [], made: new Set(), jobs: null, late: 0, shipped: 0 };
+    if (game.mode === "orders") { s.jobs = []; newJob(); newJob(); }
     spawn(); spawn(); updateHud(); game.setHud("undo", String(s.undoLeft));
+  }
+  /* Work Orders: two orders at a time. Bigger parts are asked for, and deadlines get tighter, as you ship more. */
+  function newJob() {
+    const top = Math.min(7, 3 + Math.floor(s.shipped / 3)), has = (t) => s.jobs.some((j) => j.t === t) || s.tiles.some((x) => !x.dead && x.t === t);
+    const free = []; for (let t = 2; t <= top; t++) if (!has(t)) free.push(t);
+    const t = free.length ? free[Math.floor(Math.random() * free.length)] : top + 1 > MAX ? top : top + 1;
+    const due = Math.round((5 + 2 ** (t - 1) * 1.6) * pick([1.6, 1.25, 1, 0.9, 0.8]) * Math.max(0.55, 1 - s.shipped * 0.012)); s.jobs.push({ t, due, max: due });
+  }
+  /** After every move: ship any part an order is waiting for, then count the orders down. */
+  function runJobs() {
+    for (const j of [...s.jobs]) {
+      const tile = s.tiles.find((x) => !x.dead && x.t === j.t); j.due--;
+      const at = tile && center(tile.r, tile.c);
+      if (tile) {
+        tile.dead = true; s.jobs.splice(s.jobs.indexOf(j), 1); s.shipped++; const pts = value(j.t) * 5 + j.due * 2; s.score += pts;
+        game.floaters.add(`SHIPPED +${pts}`, ...at, C.ok, 20); game.particles.burst(...at, { n: 26, color: C.ok, speed: 220, life: 0.6, gravity: 0 }); Sound.win(); if (s.shipped >= 15) game.trophy("ml-mode"); newJob();
+      } else if (j.due <= 0) { s.jobs.splice(s.jobs.indexOf(j), 1); s.late++; Sound.fail(); game.shake(6); game.setMessage(`The ${PARTS[j.t][0]} order was late. ${s.late} of 3.`); newJob(); }
+    }
   }
   const animP = () => (s ? Math.min(1, (performance.now() - s.animAt) / (ANIM * 1000)) : 1);
   const busy = () => animP() < 1;
@@ -43,7 +63,7 @@
     const t = Math.random() < s.wild ? WILD : Math.random() < s.two ? 2 : 1;
     s.tiles.push({ id: ++uid, t, r, c, pr: r, pc: c, born: 1, pop: 0 });
   }
-  const snapshot = () => ({ tiles: s.tiles.filter((t) => !t.dead).map(({ id, t, r, c }) => ({ id, t, r, c })), score: s.score, moves: s.moves });
+  const snapshot = () => ({ tiles: s.tiles.filter((t) => !t.dead).map(({ id, t, r, c }) => ({ id, t, r, c })), score: s.score, moves: s.moves, jobs: s.jobs?.map((j) => ({ ...j })), late: s.late, shipped: s.shipped });
 
   /** Slide toward dir (L R U D). Returns true if anything moved. */
   function move(dir) {
@@ -80,7 +100,7 @@
       Sound.combo(Math.min(8, top - 1)); game.shake(top >= 7 ? 4 : 0);
       for (const t of s.tiles) if (t.merged && !t.dead) { const [x, y] = center(t.r, t.c); game.particles.burst(x, y, { n: 8 + t.t * 2, color: PARTS[t.t]?.[1] || C.surge, speed: 160, life: 0.45, gravity: 0 }); }
     } else Sound.tick();
-    setTimeout(() => { spawn(); afterMove(); }, ANIM * 1000);
+    const run = s; setTimeout(() => { if (s !== run || s.over) return; if (s.jobs) runJobs(); spawn(); afterMove(); }, ANIM * 1000);
     return true;
   }
   function canMerge(a, b) {
@@ -109,7 +129,7 @@
       game.overlay.querySelector("[data-end]")?.addEventListener("click", endRun);
       return;
     }
-    if (!hasMoves()) setTimeout(endRun, 450);
+    if ((s.jobs && s.late >= 3) || !hasMoves()) setTimeout(endRun, 450);
   }
   function hasMoves() {
     const live = s.tiles.filter((t) => !t.dead);
@@ -120,7 +140,7 @@
   function undo() {
     if (!s || s.over || !s.undoLeft || !s.hist.length || busy()) { Sound.tone({ f: 160, dur: 0.08, type: "sine", vol: 0.05 }); if (s && !s.undoLeft) game.setMessage(s.undos ? "No pit stops left this game." : "No pit stops on Extreme."); return; }
     const h = s.hist.pop(); s.undoLeft--;
-    s.tiles = h.tiles.map((t) => ({ ...t, pr: t.r, pc: t.c, born: 0, pop: 0 })); s.score = h.score; s.moves = h.moves;
+    s.tiles = h.tiles.map((t) => ({ ...t, pr: t.r, pc: t.c, born: 0, pop: 0 })); s.score = h.score; s.moves = h.moves; if (s.jobs) { s.jobs = h.jobs; s.late = h.late; s.shipped = h.shipped; }
     Sound.rewind(); updateHud(); game.setHud("undo", String(s.undoLeft));
     game.setMessage(`Pit stop: last move undone. ${s.undoLeft} left.`);
   }
@@ -129,8 +149,8 @@
     const rec = game.submitBest(s.score, s.score.toLocaleString());
     const top = s.best ? PARTS[s.best][0] : "Screw";
     Sound.gameOver();
-    game.showOverlay(`<span class="kicker">Out of space</span><h2>${s.best >= 11 ? "Robot builder" : s.best >= 7 ? "Drivetrain done" : s.best >= 5 ? "Motor mounted" : "Keep building"}</h2>
-      <div class="big-score">${s.score.toLocaleString()}</div><p>points · best part: <b>${top}</b> · ${s.moves} moves · ${levelName()}</p>
+    game.showOverlay(`<span class="kicker">${s.late >= 3 ? "Shop closed" : "Out of space"}</span><h2>${s.best >= 11 ? "Robot builder" : s.best >= 7 ? "Drivetrain done" : s.best >= 5 ? "Motor mounted" : "Keep building"}</h2>
+      <div class="big-score">${s.score.toLocaleString()}</div><p>points · ${s.jobs ? `${s.shipped} order${s.shipped === 1 ? "" : "s"} shipped` : `best part: <b>${top}</b>`} · ${s.moves} moves · ${levelName()}</p>
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Build again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
   }
@@ -190,7 +210,8 @@
     // parts tree: a list on the right (wide screens) or a grid of chips under the board (phones)
     const PX = TALL ? BX : 610, PY = TALL ? BY + BOARD + 14 : 40, CW = TALL ? (BOARD - 15) / 4 : 310, CH = TALL ? 38 : 34, GAP = TALL ? 44 : 40;
     ctx.fillStyle = C.muted; ctx.font = '600 13px "JetBrains Mono", monospace'; ctx.textAlign = "left"; ctx.fillText("THE BUILD", PX, PY + 8);
-    for (let t = 1; t <= MAX; t++) {
+    const shown = s?.jobs ? 8 : MAX;
+    for (let t = 1; t <= shown; t++) {
       const col = TALL ? (t - 1) % 4 : 0, row = TALL ? Math.floor((t - 1) / 4) : t - 1;
       const x = PX + col * (CW + 5), y = PY + 22 + row * GAP, have = s && s.made.has(t), next = s && t === Math.min(MAX, (s.best || 0) + 1);
       ctx.globalAlpha = have || !s || t <= 2 ? 1 : next ? 0.85 : 0.35;
@@ -201,7 +222,15 @@
       if (!TALL) { ctx.fillStyle = C.dim; ctx.font = '500 12px "JetBrains Mono", monospace'; ctx.textAlign = "right"; ctx.fillText(next && !have ? "NEXT" : value(t).toLocaleString(), x + CW - 12, y + 22); ctx.textAlign = "left"; }
       ctx.globalAlpha = 1;
     }
-    if (s && s.wild) { ctx.fillStyle = C.surge2; ctx.font = '500 12px "JetBrains Mono", monospace'; ctx.fillText("SURGE BOLT = upgrades any part", PX, PY + 22 + (TALL ? 3 * GAP + 4 : MAX * 40 + 14)); }
+    if (s?.jobs) s.jobs.forEach((j, i) => {
+      const w = TALL ? (BOARD - 5) / 2 : CW, h = TALL ? 40 : 66, x = PX + (TALL ? i * (w + 5) : 0), y = PY + 22 + (TALL ? 2 * GAP : 8 * GAP + 6 + i * 74), low = j.due <= 5, col = PARTS[j.t][1];
+      ctx.fillStyle = "#16222f"; roundRect(ctx, x, y, w, h, 10); ctx.fill(); ctx.strokeStyle = low ? C.danger : col; ctx.lineWidth = 2; ctx.stroke();
+      ctx.textAlign = "left"; ctx.fillStyle = C.text; ctx.font = `700 ${TALL ? 15 : 18}px "Space Grotesk", system-ui, sans-serif`; ctx.fillText(`Order: ${PARTS[j.t][0]}`, x + 12, y + (TALL ? 25 : 28));
+      ctx.textAlign = "right"; ctx.fillStyle = low ? C.danger : C.muted; ctx.font = `600 ${TALL ? 12 : 13}px "JetBrains Mono", monospace`; ctx.fillText(TALL ? `${j.due}` : `${j.due} moves`, x + w - 12, y + (TALL ? 25 : 27)); ctx.textAlign = "left";
+      ctx.fillStyle = "#0b1117"; roundRect(ctx, x + 12, y + h - (TALL ? 9 : 20), w - 24, TALL ? 4 : 8, 3); ctx.fill(); ctx.fillStyle = low ? C.danger : C.ok; roundRect(ctx, x + 12, y + h - (TALL ? 9 : 20), Math.max(6, (w - 24) * Math.min(1, j.due / j.max)), TALL ? 4 : 8, 3); ctx.fill();
+    });
+    if (s?.jobs) { ctx.fillStyle = s.late ? C.danger : C.muted; ctx.font = '600 13px "JetBrains Mono", monospace'; ctx.textAlign = "right"; ctx.fillText(`LATE ${s.late}/3`, PX + (TALL ? BOARD : CW), PY + 8); ctx.textAlign = "left"; }
+    if (s && s.wild && !(TALL && s.jobs)) { ctx.fillStyle = C.surge2; ctx.font = '500 12px "JetBrains Mono", monospace'; ctx.fillText("SURGE BOLT = upgrades any part", PX, PY + 22 + (TALL ? 3 * GAP + 4 : MAX * 40 + 14)); }
     game.particles.draw(ctx); game.floaters.draw(ctx);
   };
 
@@ -217,7 +246,7 @@
   document.querySelectorAll(".dpad [data-dir]").forEach((b) => b.addEventListener("click", () => { if (!game.overlayOpen()) move(b.dataset.dir); }));
   game.onDifficulty = () => { if (s && !s.moves) newRun(); };
 
-  function begin() { newRun(); game.start(); game.setMessage("Slide with the arrow keys or swipe. Match two of the same part to build the next one."); }
+  function begin() { newRun(); game.start(); game.setMessage(s.jobs ? "Make the parts on the order cards before their moves run out. Finished orders ship off the board." : "Slide with the arrow keys or swipe. Match two of the same part to build the next one."); }
   game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Merge matching parts to build your way up to a whole robot.");

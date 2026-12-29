@@ -17,87 +17,19 @@
    ========================================================================== */
 (() => {
   "use strict";
+  // Connecting browsers is in connect.js, which the match tools' team room uses too
+  const { CODE, LETTERS, newCode, cleanCode, validCode, limiter, hostRoom, joinRoom } = typeof module === "object" && module.exports ? require("../connect.js") : window.Connect;
   const P = typeof module === "object" && module.exports ? require("./profile.js") : window.ArcadeProfile, { nameOf, cleanProfile } = P;
   const REACT = ["👍", "🎉", "😂", "😮", "🔥", "🤖"], REACT_NAMES = ["Thumbs up", "Celebrate", "Laugh", "Wow", "Fire", "Robot"];
-  const LETTERS = "BCDFGHJKLMNPQRSTVWXZ", CODE = 5, MAX = 8, SECS = [60, 120, 180, 300]; // no vowels, so codes never spell words
-  // These tell each browser its own internet address so the two can connect. Very strict networks would also need a relay (TURN) server, which needs an account.
-  const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+  const MAX = 8, SECS = [60, 120, 180, 300];
   const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : lo);
   const any = (n) => Math.floor(Math.random() * n);
   const cleanKey = (k) => (typeof k === "string" && /^[a-z0-9]{8,40}$/.test(k) ? k : "");
-  const cleanCode = (c) => String(c || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, CODE);
-  const validCode = (c) => c.length === CODE && [...c].every((x) => LETTERS.includes(x));
-  const newCode = () => Array.from({ length: CODE }, () => LETTERS[any(LETTERS.length)]).join("");
-
-  /* ---------------- Connecting browsers ---------------- */
-  /** The introduction service. on(type, message) gets OFFER, ANSWER, CANDIDATE, EXPIRE, ID-TAKEN, and "closed". */
-  function broker(id, on) {
-    const token = Math.random().toString(36).slice(2); let ws = null, beat = 0, shut = false, was = false;
-    const connect = () => new Promise((ok, no) => {
-      const t = setTimeout(() => { no(new Error("slow")); ws?.close(); }, 12000);
-      ws = new WebSocket(`wss://0.peerjs.com/peerjs?key=peerjs&id=${id}&token=${token}&version=1.5.4`);
-      ws.onmessage = (e) => {
-        let m; try { m = JSON.parse(e.data); } catch { return; }
-        if (m.type === "OPEN") { clearTimeout(t); was = true; clearInterval(beat); beat = setInterval(() => { if (ws.readyState === 1) ws.send('{"type":"HEARTBEAT"}'); }, 5000); ok(); }
-        else if (m.type === "ID-TAKEN") { clearTimeout(t); shut = true; no(new Error("taken")); } else on(m.type, m);
-      };
-      ws.onclose = () => { clearInterval(beat); clearTimeout(t); no(new Error("closed")); if (!shut && was) setTimeout(() => { if (!shut) connect().catch(() => {}); }, 3000); };
-    });
-    return { open: connect, send: (type, dst, payload) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ type, dst, payload })); }, close: () => { shut = true; clearInterval(beat); ws?.close(); } };
-  }
-  /** One connection. send(object), close(); calls onOpen, onData(object), onClose once. */
-  function link(post, { onOpen, onData, onClose }, conn = `dc_${Math.random().toString(36).slice(2, 12)}`) {
-    const send = (type, x) => post(type, { ...x, type: "data", connectionId: conn, ...(type === "OFFER" ? { label: "game", reliable: true, serialization: "json" } : {}) }); // the format PeerJS's service expects
-    const pc = new RTCPeerConnection({ iceServers: ICE }), waiting = []; let ch = null, dead = false, opened = false, lost = 0;
-    const end = () => { if (dead) return; dead = true; clearTimeout(lost); clearTimeout(slow); try { ch?.close(); } catch {} pc.close(); onClose?.(opened); };
-    const slow = setTimeout(() => { if (!opened) end(); }, 20000);
-    const use = (c) => { ch = c; c.onopen = () => { opened = true; clearTimeout(slow); onOpen?.(); }; c.onclose = end; c.onmessage = (e) => { if (typeof e.data !== "string" || e.data.length > 8000) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (m && typeof m === "object") onData(m); }; };
-    pc.ondatachannel = (e) => use(e.channel);
-    pc.onicecandidate = (e) => { if (e.candidate) send("CANDIDATE", { candidate: e.candidate.toJSON() }); };
-    pc.onconnectionstatechange = () => { clearTimeout(lost); if (pc.connectionState === "failed") end(); else if (pc.connectionState === "disconnected") lost = setTimeout(end, 8000); };
-    const ready = async (d) => { await pc.setRemoteDescription(d); for (const c of waiting.splice(0)) await pc.addIceCandidate(c).catch(() => {}); };
-    return {
-      send: (m) => { if (ch?.readyState === "open") ch.send(JSON.stringify(m)); }, close: end,
-      async call() { use(pc.createDataChannel("game")); await pc.setLocalDescription(await pc.createOffer()); send("OFFER", { sdp: pc.localDescription.toJSON() }); },
-      async answer(sdp) { await ready(sdp); await pc.setLocalDescription(await pc.createAnswer()); send("ANSWER", { sdp: pc.localDescription.toJSON() }); },
-      answered: ready, candidate: (c) => (pc.remoteDescription ? pc.addIceCandidate(c).catch(() => {}) : void waiting.push(c)),
-    };
-  }
-  const peerId = (game, code) => `steelsurge27254-${game}-${code}`;
-
-  /** Makes a room. cb: join(peer), data(peer, message), leave(peer). */
-  async function hostRoom(game, cb) {
-    const peers = new Map();
-    for (let tries = 0; ; tries++) {
-      const code = newCode(), b = broker(peerId(game, code), (type, m) => {
-        const src = m.src; if (typeof src !== "string") return; let p = peers.get(src);
-        if (type === "OFFER" && !p && peers.size < MAX + 4 && m.payload?.sdp) {
-          const l = link((t, x) => b.send(t, src, x), { onOpen: () => cb.join(p), onData: (x) => cb.data(p, x), onClose: (was) => { peers.delete(src); if (was) cb.leave(p); } }, String(m.payload.connectionId || "").slice(0, 60));
-          p = { send: l.send, close: l.close, l }; peers.set(src, p); l.answer(m.payload.sdp).catch(() => l.close());
-        } else if (type === "CANDIDATE" && p && m.payload?.candidate) p.l.candidate(m.payload.candidate);
-      });
-      try { await b.open(); return { code, close: () => { b.close(); [...peers.values()].forEach((p) => p.close()); } }; }
-      catch (e) { b.close(); if (e.message !== "taken" || tries > 3) throw e; }
-    }
-  }
-  /** Joins a room. cb: data(message), leave(). */
-  async function joinRoom(game, code, cb) {
-    const host = peerId(game, code), b = broker(`steelsurge27254-p-${crypto.randomUUID()}`, (type, m) => {
-      if (type === "EXPIRE") { none = true; if (!done) l?.close(); }
-      else if (m.src !== host) return; else if (type === "ANSWER" && m.payload?.sdp) l?.answered(m.payload.sdp).catch(() => l.close()); else if (type === "CANDIDATE" && m.payload?.candidate) l?.candidate(m.payload.candidate);
-    });
-    let l = null, done = false, none = false;
-    try { await b.open(); } catch (e) { b.close(); throw e; }
-    return new Promise((ok, no) => {
-      l = link((t, x) => b.send(t, host, x), { onOpen: () => { done = true; b.close(); ok({ send: l.send, close: l.close }); }, onData: cb.data, onClose: (was) => { b.close(); if (was) cb.leave(); else no(new Error(none ? "none" : "blocked")); } });
-      l.call().catch(() => l.close());
-    });
-  }
 
   /* ---------------- The room: the host keeps score ---------------- */
   /** No page code and no network in here, so tools/test_features.js can test it. out(id, message) sends to one player. */
   class Room {
-    constructor({ level = 2, secs = 120, out, change, now = () => Date.now() }) { Object.assign(this, { level, secs, out, change, now, players: [], phase: "lobby", round: 0, end: 0, next: 1, past: new Map() }); }
+    constructor({ level = 2, secs = 120, out, change, now = () => Date.now() }) { Object.assign(this, { level, secs, out, change, now, players: [], phase: "lobby", round: 0, end: 0, next: 1, past: new Map(), stamps: 0 }); }
     /** Two players never look the same: a name that's taken gets a number. */
     unique(p, id) {
       const taken = new Set(this.players.filter((x) => x.id !== id).map((x) => nameOf(x).toLowerCase())), base = p.s; if (!taken.has(nameOf(p).toLowerCase())) return p;
@@ -107,23 +39,32 @@
     /** who: a profile. key: a player's own secret, so someone whose connection drops comes back with their wins. */
     add(who, key = "") {
       if (this.players.length >= MAX) return null; key = cleanKey(key);
-      const p = { id: this.next++, ...this.unique(cleanProfile(who), 0), key, v: 0, done: false, wins: (key && this.past.get(key)) || 0, play: false, ans: null, re: 0 }; this.players.push(p); this.sync(); return p;
+      const p = { id: this.next++, ...this.unique(cleanProfile(who), 0), key, v: 0, done: false, wins: (key && this.past.get(key)) || 0, play: false, ans: null, re: 0, ready: false, away: 0 }; this.players.push(p); this.sync(); return p;
     }
     edit(id, who) { const p = this.players.find((x) => x.id === id); if (p && this.phase !== "play") { Object.assign(p, this.unique(cleanProfile(who), id)); this.sync(); } }
     react(id, k) { const p = this.players.find((x) => x.id === id), t = this.now(); if (!p || t - p.re < 600) return; p.re = t; for (const x of this.players) this.out(x.id, { t: "re", id, k: int(k, 0, REACT.length - 1) }); }
     drop(id) { const gone = this.players.find((p) => p.id === id); if (!gone) return; if (gone.key) this.past.set(gone.key, gone.wins); this.players = this.players.filter((p) => p.id !== id); this.sync(); this.check(); }
-    view() { return { t: "room", phase: this.phase, level: this.level, secs: this.secs, round: this.round, left: this.phase === "play" ? Math.max(0, this.end - this.now()) : 0, players: this.players.map(({ id, n, s, f, v, done, wins, play }) => ({ id, n, s, f, v, done, wins, play })) }; }
+    /** A connection dropped in the middle of a score match: keep their place for a while. Returns a stamp, or 0 if they should just leave. */
+    away(id) { const p = this.players.find((x) => x.id === id); if (!p || this.phase !== "play" || this.asks || !p.play || !p.key) return 0; p.away = ++this.stamps; this.sync(); return p.away; }
+    /** Their time is up, unless they came back since. */
+    expire(id, stamp) { const p = this.players.find((x) => x.id === id); if (p && p.away && p.away === stamp) this.drop(id); }
+    /** The same player is back in the same match, with their score. */
+    back(id) { const p = this.players.find((x) => x.id === id); if (!p || !p.play) return false; p.away = 0; this.sync(); return true; }
+    ready(id, on) { const p = this.players.find((x) => x.id === id); if (p && this.phase !== "play" && p.ready !== !!on) { p.ready = !!on; this.sync(); } }
+    view() { return { t: "room", phase: this.phase, level: this.level, secs: this.secs, round: this.round, left: this.phase === "play" ? Math.max(0, this.end - this.now()) : 0, players: this.players.map(({ id, n, s, f, v, done, wins, play, ready, away }) => ({ id, n, s, f, v, done, wins, play, ready, away: !!away })) }; }
     sync() { for (const p of this.players) this.out(p.id, { ...this.view(), you: p.id }); this.change?.(); }
     /** data: what a game's own kind of match needs (plain numbers and ids). */
     start(data = null) {
-      if (this.phase === "play" || this.players.length < 2) return false;
+      if (this.phase === "play") return false;
+      for (const p of this.players.filter((x) => x.away)) this.drop(p.id);
+      if (this.players.length < 2) return false;
       this.phase = "play"; this.round++; this.step = 0; this.asks = data != null; this.end = this.now() + 4000 + this.secs * 1000;
-      for (const p of this.players) Object.assign(p, { v: 0, done: false, play: true, ans: null });
+      for (const p of this.players) Object.assign(p, { v: 0, done: false, play: true, ans: null, ready: false });
       this.sync(); const seed = any(1e9) + 1; for (const p of this.players) this.out(p.id, { t: "start", level: this.level, secs: this.secs, round: this.round, data, seed }); return true;
     }
     /** s: score so far. fin: final score. ans: an answer to prompt i in a question game. */
     got(id, m) {
-      if (m.t === "me") return this.edit(id, m.who); if (m.t === "re") return this.react(id, m.k);
+      if (m.t === "me") return this.edit(id, m.who); if (m.t === "re") return this.react(id, m.k); if (m.t === "rdy") return this.ready(id, m.on);
       const p = this.players.find((x) => x.id === id); if (!p || this.phase !== "play" || !p.play || m.round !== this.round) return;
       if (m.t === "s" && !p.done) { p.v = int(m.v, 0, 1e9); this.change?.(); this.dirty = true; }
       if (m.t === "fin" && !p.done) { if (!this.asks) p.v = int(m.v, 0, 1e9); p.done = true; this.sync(); this.check(); }
@@ -150,11 +91,11 @@
   /** What a guest accepts from a host. Anything odd becomes harmless numbers. */
   function cleanView(m) {
     return { phase: ["lobby", "play", "results"].includes(m.phase) ? m.phase : "lobby", level: int(m.level, 0, 4), secs: int(m.secs, 10, 3600), round: int(m.round, 0, 1e6), left: int(m.left, 0, 4e6), you: int(m.you, 0, 1e6),
-      players: (Array.isArray(m.players) ? m.players : []).slice(0, MAX).map((p) => ({ id: int(p?.id, 0, 1e6), ...cleanProfile(p), v: int(p?.v, 0, 1e9), done: !!p?.done, wins: int(p?.wins, 0, 1e6), play: !!p?.play })) };
+      players: (Array.isArray(m.players) ? m.players : []).slice(0, MAX).map((p) => ({ id: int(p?.id, 0, 1e6), ...cleanProfile(p), v: int(p?.v, 0, 1e9), done: !!p?.done, wins: int(p?.wins, 0, 1e6), play: !!p?.play, ready: !!p?.ready, away: !!p?.away })) };
   }
   const ranked = (players) => players.filter((p) => p.play).sort((a, b) => b.v - a.v || a.id - b.id);
 
-  const Model = { Room, LETTERS, MAX, SECS, REACT, nameOf, cleanCode, validCode, newCode, cleanView, ranked };
+  const Model = { Room, LETTERS, MAX, SECS, REACT, limiter, nameOf, cleanCode, validCode, newCode, cleanView, ranked };
   if (typeof module === "object" && module.exports) { module.exports = Model; return; }
 
   /* ---------------- On the page ---------------- */
@@ -166,13 +107,13 @@
     if (!game.begin && !game.match) return;
     const M = game.match, fmt = M?.format || ((v) => v.toLocaleString());
     let who = cleanProfile(store.get("ss-online-me", null) || P.randomProfile()), room = null, net = null, host = null, view = null, me = 0, busy = 0;
-    let round = 0, live = 0, done = false, until = 0, sentAt = 0, sentV = -1, oldLevel = null, count = 0, secs = M ? null : 120, kind = "", qr = false, tries = 0;
+    let round = 0, live = 0, done = false, lost = false, wake = null, until = 0, sentAt = 0, sentV = -1, oldLevel = null, count = 0, secs = M ? null : 120, kind = "", qr = false, tries = 0;
     const key = crypto.getRandomValues(new Uint32Array(4)).join(""), keep = () => store.set("ss-online-me", who), reacts = new Map(); keep();
     const board = document.createElement("div"); board.className = "on-board"; board.hidden = true; board.innerHTML = '<div data-scores></div><button type="button" class="btn sm ghost">Leave match</button>'; game.stage.before(board);
     board.querySelector("button").addEventListener("click", () => menu());
     const allowed = () => typeof RTCPeerConnection === "function" && typeof WebSocket === "function" && window.SS?.controls?.(window.SS.content || {}).online !== false;
     const inRoom = () => !!net, inMatch = () => inRoom() && round > 0 && view?.phase === "play";
-    const NEXT = ["data-lv", "data-secs", "data-copy", "data-qr", "data-edit", "data-out", "data-lobby", "data-primary", "data-react"];
+    const NEXT = ["data-lv", "data-secs", "data-copy", "data-qr", "data-edit", "data-out", "data-lobby", "data-ready", "data-share-room", "data-primary", "data-react"];
     /** Shows a card. Redrawing the same one (someone joined, a score changed) keeps your place and doesn't animate again. */
     function card(html, primary, is = "") {
       const same = is && is === kind && game.overlayOpen() && game.overlay.querySelector(".on-card"), a = same && game.overlay.contains(document.activeElement) ? document.activeElement : null;
@@ -185,9 +126,11 @@
 
     /* ---- Getting into a room ---- */
     /** Your picture and name. ok() is true if the name can be used, and shows why if not. */
-    const meRow = () => `<div class="on-me"><button type="button" class="on-picbtn" data-edit aria-label="Edit your picture">${P.picture(who.f, "big")}<span>Edit</span></button><label><span>Your name</span><input class="on-nick" maxlength="${P.NAME_MAX}" autocomplete="off" spellcheck="false" placeholder="${P.robotName(who.n)}" value="${esc(who.s)}"><small>A nickname, not your full name.</small></label></div>`;
+    const meRow = () => `<div class="on-me"><button type="button" class="on-picbtn" data-edit aria-label="Edit your picture">${P.picture(who.f, "big")}<span>Edit</span></button><label><span>Your name</span><input class="on-nick" maxlength="${P.NAME_MAX}" autocomplete="off" spellcheck="false" placeholder="${P.robotName(who.n)}" value="${esc(draft ?? who.s)}"><small>A nickname, not your full name.</small></label></div>`;
     const nick = () => game.overlay.querySelector(".on-nick");
-    function ok() { const el = nick(); if (!el) return true; const t = P.tidy(el.value), bad = P.problem(t), err = game.overlay.querySelector(".on-err"); if (bad) { err.textContent = bad; el.setAttribute("aria-invalid", "true"); el.focus(); return false; } err.textContent = ""; el.removeAttribute("aria-invalid"); who.s = t; keep(); return true; }
+    // A name that's typed but not saved yet, so it isn't lost if the screen is drawn again
+    let draft = null; game.overlay.addEventListener("input", (e) => { if (e.target.matches(".on-nick")) draft = e.target.value; });
+    function ok() { const el = nick(); if (!el) return true; const t = P.tidy(el.value), bad = P.problem(t), err = game.overlay.querySelector(".on-err"); if (bad) { err.textContent = bad; el.setAttribute("aria-invalid", "true"); el.focus(); return false; } err.textContent = ""; el.removeAttribute("aria-invalid"); who.s = t; draft = null; keep(); return true; }
     /** The picture maker. */
     function editor(back) {
       const start = [...who.f]; let o;
@@ -207,7 +150,7 @@
       const joinBox = `<section class="on-box"><h3>${code ? "Your friend's room" : "Join a room"}</h3><p>${code ? "Check your name, then join." : "Type the code your friend sent you."}</p>
           <form class="on-join"><label class="sr-only" for="on-code">Room code</label><input id="on-code" class="on-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" value="${esc(code)}"><button class="btn${code ? " primary" : ""}" type="submit">Join</button></form></section>`;
       const o = card(`<span class="kicker">Play with friends</span><h2>${code ? "Join the room" : "Online match"}</h2>
-        <p>${M ? M.about : game.onlineAbout || "Everyone plays at the same time on their own screen. The highest score wins."} Up to ${MAX} players.</p>${meRow()}<p class="on-err" role="alert">${esc(err)}</p>
+        <p>${M ? M.about : game.onlineAbout || "Everyone plays at the same time on their own screen. The highest score wins."} Up to ${MAX} players.</p>${meRow()}<p class="on-err" role="alert">${esc(err || (navigator.onLine ? "" : "You're offline. Playing with friends needs the internet, but you can play on your own."))}</p>
         <div class="on-two">${code ? joinBox : `<section class="on-box"><h3>Host a match</h3><p>You'll get a code to share.</p><button type="button" class="btn primary" data-primary>Make a room</button></section>${joinBox}`}</div>
         <p class="on-fine">Only share the code with people you know. There's no chat.</p>
         <details class="menu-more"><summary>What other players can see</summary><p class="on-fine">Your name, picture, and scores, and only people in your room see them. Your name and picture are saved on this device. Players connect directly, so their devices can see each other's internet address.</p></details>
@@ -240,29 +183,53 @@
           join: (p) => setTimeout(() => { if (!ids.has(p)) p.close(); }, 8000),
           data: (p, m) => { if (m.t === "hi" && !ids.has(p)) {
             const k = cleanKey(m.key), old = k && r.players.find((x) => x.key === k); if (k && out.has(k)) { p.send({ t: "kick" }); setTimeout(p.close, 500); return; }
+            if (old && old.play && (old.away || (r.phase === "play" && !r.asks))) { for (const [q, x] of ids) if (x === old.id) { ids.delete(q); q.close(); } ids.set(p, old.id); r.back(old.id); return; } // back in the same match, score and all
             if (old) { for (const [q, x] of ids) if (x === old.id) { ids.delete(q); q.close(); } r.drop(old.id); } // the same player coming back
-            if (r.players.length >= MAX) { p.send({ t: "full" }); setTimeout(p.close, 500); return; } ids.set(p, r.next); r.add(m.who, k); Sound.pickup(); } else if (ids.has(p)) r.got(ids.get(p), m); },
-          leave: (p) => { const id = ids.get(p); ids.delete(p); if (id) r.drop(id); },
+            if (r.players.length >= MAX) { p.send({ t: "full" }); setTimeout(p.close, 500); return; } ids.set(p, r.next); r.add(m.who, k); Sound.pickup(); } else if (m.t === "quit") { const id = ids.get(p); ids.delete(p); if (id) r.drop(id); } else if (ids.has(p)) r.got(ids.get(p), m); },
+          leave: (p) => { const id = ids.get(p); ids.delete(p); if (!id) return; const stamp = r.away(id); if (stamp) setTimeout(() => r.expire(id, stamp), 25000); else r.drop(id); },
         });
         if (t !== busy) return h.close();
-        host = { ...h, kick: (id) => { for (const [p, x] of ids) if (x === id) { const k = r.players.find((y) => y.id === id)?.key; if (k) out.add(k); p.send({ t: "kick" }); setTimeout(p.close, 300); } } };
-        net = { send: (m) => r.got(1, m), close: () => { clearTimeout(r.timer); for (const p of ids.keys()) p.send({ t: "bye" }); setTimeout(h.close, 250); } }; r.add(who, key);
+        host = { ...h, kick: (id) => { if (![...ids.values()].includes(id)) return id === 1 ? 0 : r.drop(id); for (const [p, x] of ids) if (x === id) { const k = r.players.find((y) => y.id === id)?.key; if (k) out.add(k); p.send({ t: "kick" }); setTimeout(p.close, 300); } } };
+        net = { send: (m) => r.got(1, m), close: () => { clearTimeout(r.timer); for (const p of ids.keys()) p.send({ t: "bye" }); setTimeout(h.close, 250); } }; r.add(who, key); awake();
       } catch (e) { if (t === busy) { room = null; door("", why(e)); } }
     }
     async function join(code) {
       const t = ++busy; wait(tries ? "Reconnecting…" : "Joining…");
       try {
-        const l = await joinRoom(game.id, code, { data: (m) => { if (t === busy) take(m); }, leave: () => { if (t === busy) again(code); } });
-        if (t !== busy) return l.close(); net = l; host = { code }; l.send({ t: "hi", who, key });
-      } catch (e) { if (t === busy) { if (tries) again(code); else door(code, why(e)); } }
+        const l = await joinRoom(game.id, code, { data: (m) => { if (t === busy) take(m); }, leave: () => { if (t === busy) dropped(code); } });
+        if (t !== busy) return l.close(); net = mine(l); host = { code }; retried = false; l.send({ t: "hi", who, key }); awake();
+      } catch (e) {
+        if (t !== busy) return; if (tries) return again(code);
+        if (e.message !== "none" && !retried) { retried = true; return join(code); } // one quiet second try: the first can fail on slow Wi-Fi
+        retried = false; door(code, why(e));
+      }
     }
+    let retried = false;
+    /** Leaving on purpose says so first, so the host doesn't keep a place for someone who isn't coming back. */
+    const mine = (l) => ({ send: l.send, cut: l.close, close: () => { l.send({ t: "quit" }); setTimeout(l.close, 250); } });
+    /** The connection dropped. In a score match you keep playing while it reconnects in the background, and the host keeps your place. */
+    function dropped(code) {
+      if (M || !round || view?.phase !== "play") return again(code);
+      const t = ++busy; lost = true; net = { send() {}, close() {} }; bar();
+      const attempt = async (n) => {
+        if (t !== busy) return; if (n > 6) { if (game.running) game.stop(); return closed("The connection was lost."); }
+        try {
+          const l = await joinRoom(game.id, code, { data: (m) => { if (t === busy) take(m); }, leave: () => { if (t === busy) dropped(code); } });
+          if (t !== busy) return l.close(); net = mine(l); lost = false; sentV = -1; l.send({ t: "hi", who, key }); if (done) l.send({ t: "fin", round, v: live }); bar();
+        } catch { setTimeout(() => attempt(n + 1), 1200 * n); }
+      };
+      attempt(1);
+    }
+    /** Keeps the screen on while you're in a room, since a phone that goes to sleep drops out. */
+    async function awake() { if (wake || document.hidden || !navigator.wakeLock) return; try { const w = await navigator.wakeLock.request("screen"); if (!inRoom()) return void w.release(); wake = w; w.addEventListener("release", () => { if (wake === w) wake = null; }); } catch {} }
+    document.addEventListener("visibilitychange", () => { if (inRoom()) awake(); });
     /** The connection dropped: try to get back in a few times before giving up. */
     function again(code) {
       if (tries >= 4) return closed("The room closed."); if (game.running) game.stop(); const n = tries + 1; leave(true); tries = n; wait("Reconnecting…");
       const t = busy; setTimeout(() => { if (t === busy && tries === n) join(code); }, 1500 * n);
     }
     function leave(quiet) {
-      busy++; net?.close(); net = host = room = view = null; editing = false; reacts.clear(); round = 0; done = false; until = 0; clearInterval(count); board.hidden = true; M?.leave?.(); game.race = null;
+      busy++; net?.close(); net = host = room = view = null; editing = false; reacts.clear(); round = 0; done = false; until = 0; lost = false; wake?.release?.().catch(() => {}); wake = null; clearInterval(count); board.hidden = true; M?.leave?.(); game.race = null;
       if (oldLevel != null) { Settings.difficulty = oldLevel; oldLevel = null; game._syncBadge?.(); }
       if (!quiet) menu();
     }
@@ -275,28 +242,34 @@
       if (m.t === "kick") { closed("You were removed."); return; }
       if (m.t === "bye") { closed("The room closed."); return; }
       if (m.t === "re") { const id = int(m.id, 0, 1e6); reacts.set(id, { k: int(m.k, 0, REACT.length - 1), until: Date.now() + 3000 }); showReacts(); setTimeout(showReacts, 3050); return; }
-      if (m.t === "room") { const was = view?.phase; view = cleanView(m); me = view.you; if (tries && view.players.length) tries = 0; if (view.phase === "play" && view.left) until = Date.now() + view.left; if (view.phase === "play") editing = false; if (!editing) draw(was); }
+      if (m.t === "room") { const was = view?.phase; view = cleanView(m); me = view.you; if (tries && view.players.length) tries = 0; if (view.phase === "play" && view.left) until = Date.now() + view.left; if (view.phase === "play") editing = false;
+        if (view.phase === "play" && round && !view.players.find((p) => p.id === me)?.play) { if (game.running) game.stop(); game.race = null; round = 0; done = false; clearInterval(count); board.hidden = true; } // away too long: wait for the next match
+        if (!editing) draw(was); }
       if (m.t === "start") { editing = false; go(m); }
       if (M && round && m.t === "reveal") M.reveal((Array.isArray(m.rows) ? m.rows : []).slice(0, MAX).map((r) => ({ name: label(view.players.find((p) => p.id === r.id)), pic: pic(view.players.find((p) => p.id === r.id)), me: r.id === me, k: int(r.k, -1, 5), a: int(r.a, -1, 1e6), p: int(r.p, 0, 100) })), int(m.i, 0, 99), !!room);
       if (M && round && m.t === "next") M.next(int(m.i, 0, 99));
     }
     const label = (p) => (p ? esc(nameOf(p)) : "A player who left"), pic = (p) => (p ? P.picture(p.f) : "");
-    const rows = (list, o = {}) => `<ol class="on-list">${list.map((p, i) => `<li class="${p.id === me ? "me" : ""}">${o.rank ? `<i>${i && list[i - 1].v === p.v ? "=" : i + 1}</i>` : ""}${pic(p)}<span>${label(p)} <em data-re="${p.id}" aria-hidden="true"></em>${p.id === me ? " <small>(you)</small>" : ""}</span>${p.wins ? `<small>${p.wins} win${p.wins === 1 ? "" : "s"}</small>` : ""}${o.rank ? `<b>${fmt(p.v)}</b>` : ""}${o.kick && p.id !== me ? `<button type="button" class="btn sm ghost" data-kick="${p.id}" aria-label="Remove ${label(p)}">Remove</button>` : ""}</li>`).join("")}</ol>`;
+    const rows = (list, o = {}) => `<ol class="on-list">${list.map((p, i) => `<li class="${p.id === me ? "me" : ""}">${o.rank ? `<i>${i && list[i - 1].v === p.v ? "=" : i + 1}</i>` : ""}${pic(p)}<span>${label(p)} <em data-re="${p.id}" aria-hidden="true"></em>${p.id === me ? " <small>(you)</small>" : ""}</span>${p.away ? '<small class="on-away">Reconnecting…</small>' : o.ready && p.ready ? '<small class="on-ready">Ready ✓</small>' : ""}${p.wins ? `<small>${p.wins} win${p.wins === 1 ? "" : "s"}</small>` : ""}${o.rank ? `<b>${fmt(p.v)}</b>` : ""}${o.kick && p.id !== me ? `<button type="button" class="btn sm ghost" data-kick="${p.id}" aria-label="Remove ${label(p)}">Remove</button>` : ""}</li>`).join("")}</ol>`;
     function draw(was) {
       if (view.phase === "lobby") lobby();
       else if (view.phase === "play") { if (!round) late(); else { if (done && !M) waiting(); bar(); } }
       else if (was !== "results" || !game.overlayOpen()) results(); else results(true);
     }
+    /** Guests say when they're ready, so the host doesn't start while someone is still reading the rules. */
+    const isReady = () => !!view.players.find((p) => p.id === me)?.ready, sayReady = () => net?.send({ t: "rdy", on: !isReady() });
+    const readyBtn = () => `<button type="button" class="btn${isReady() ? "" : " primary"}" data-ready aria-pressed="${isReady()}">${isReady() ? "Ready ✓" : "I'm ready"}</button>`;
+    const readyText = () => { const g = view.players.filter((p) => p.id !== me), k = g.filter((p) => p.ready).length; return k === g.length ? "Everyone is ready." : `${k} of ${g.length} ready. You can start any time.`; };
     const url = () => `${location.href.split(/[?#]/)[0]}?room=${host.code}`;
     function lobby() {
       round = 0; done = false; board.hidden = true; if (!host) return;
       const mine = !!room, n = view.players.length;
       card(`<div class="on-two"><section class="on-box"><span class="kicker">Room code</span><h2 class="on-big" aria-label="Room code ${[...host.code].join(" ")}">${host.code}</h2>
-        ${mine ? `<p>Friends open ${esc(document.querySelector(".game-title h1")?.textContent || "this game")}, choose Play with friends, and type this code. Or send them the link.</p><div class="overlay-actions"><button type="button" class="btn sm" data-copy>Copy link</button><button type="button" class="btn sm" data-qr>QR code</button></div><div data-qrbox>${qr && window.QR ? `<div class="on-qr">${window.QR.svg(url(), "QR code that opens this room")}</div>` : ""}</div>
+        ${mine ? `<p>Friends open ${esc(document.querySelector(".game-title h1")?.textContent || "this game")}, choose Play with friends, and type this code. Or send them the link.</p><div class="overlay-actions">${navigator.share ? '<button type="button" class="btn sm" data-share-room>Send link</button>' : ""}<button type="button" class="btn sm" data-copy>Copy link</button><button type="button" class="btn sm" data-qr>QR code</button></div><div data-qrbox>${qr && window.QR ? `<div class="on-qr">${window.QR.svg(url(), "QR code that opens this room")}</div>` : ""}</div>
         <div class="on-set"><label>Difficulty <select data-lv>${LEVELS.map((l, i) => `<option value="${i}"${i === view.level ? " selected" : ""}>${l.label}</option>`).join("")}</select></label>${M ? "" : `<label>Time limit <select data-secs>${SECS.map((s) => `<option value="${s}"${s === view.secs ? " selected" : ""}>${s / 60} min</option>`).join("")}</select></label>`}</div>` : `<p>You're in! The player who made the room starts the match.</p><p class="on-fine">${LEVELS[view.level].label}${M ? "" : ` · ${view.secs / 60} minute limit`}</p>`}</section>
-        <section class="on-box"><h3>${n} of ${MAX} players</h3>${rows(view.players, { kick: mine })}${reactRow()}</section></div>
-        <div class="overlay-actions">${mine ? `<button type="button" class="btn primary" data-primary ${n < 2 ? "disabled" : ""}>${n < 2 ? "Waiting for a friend…" : "Start match"}</button>` : ""}<button type="button" class="btn" data-edit>Edit profile</button><button type="button" class="btn ghost" data-out>Leave</button></div>`, mine ? begin : null, "lobby").firstElementChild.classList.add("wide");
-      on("[data-edit]", editMe);
+        <section class="on-box"><h3>${n} of ${MAX} players</h3>${rows(view.players, { kick: mine, ready: true })}${mine && n > 1 ? `<p class="on-fine" role="status">${readyText()}</p>` : ""}${reactRow()}</section></div>
+        <div class="overlay-actions">${mine ? `<button type="button" class="btn primary" data-primary ${n < 2 ? "disabled" : ""}>${n < 2 ? "Waiting for a friend…" : "Start match"}</button>` : readyBtn()}<button type="button" class="btn" data-edit>Edit profile</button><button type="button" class="btn ghost" data-out>Leave</button></div>`, mine ? begin : null, "lobby").firstElementChild.classList.add("wide");
+      on("[data-edit]", editMe); on("[data-ready]", sayReady); on("[data-share-room]", () => navigator.share({ title: "Steel Surge Arcade", text: `Join my room: ${host.code}`, url: url() }).catch(() => {}));
       on("[data-out]", () => menu());
       on("[data-copy]", async (b) => { try { await navigator.clipboard.writeText(url()); b.textContent = "Copied!"; } catch { b.textContent = host.code; } });
       on("[data-qr]", async (b) => { b.disabled = true; try { if (!window.QR) await new Promise((ok, no) => document.head.append(Object.assign(document.createElement("script"), { src: "../assets/js/qr.js", onload: ok, onerror: no }))); const box = game.overlay.querySelector("[data-qrbox]"); qr = true; if (box) { box.innerHTML = `<div class="on-qr">${window.QR.svg(url(), "QR code that opens this room")}</div>`; game._fitOverlay(); } } catch { b.textContent = "Couldn't load"; } });
@@ -321,7 +294,7 @@
     function bar() {
       if (!view || !round || view.phase !== "play") { board.hidden = true; return; }
       board.hidden = false; const l = ranked(view.players.map((p) => (p.id === me && !M ? { ...p, v: Math.max(p.v, live) } : p)));
-      board.firstElementChild.innerHTML = `${M ? "" : `<span class="on-time">${clock(Math.max(0, Math.min(view.secs * 1000, until - Date.now())))}</span>`}${l.map((p) => `<span class="${p.id === me ? "me" : ""}${p.done ? " done" : ""}">${pic(p)}${label(p)} <em data-re="${p.id}" aria-hidden="true"></em><b>${fmt(p.v)}</b></span>`).join("")}`; showReacts();
+      board.firstElementChild.innerHTML = `${lost ? '<span class="on-lost" role="status">Reconnecting. Keep playing!</span>' : ""}${M ? "" : `<span class="on-time">${clock(Math.max(0, Math.min(view.secs * 1000, until - Date.now())))}</span>`}${l.map((p) => `<span class="${p.id === me ? "me" : ""}${p.done ? " done" : ""}${p.away ? " away" : ""}"${p.away ? ' title="Reconnecting"' : ""}>${pic(p)}${label(p)}${p.away ? " (reconnecting)" : ""} <em data-re="${p.id}" aria-hidden="true"></em><b>${fmt(p.v)}</b></span>`).join("")}`; showReacts();
     }
     function finish(v) { if (done || !round) return; done = true; live = Math.max(live, int(v, 0, 1e9)); net?.send({ t: "fin", round, v: M ? v : live }); }
     const waiting = () => { card(`<span class="kicker">Your score</span><div class="big-score" data-share>${fmt(live)}</div><p>Waiting for everyone to finish.</p>${rows(ranked(view.players), { rank: true })}${reactRow()}<div class="overlay-actions"><button type="button" class="btn ghost" data-out>Leave</button></div>`, null, "waiting"); on("[data-out]", () => menu()); };
@@ -329,9 +302,9 @@
       if (game.running) game.stop(); game.race = null; done = true; board.hidden = true; clearInterval(count); M?.leave?.(); const l = ranked(view.players), top = l.filter((p) => p.v > 0 && p.v === l[0].v), mine = l.find((p) => p.id === me), won = top.some((p) => p.id === me);
       if (!again && mine) won ? Sound.win() : Sound.select();
       if (mine && l.length > 1) window.SS?.trophy?.("team-up");
-      card(`<span class="kicker">Match over</span><h2>${!top.length ? "Nobody scored" : top.length > 1 ? (won ? "You tied for the win!" : "It's a tie!") : won ? "You win!" : `${label(top[0])} wins!`}</h2>${top.length === 1 ? P.picture(top[0].f, "big") : ""}${rows(l, { rank: true })}${reactRow()}
-        <div class="overlay-actions">${room ? `<button type="button" class="btn primary" data-primary ${view.players.length < 2 ? "disabled" : ""}>Play again</button><button type="button" class="btn" data-lobby>Change settings</button>` : ""}<button type="button" class="btn ghost" data-out>Leave</button></div>${room ? "" : '<p class="on-fine">The player who made the room can start another match.</p>'}`, room ? begin : null, "results");
-      on("[data-out]", () => menu()); on("[data-lobby]", () => room.lobby());
+      card(`<span class="kicker">Match over</span><h2>${!top.length ? "Nobody scored" : top.length > 1 ? (won ? "You tied for the win!" : "It's a tie!") : won ? "You win!" : `${label(top[0])} wins!`}</h2>${top.length === 1 ? P.picture(top[0].f, "big") : ""}${rows(l, { rank: true, ready: true })}${reactRow()}${room && view.players.length > 1 ? `<p class="on-fine" role="status">${readyText()}</p>` : ""}
+        <div class="overlay-actions">${room ? `<button type="button" class="btn primary" data-primary ${view.players.length < 2 ? "disabled" : ""}>Play again</button><button type="button" class="btn" data-lobby>Change settings</button>` : readyBtn()}<button type="button" class="btn ghost" data-out>Leave</button></div>${room ? "" : '<p class="on-fine">Want another? Tap “I\'m ready”. The player who made the room starts it.</p>'}`, room ? begin : null, "results");
+      on("[data-out]", () => menu()); on("[data-lobby]", () => room.lobby()); on("[data-ready]", sayReady);
     }
     /** Question games: don't wait forever for someone whose screen is off. */
     function arm(extra) { const r = room; clearTimeout(r.timer); r.timer = setTimeout(() => { if (room === r && r.phase === "play") r.reveal(); }, (M.secs() + extra) * 1000); }
@@ -346,7 +319,7 @@
       if (room) { if (room.dirty) { room.dirty = false; room.sync(); } if (now > room.end + 6000) room.finish(); }
       bar();
     }, 500);
-    addEventListener("pagehide", () => net?.close());
+    addEventListener("pagehide", () => (net?.cut || net?.close)?.()); // a refresh keeps your place, so it isn't a goodbye
 
     game.online = {
       open: () => door(), allowed, active: inRoom,

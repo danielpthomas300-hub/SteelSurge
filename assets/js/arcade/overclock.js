@@ -8,6 +8,7 @@
   const W = 960, H = 540, GROUND = 432, BOT = 50, CAM_X = 250, PX_PER_M = 40;
 
   const game = new Game({ id: "overclock", width: W, height: H });
+  game.modes = [["classic", "Classic", "Hold to boost, and let go to cool down."], ["nofans", "No Fans", "Your cooling fans are out. Only the blue vents cool you, so spend your heat carefully."]];
 
   game.padHelp = "Hold A to charge.";
   game.difficultyNote = "Higher levels heat up faster, cool down slower, and bring hazards sooner.";
@@ -16,7 +17,7 @@
 
   function newRun() {
     s = {
-      D: window.Arcade.diff(), x: 0, v: 0, heat: 0, stall: 0, dead: false, deadT: 0, score: 0, bonus: 0, t: 0, wheel: 0,
+      nofans: game.mode === "nofans", D: window.Arcade.diff(), x: 0, v: 0, heat: 0, stall: 0, dead: false, deadT: 0, score: 0, bonus: 0, t: 0, wheel: 0,
       hazards: [], zones: [], nextX: 700, warnT: 0, tutorial: !game.best(), hints: [], lastSlamSound: 0,
     };
     // Gentle, hand-placed opening so the first seconds teach the rules.
@@ -26,7 +27,7 @@
     addZone("vent", 1800, 180);
     s.nextX = 2250;
     if (s.tutorial) {
-      s.hints.push({ x: 200, text: "Hold to overclock →" }, { x: 380, text: "Vents cool you down" }, { x: 820, text: "Wait for the crusher to lift" }, { x: 1420, text: "Slip through while the laser is off" });
+      s.hints.push({ x: 200, text: "Hold to overclock →" }, { x: 380, text: s.nofans ? "Only vents cool you down" : "Vents cool you down" }, { x: 820, text: "Wait for the crusher to lift" }, { x: 1420, text: "Slip through while the laser is off" });
     }
   }
 
@@ -59,7 +60,7 @@
       } else {
         addHazard({ type: "laser", x, w: 16, P: 2.2, D: 0.42, phase: rand(0, 3) }); x += 16;
       }
-      if (Math.random() < lerp(0.35, 0.22, d)) { const gx = x + 120; addZone("vent", gx, 150); x = gx + 150; }
+      if (Math.random() < (s.nofans ? 0.7 : lerp(0.35, 0.22, d))) { const gx = x + 120; addZone("vent", gx, 150); x = gx + 150; }
       s.nextX = x + lerp(430, 270, d) + rand(0, 170);
     }
     s.hazards = s.hazards.filter((h) => h.x + h.w > s.x - CAM_X - 100);
@@ -100,7 +101,7 @@
     const vent = inZone("vent"), furnace = inZone("furnace");
     if (s.stall > 0) { s.stall -= dt; s.heat = Math.max(0.5, s.heat - dt * 0.35); if (s.stall <= 0) { s.heat = 0.5; Sound.tone({ f: 300, f2: 600, dur: 0.15, type: "triangle", vol: 0.1 }); } }
     else {
-      s.heat += (boosting ? 0.36 * s.D : -0.3 / s.D) * dt + (furnace ? 0.42 * s.D * dt : 0) - (vent ? 0.75 * dt : 0);
+      s.heat += (boosting ? 0.36 * s.D : s.nofans ? 0 : -0.3 / s.D) * dt + (furnace ? (s.nofans ? 0.2 : 0.42) * s.D * dt : 0) - (vent ? 0.75 * dt : 0);
       s.heat = clamp(s.heat, 0, 1);
       if (s.heat >= 1) overheat();
     }
@@ -128,6 +129,7 @@
       }
     }
     s.score = Math.floor(s.x / PX_PER_M) + s.bonus;
+    if (s.nofans && s.score >= 400) game.trophy("oc-mode");
     if (s.score >= 1000) game.trophy("oc-1000");
     if (s.D > 1.2 && s.score >= 750) game.trophy("oc-hard");
     if (s.D > 1.5 && s.score >= 500) game.trophy("oc-extreme");
@@ -156,7 +158,7 @@
     game.trophy("oc-first");
     const isRecord = game.submitBest(s.score, `${s.score.toLocaleString()} pts`);
     setTimeout(() => Sound.gameOver(), 800);
-    if (isRecord) { const b = game.best(); window.Arcade.store.set("ss-arcade-overclock", { ...b, dist: meters }); }
+    if (isRecord) { const b = game.best(); window.Arcade.store.set(`ss-arcade-${game.bestKey}`, { ...b, dist: meters }); }
     const reason = h.type === "crusher" ? "Flattened by a crusher." : "Zapped by a laser gate.";
     setTimeout(() => {
       game.stop();

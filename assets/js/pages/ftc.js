@@ -23,6 +23,13 @@
       const cacheKey = `ss-ftc-live-${dayKey(days[0])}`;
       let data = null;
       try { const c0 = JSON.parse(sessionStorage.getItem(cacheKey)); if (c0 && Date.now() - c0.at < 600000) data = c0; } catch {}
+      // In the busy part of the season the strip is tall, so hold its space while it loads
+      // (otherwise the page jumps when it appears). Off-season it's short, so just wait.
+      const busy = [9, 10, 11, 0, 1, 2, 3].includes(days[0].getMonth());
+      if (!data && busy) {
+        host.innerHTML = `<div class="ftc-live-head"><span class="ftc-live-dot" aria-hidden="true"></span><h3>FTC around the world</h3><small>Loading live events from FTCScout…</small></div>`;
+        host.classList.add("is-loading"); host.hidden = false;
+      }
       if (!data) {
         const fields = "season code name type start end location { city state country }";
         const q = `{ teams: activeTeamsCount(season:${season}) matches: matchesPlayedCount(season:${season}) ${days.map((d, i) => `d${i}: eventsOnDate(date:"${dayKey(d)}T12:00:00Z") { ${fields} }`).join(" ")} }`;
@@ -31,7 +38,7 @@
           if (!j?.data) throw new Error("no data");
           data = { at: Date.now(), teams: j.data.teams, matches: j.data.matches, days: days.map((d, i) => ({ day: dayKey(d), events: (j.data[`d${i}`] || []).filter((e) => e.type !== "Practice") })) };
           try { sessionStorage.setItem(cacheKey, JSON.stringify(data)); } catch {}
-        } catch { return; }
+        } catch { host.hidden = true; host.classList.remove("is-loading"); return; }
       }
       draw(data, season);
     }
@@ -55,7 +62,7 @@
           <div class="ftc-live-foot">${busiest && busiest !== show && busiest.events.length > list.length ? `<span>Busiest day this week: <b>${esc(label(busiest.day))}</b>, ${busiest.events.length} events</span>` : ""}
           ${list.length > 8 ? `<a class="link-arrow" href="https://ftcscout.org/events/${season}" target="_blank" rel="noopener">See all ${list.length} on FTCScout ${ICON.arrow}</a>` : ""}</div>
         </div>` : `<p class="muted ftc-live-quiet">No FTC events in the next week. Most events run on Saturdays from November to March.</p>`}`;
-      host.hidden = false;
+      host.classList.remove("is-loading"); host.hidden = false;
     }
   }
 

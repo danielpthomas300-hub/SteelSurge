@@ -6,6 +6,7 @@
 .mt-tab svg { width: 22px; height: 22px; flex: none; color: var(--surge); }
 .mt-tab b { display: block; font: 700 16px/1.2 var(--font-display); }
 .mt-tab small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.mt-tab:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .mt-tab:hover { border-color: var(--line-2); }
 .mt-tab[aria-selected="true"] { border-color: var(--surge); box-shadow: 0 0 0 1px var(--surge) inset; background: linear-gradient(135deg, var(--surge-soft), transparent 70%), var(--surface); }
 .mt-tab:focus-visible { outline: 3px solid var(--surge-2); outline-offset: 3px; }

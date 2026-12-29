@@ -17,7 +17,20 @@
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const S = Object.assign({ last: null, notes: {}, picks: {}, weights: { auto: 1, dc: 1, notes: 1, cons: 0.5 }, view: "teams", onlyOurs: true, sort: ["opr", -1], captains: 4 }, load());
   S.weights.cons ??= 0.5; S.captains ??= 4;
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  /* Notes and crossed-off picks remember when they changed, so a team room (team-room.js) can keep them the same on every device. */
+  const RM = window.RoomModel, TR = window.TeamRoom, ledgers = {}, ledger = (key) => (ledgers[key] ||= new RM.Ledger(S.led?.[key])), flat = (key) => RM.Notes.flat(S.notes[key], S.picks[key]);
+  const roomKey = () => (TR?.scope?.ev ? `${TR.scope.y}:${TR.scope.ev}` : "");
+  function noteChanges(key) { if (!RM || !key) return; const first = !S.led?.[key], keys = ledger(key).scan(flat(key), Date.now(), first); (S.led ||= {})[key] = ledger(key).m; if (keys.length && key === roomKey()) TR.changed("notes", keys); }
+  const save = () => { if (ev) noteChanges(evKey()); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  TR?.register("notes", {
+    have() { const k = roomKey(); if (!k) return []; noteChanges(k); return ledger(k).have(); }, get(keys) { const k = roomKey(); return k ? ledger(k).get(keys, flat(k)) : []; },
+    put(items) {
+      const key = roomKey(); if (!key) return []; noteChanges(key); const L = ledger(key), notes = (S.notes[key] ||= {}), picks = (S.picks[key] ||= {}), now = flat(key);
+      const got = items.filter((q) => { const v = RM.Notes.clean(q.k, q.x); if (v === undefined || !L.wants(q.k, q.at, v)) return false; const keep = /\.text$/.test(q.k) && L.unshared(q.k) ? RM.both(v, now[q.k]) : v; q.x = v; L.took(q.k, q.at, v); RM.Notes.set(notes, picks, q.k, keep); return true; });
+      if (got.length) { noteChanges(key); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} if (ev && evKey() === key) { const f = document.activeElement; if (started && !$("[data-dialog]", host)?.open && !(host.contains(f) && f.matches("input, textarea, select"))) draw(); tell(); } }
+      return got;
+    },
+  });
   const now = new Date(), CUR = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   const seasonLabel = (y) => `${y}–${String(y + 1).slice(2)}`;
   const toast = (m) => window.SS?.toast?.(m);
@@ -36,9 +49,17 @@
   };
 
   /* ---------------- Tabs on the Match tools page ---------------- */
-  let tabs = $$(".mt-tab"); const panels = { calc: $("#mt-calc"), scout: $("#mt-scout"), sheet: $("#mt-sheet"), port: $("#mt-port"), bot: $("#mt-bot") };
-  const HASH = { scout: "#scout", sheet: "#sheets", port: "#portfolio", bot: "#robot" };
+  let tabs = $$(".mt-tab"); const panels = { calc: $("#mt-calc"), time: $("#mt-time"), day: $("#mt-day"), scout: $("#mt-scout"), sheet: $("#mt-sheet"), port: $("#mt-port"), bot: $("#mt-bot") };
+  const HASH = { time: "#timer", day: "#day", scout: "#scout", sheet: "#sheets", port: "#portfolio", bot: "#robot" };
   let started = false;
+  /* The Event day page (event-day.js) shows the event that's open here. It hears "scout:event" whenever that changes. */
+  const tell = () => document.dispatchEvent(new CustomEvent("scout:event"));
+  const EventScout = window.EventScout = {
+    off: false, busy: false, error: "", get event() { return ev; }, get team() { return team; },
+    last: () => (S.last ? { y: S.last.season, ev: S.last.code, name: ev && ev.code === S.last.code ? ev.name : S.last.name || "" } : null), begin() { if (!started && !this.off) { started = true; this.busy = true; start(); } }, open: (season, code) => { started = true; return open(season, code); }, refresh: () => refresh(), leave() { S.last = null; save(); picker(); },
+    brief: (m) => briefOf(m), sheets: (n) => mySheets(n), label: (m) => matchLabel(m),
+    showTeam(n) { S.view = "teams"; setTab("scout"); draw(); teamDialog(n); }, showBrief() { S.view = "brief"; S.briefMatch = ""; setTab("scout"); draw(); $(".mt-tabs")?.scrollIntoView({ block: "start" }); },
+  };
   function setTab(t, push = true) {
     if (!panels[t]) t = "calc";
     tabs.forEach((b) => { const on = b.dataset.mt === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
@@ -53,10 +74,10 @@
     const c = e.detail; if (!c) return;
     if (window.SS?.controls?.(c).scouting === false) {
       for (const k of ["scout", "sheet"]) { $(`#mt-tab-${k}`)?.remove(); panels[k]?.remove(); delete panels[k]; } tabs = $$(".mt-tabs .mt-tab");
-      if (!/^#(portfolio|robot)/.test(location.hash)) setTab("calc", false);
+      EventScout.off = true; tell(); if (!/^#(portfolio|robot|timer|day)/.test(location.hash)) setTab("calc", false);
     }
   });
-  const fromHash = () => { const h = location.hash, t = /^#scout/.test(h) ? "scout" : /^#(sheets|planner)/.test(h) ? "sheet" : /^#portfolio/.test(h) ? "port" : /^#robot/.test(h) ? "bot" : ""; if (t) setTab(t, false); };
+  const fromHash = () => { const h = location.hash, t = /^#timer/.test(h) ? "time" : /^#day/.test(h) ? "day" : /^#scout/.test(h) ? "scout" : /^#(sheets|planner)/.test(h) ? "sheet" : /^#portfolio/.test(h) ? "port" : /^#robot/.test(h) ? "bot" : ""; if (t) setTab(t, false); };
   fromHash(); addEventListener("hashchange", fromHash);
 
   /* ---------------- Data from FTCScout ---------------- */
@@ -114,7 +135,7 @@
     if (S.last) open(S.last.season, S.last.code, true); else picker();
   }
   async function picker(err = "") {
-    clearInterval(refreshTimer);
+    clearInterval(refreshTimer); ev = null; EventScout.busy = false; EventScout.error = err; tell();
     host.innerHTML = `
       <div class="sc-card sc-pick">
         <h2>Pick an event</h2>
@@ -126,7 +147,7 @@
           <button class="btn primary" type="submit">Load event</button>
         </form>
         <p class="sc-err" aria-live="polite">${esc(err)}</p>
-        <p class="fine">Find codes on <a href="https://ftcscout.org/events" target="_blank" rel="noopener">ftcscout.org/events</a>. Stats come from FTCScout; notes are saved on this device only.</p>
+        <p class="fine">Find codes on <a href="https://ftcscout.org/events" target="_blank" rel="noopener">ftcscout.org/events</a>. Stats come from FTCScout; notes are saved on this device, and shared only if you join a team room or send them.</p>
       </div>`;
     $("[data-form]", host).addEventListener("submit", (e) => { e.preventDefault(); const f = new FormData(e.target); open(Number(f.get("season")), String(f.get("code")).trim()); });
     try {
@@ -136,6 +157,7 @@
     } catch { const box = $("[data-ours]", host); if (box) box.innerHTML = `<span class="muted">Couldn't reach FTCScout for the team's events. You can still type a code.</span>`; }
   }
   async function open(season, code, quiet = false) {
+    ev = null; EventScout.busy = true; EventScout.error = ""; tell();
     host.innerHTML = `<div class="sc-card sc-loading"><span class="sc-spin"></span> Loading ${esc(code.toUpperCase())} from FTCScout…</div>`;
     const cacheKey = `ss-scout-cache:${season}:${code.toUpperCase()}`;
     try {
@@ -146,7 +168,7 @@
       if (cached) { ev = cached; ev.offline = true; }
       else { if (quiet) S.last = null; save(); return picker(e.message || "Couldn't load that event."); }
     }
-    S.last = { season: ev.season, code: ev.code }; save();
+    S.last = { season: ev.season, code: ev.code, name: ev.name }; save();
     draw();
     clearInterval(refreshTimer);
     const today = new Date().toISOString().slice(0, 10);
@@ -158,6 +180,7 @@
   }
 
   function draw() {
+    EventScout.busy = false; tell();
     const ours = ev.teams.some((t) => t.n === team), seasonSrc = ev.teams.some((t) => t.src === "season"), anyEvent = ev.teams.some((t) => t.src === "event");
     host.innerHTML = `
       <div class="sc-card sc-head">
@@ -335,21 +358,13 @@
      the team's notes), the predicted score and win chance, and plain-language callouts. */
   const matchLabel = (m) => (m.level === "Quals" ? `Q${m.n}` : `${m.level === "DoubleElim" || m.level === "Playoffs" ? "Playoff" : m.level} ${m.series || m.n}`);
   const matchKey = (m) => `${m.level}-${m.n}-${m.series || 0}`;
-  function viewBrief() {
-    const body = $("[data-body]", host);
-    const mine = ev.matches.filter((m) => m.red.includes(team) || m.blue.includes(team));
-    const upcoming = mine.filter((m) => m.rs == null || m.bs == null);
-    if (!mine.length) { body.innerHTML = `<div class="sc-card sc-empty">Our match schedule isn't posted yet. It usually appears on FTCScout the morning of the event. Press Refresh then.</div>`; return; }
-    if (!upcoming.length) { body.innerHTML = `<div class="sc-card sc-empty">All of Steel Surge's matches here have been played. See <b>Our matches</b> for results, or <b>Pick list</b> for alliance selection.</div>`; return; }
-    const m = upcoming.find((x) => matchKey(x) === S.briefMatch) || upcoming[0];
+  /** Everything the briefing says about one of our matches (also used by the Event day page). */
+  function briefOf(m) {
     const tOf = (n) => ev.teams.find((t) => t.n === n) || { n, name: "", opr: 0 };
     const noteOf = (n) => S.notes[evKey()]?.[n] || {};
     const usRed = m.red.includes(team), our = usRed ? m.red : m.blue, opp = usRed ? m.blue : m.red, partners = our.filter((n) => n !== team);
     const cons = consAll(), A = ScoutModel.alliance(our, oprOf, cons), B = ScoutModel.alliance(opp, oprOf, cons), pWin = ScoutModel.winChance(A, B);
     const sum = (side, k) => side.reduce((s, n) => s + (tOf(n)[k] ?? 0), 0), pc = (v) => `${Math.round(v * 100)}%`;
-    // When
-    let when = "";
-    if (m.time) { const t = new Date(m.time), mins = Math.round((t - Date.now()) / 60000); when = `${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${mins > 0 && mins < 600 ? ` · in about ${mins < 60 ? `${mins} min` : `${Math.round(mins / 6) / 10} h`}` : mins <= 0 && mins > -90 ? " · scheduled now (events often run late)" : ""}`; }
     // Callouts, most useful first
     const tips = [];
     tips.push(pWin >= 0.65 ? ["good", `We're favored: about a ${pc(pWin)} chance to win, predicted ${Math.round(A.mean)} to ${Math.round(B.mean)}.`] : pWin <= 0.35 ? ["bad", `They're favored: about a ${pc(pWin)} chance for us, predicted ${Math.round(A.mean)} to ${Math.round(B.mean)}. A clean match and no penalties matter most.`] : ["mid", `Close match: about ${pc(pWin)} for us, predicted ${Math.round(A.mean)} to ${Math.round(B.mean)}. Endgame and penalties could decide it.`]);
@@ -374,6 +389,19 @@
     }
     const k = m.level === "Quals" ? project(S.captains).keys.find((x) => matchKey(x.m) === matchKey(m)) : null;
     if (k && k.ifWin != null && k.ifLoss != null && k.ifWin - k.ifLoss >= 0.08) tips.push(["info", `This one matters: our chance to be a top-${S.captains} captain is about ${pc(k.ifWin)} if we win and ${pc(k.ifLoss)} if we lose.`]);
+    return { tOf, noteOf, cons, usRed, our, opp, partners, A, B, pWin, tips };
+  }
+  function viewBrief() {
+    const body = $("[data-body]", host);
+    const mine = ev.matches.filter((m) => m.red.includes(team) || m.blue.includes(team));
+    const upcoming = mine.filter((m) => m.rs == null || m.bs == null);
+    if (!mine.length) { body.innerHTML = `<div class="sc-card sc-empty">Our match schedule isn't posted yet. It usually appears on FTCScout the morning of the event. Press Refresh then.</div>`; return; }
+    if (!upcoming.length) { body.innerHTML = `<div class="sc-card sc-empty">All of Steel Surge's matches here have been played. See <b>Our matches</b> for results, or <b>Pick list</b> for alliance selection.</div>`; return; }
+    const m = upcoming.find((x) => matchKey(x) === S.briefMatch) || upcoming[0];
+    const { tOf, noteOf, cons, usRed, our, opp, A, B, pWin, tips } = briefOf(m), pc = (v) => `${Math.round(v * 100)}%`;
+    // When
+    let when = "";
+    if (m.time) { const t = new Date(m.time), mins = Math.round((t - Date.now()) / 60000); when = `${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${mins > 0 && mins < 600 ? ` · in about ${mins < 60 ? `${mins} min` : `${Math.round(mins / 6) / 10} h`}` : mins <= 0 && mins > -90 ? " · scheduled now (events often run late)" : ""}`; }
     // Team cards
     const card = (n, side) => {
       const t = tOf(n), nt = noteOf(n), c = cons.get(n);

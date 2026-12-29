@@ -1,12 +1,14 @@
 /* ==========================================================================
-   KILOVOLT — a daily FTC trivia game.
+   KILOVOLT — a daily trivia game about FTC, engineering, and science.
    Seven prompts ("Name an FTC team from Ohio", "Name a game element from
-   SKYSTONE"). Any right answer scores, but the less obvious it is, the more
+   SKYSTONE", "Name a kind of engineer", "Name a country in Africa"). List Rush:
+   name as much of one list as you can before time runs out. Short Circuit,
+   A to Z, and Pass and Play are in kilovolt-modes.js. Any right answer scores, but the less obvious it is, the more
    charge it's worth:
    Spark → Static → Current → Voltage → Overload → Full Surge.
    Team data: content/teams.json (every FTC team since 2019, from FTCScout),
    refreshed automatically once a week. Everything else (game elements,
-   awards, robot parts…): assets/js/arcade/kilovolt-facts.js.
+   awards, robot parts, science, inventors…): assets/js/arcade/kilovolt-facts.js and kilovolt-more.js.
    ========================================================================== */
 (() => {
   "use strict";
@@ -59,7 +61,10 @@
 
   /* ---------------- Data ---------------- */
   let TEAMS = [], BY_NUM = new Map(), INDEX = new Map(), CATS = [], META = null;
-  const { norm, key1, key2, words, fkey, answerKeys, nearest, matchList } = window.KilovoltMatch; // kilovolt-match.js
+  const { norm, key1, key2, words, fkey, readList, nearest, matchList } = window.KilovoltMatch; // kilovolt-match.js
+
+  /** A team's name in plain letters, worked out once (the prompts below look at it many times for thousands of teams). */
+  const plain = (t) => (t.plain ??= norm(t.name));
 
   async function loadData() {
     const res = await fetch("../content/teams.json", { cache: "no-cache" });
@@ -78,20 +83,18 @@
   const teamContent = () => window.SS?.content ? Promise.resolve(window.SS.content) : new Promise((r) => { document.addEventListener("ss:ready", (e) => r(e.detail), { once: true }); setTimeout(() => r(window.SS?.content || null), 4000); });
   /** Prompts the team writes in the Team editor (Site → Kilovolt prompts). Unlimited and Practice only. */
   const teamPrompts = (c) => (c?.kilovolt || []).filter((p) => String(p.prompt || "").trim() && (p.answers || []).some((a) => String(a).trim()))
-    .map((p, i) => ({ id: `team-${i}`, type: "ftc", own: true, text: String(p.prompt).trim(), items: p.answers.map((a) => String(a).replace(/\|/g, "/").trim()).filter(Boolean).join("|") }));
+    .map((p, i) => ({ id: `team-${i}`, type: "ftc", own: true, text: String(p.prompt).trim(), items: p.answers.map((a) => String(a).replace(/\|/g, "/").replace(/=/g, " ").trim()).filter(Boolean).join("|") }));
 
   /* ---------------- FTC knowledge prompts (kilovolt-facts.js) ---------------- */
   // Answers are compared without capitals, spaces, punctuation, "the", or plural endings (kilovolt-match.js)
   const FACT_ALL = new Map();
+  /** Lists that need no FTC knowledge: science and engineering ("stem") and everything else ("gen"). */
+  const wide = (c) => c.type === "stem" || c.type === "gen";
   function buildFacts(list) {
     for (const f of list || []) {
-      const seen = new Set(), items = [];
-      f.items.split("|").map((n) => n.trim()).filter(Boolean).forEach((name) => {
-        // "Tank" counts for "Tank drive", "Inspire" for "Inspire Award", "Color" for "Color sensor"…
-        const keys = answerKeys(name).filter((k) => !seen.has(k));
-        if (!keys.length) return; keys.forEach((k) => seen.add(k)); items.push({ name, rank: items.length, keys });
-      });
-      const cat = { type: f.type, id: f.id, text: f.text, season: f.season || "", facts: true, own: !!f.own, items, valid: items, test: () => false };
+      // "Tank" counts for "Tank drive", "Inspire" for "Inspire Award", "Color" for "Color sensor"…
+      const items = readList(f.items);
+      const cat = { type: f.type, id: f.id, topic: f.topic, text: f.text, season: f.season || "", facts: true, own: !!f.own, items, valid: items, test: () => false };
       for (const it of items) for (const k of it.keys) { if (!FACT_ALL.has(k)) FACT_ALL.set(k, []); FACT_ALL.get(k).push({ it, cat }); }
       CATS.push(cat);
     }
@@ -103,7 +106,8 @@
     const k = fkey(raw); if (!k) return null;
     const m = matchList(cat.items, raw);
     if (m) return m.ambiguous ? m : { item: m.item, fits: true, fuzzy: m.fuzzy };
-    const other = (FACT_ALL.get(k) || []).find((x) => x.cat !== cat);
+    // Real, but from the wrong list. Not used for science and general knowledge, where a list can't hold every right answer: those say "try another".
+    const other = wide(cat) ? null : (FACT_ALL.get(k) || []).find((x) => x.cat !== cat && !wide(x.cat));
     return other ? { item: other.it, fits: false, cat: other.cat } : null;
   }
 
@@ -130,8 +134,8 @@
       { id: "sp-the", text: "Name an FTC team whose name starts with “The”.", test: (t) => /^the\b/i.test(t.name.trim()) },
       { id: "sp-digit", text: "Name an FTC team with a number in its name.", test: (t) => /\d/.test(t.name) },
       { id: "sp-vet", text: "Name an FTC team that has competed in every season since 2019–20.", test: (t) => t.seasons >= META.season - 2019 + 1 },
-      { id: "sp-one", text: "Name an FTC team with a one-word name.", test: (t) => norm(t.name).split(" ").length === 1 },
-      { id: "sp-long", text: "Name an FTC team with a name of five or more words.", test: (t) => norm(t.name).split(" ").length >= 5 },
+      { id: "sp-one", text: "Name an FTC team with a one-word name.", test: (t) => plain(t).split(" ").length === 1 },
+      { id: "sp-long", text: "Name an FTC team with a name of five or more words.", test: (t) => plain(t).split(" ").length >= 5 },
       { id: "sp-intl", text: "Name an FTC team from outside the United States.", test: (t) => t.country && t.country !== "USA" },
       { id: "sp-old", text: "Name an FTC team that has been around since 2012 or earlier.", test: (t) => t.rookie && t.rookie <= 2012 },
       { id: "sp-new", text: `Name an FTC team in its first or second season (rookie year ${seasonName(META.season - 1)} or later).`, test: (t) => t.rookie >= META.season - 1 },
@@ -159,7 +163,7 @@
     for (const st of bigStates) {
       const combos = [
         [`that started in ${seasonName(2020)} or later`, (t) => t.rookie >= 2020], [`that started before ${seasonName(2015)}`, (t) => t.rookie && t.rookie < 2015],
-        ["that has competed in 5 or more seasons since 2019", (t) => t.seasons >= 5], ["with a one-word name", (t) => norm(t.name).split(" ").length === 1],
+        ["that has competed in 5 or more seasons since 2019", (t) => t.seasons >= 5], ["with a one-word name", (t) => plain(t).split(" ").length === 1],
       ];
       combos.forEach(([txt, f], i) => { const test = (t) => t.country === "USA" && t.state === st && f(t); if (TEAMS.filter(test).length >= 35) cats.push({ type: "combo", id: `combo-${st}-${i}`, text: `Name an FTC team from ${US[st]} ${txt}.`, test }); });
     }
@@ -167,18 +171,18 @@
 
     // First letters
     for (const L of "ABCDEFGHIJKLMNOPRSTVWXYZ") {
-      const test = (t) => { const w = norm(t.name).split(" ").filter((x) => x !== "the"); return (w[0] || "")[0] === L.toLowerCase(); };
+      const test = (t) => { const w = plain(t).split(" ").filter((x) => x !== "the"); return (w[0] || "")[0] === L.toLowerCase(); };
       if (TEAMS.filter(test).length >= 40) cats.push({ type: "letter", id: `l-${L}`, text: `Name an FTC team whose name starts with the letter ${L} (not counting “The”).`, test });
     }
 
     // Name styles
     const styles = [
-      ["st-two", "Name an FTC team with a name of exactly two words.", (t) => norm(t.name).split(" ").length === 2],
-      ["st-three", "Name an FTC team with a name of exactly three words.", (t) => norm(t.name).split(" ").length === 3],
+      ["st-two", "Name an FTC team with a name of exactly two words.", (t) => plain(t).split(" ").length === 2],
+      ["st-three", "Name an FTC team with a name of exactly three words.", (t) => plain(t).split(" ").length === 3],
       ["st-short", "Name an FTC team whose name is 5 letters or fewer (not counting spaces).", (t) => key1(t.name).length <= 5],
       ["st-long", "Name an FTC team whose name has 25 or more letters.", (t) => key1(t.name).length >= 25],
       ["st-caps", "Name an FTC team whose name is written in ALL CAPS.", (t) => /[A-Z]{3,}/.test(t.name) && t.name === t.name.toUpperCase()],
-      ["st-allit", "Name an FTC team with an alliterative name, where every word starts with the same letter (like “Robo Rangers”).", (t) => { const w = norm(t.name).split(" ").filter((x) => x.length > 1 && !["the", "of", "and"].includes(x)); return w.length >= 2 && w.every((x) => x[0] === w[0][0]); }],
+      ["st-allit", "Name an FTC team with an alliterative name, where every word starts with the same letter (like “Robo Rangers”).", (t) => { const w = plain(t).split(" ").filter((x) => x.length > 1 && !["the", "of", "and"].includes(x)); return w.length >= 2 && w.every((x) => x[0] === w[0][0]); }],
       ["st-hyphen", "Name an FTC team with a hyphen (-) in its name.", (t) => /\w-\w/.test(t.name)],
       ["st-punct", "Name an FTC team with an exclamation point, question mark, or period in its name.", (t) => /[!?.]/.test(t.name)],
       ["st-robotics", "Name an FTC team whose name ends with the word “Robotics”.", (t) => /robotics\s*$/i.test(t.name)],
@@ -233,9 +237,9 @@
     const r = rng(seed), used = new Set(), out = [];
     const shuffled = PLAN.slice().sort(() => r() - 0.5), plan = [];
     for (const t of shuffled) if (!plan.includes(t) && CATS.some((c) => c.type === t)) plan.push(t);
-    // Five team prompts, plus one about an FTC game and one about FTC in general, in a random order
-    plan.length = Math.min(plan.length, ROUND - 2);
-    for (const t of ["game", "ftc"]) if (CATS.some((c) => c.type === t)) plan.splice(Math.floor(r() * (plan.length + 1)), 0, t);
+    // Three team prompts, plus one each about an FTC game, FTC in general, science or engineering, and general knowledge, in a random order
+    plan.length = Math.min(plan.length, ROUND - 4);
+    for (const t of ["game", "ftc", "stem", "gen"]) if (CATS.some((c) => c.type === t)) plan.splice(Math.floor(r() * (plan.length + 1)), 0, t);
     for (const type of plan) {
       let pool = CATS.filter((c) => c.type === type && !c.own && !used.has(c.id));
       if (!pool.length) pool = CATS.filter((c) => !c.own && !used.has(c.id));
@@ -253,21 +257,33 @@
     ["events", "Awards & events", "Awards, events, match words, values"],
     ["robots", "Robot parts & tools", "Mechanisms, sensors, CAD, suppliers"],
     ["code", "Code & autonomous", "Tools, Java, autonomous methods"],
+    ["build", "Engineering", "Tools, materials, gears, bridges, 3D printing"],
+    ["science", "Science & space", "Elements, circuits, forces, spacecraft"],
+    ["math", "Math & computing", "Shapes, coding languages, algorithms"],
+    ["people", "People & inventions", "Scientists, astronauts, famous robots"],
+    ["world", "The world", "Countries, capitals, states, rivers, landmarks"],
+    ["nature", "Animals & nature", "Animals, plants, weather, rocks, the body"],
+    ["culture", "Food, music & sports", "Food, teams, games, movies, books, myths"],
+    ["past", "History", "Presidents, explorers, empires, old tech"],
+    ["everyday", "Everyday things", "Kitchen, school, jobs, cars, holidays"],
     ["ours", "Steel Surge trivia", "Questions written by our team"],
   ];
   const TYPE_TOPIC = { place: "places", country: "places", region: "places", city: "places", combo: "places", word: "names", theme: "names", letter: "names", style: "names", rookie: "history", number: "history", special: "history" };
-  const FACT_TOPIC = { "f-games": "games", "f-oldgames": "games", "g-ball": "games", "g-hang": "games", "f-awards": "events", "f-events": "events", "f-judging": "events", "f-programs": "events", "f-match": "events", "f-parts": "robots", "f-drive": "robots", "f-elec": "robots", "f-cad": "robots", "f-brands": "robots", "f-code": "code", "f-sdk": "code", "f-auto": "code" };
-  const topicOf = (c) => (c.own ? "ours" : c.facts ? FACT_TOPIC[c.id] || (c.type === "game" ? "seasons" : "events") : TYPE_TOPIC[c.type] || "history");
-  const MIXES = [["mixed", "Mixed", "Mostly teams, plus two FTC knowledge prompts in every seven."], ["teams", "Teams only", "Every prompt asks for a real FTC team."], ["ftc", "FTC knowledge", "Game elements, game names, awards, parts, and code. No teams."], ["old", "Old games", "Game elements and game names from past FTC seasons."]];
+  const FACT_TOPIC = { "f-games": "games", "f-oldgames": "games", "g-ball": "games", "g-hang": "games", "f-awards": "events", "f-events": "events", "f-judging": "events", "f-programs": "events", "f-match": "events", "f-frc": "games", "f-fll": "games", "f-subteams": "events", "f-parts": "robots", "f-drive": "robots", "f-elec": "robots", "f-cad": "robots", "f-brands": "robots", "f-code": "code", "f-sdk": "code", "f-auto": "code", "f-pit": "events", "f-wrong": "robots", "f-outreach": "events", "f-portfolio": "events", "f-revparts": "robots", "f-botverbs": "robots" };
+  const topicOf = (c) => (c.own ? "ours" : c.topic ? c.topic : c.facts ? FACT_TOPIC[c.id] || (c.type === "game" ? "seasons" : "events") : TYPE_TOPIC[c.type] || "history");
+  const MIXES = [["mixed", "Mixed", "FTC teams, plus four other prompts in every seven."], ["teams", "Teams only", "Every prompt asks for a real FTC team."], ["ftc", "FTC knowledge", "Game elements, game names, awards, parts, and code. No teams."], ["stem", "Science & engineering", "Building, science, space, math, coding, and famous people. No FTC needed."], ["gen", "General knowledge", "The world, nature, food, music, sports, history, and everyday things. No FTC needed."], ["old", "Old games", "Game elements and game names from past FTC seasons."]];
   const LENGTHS = [5, 7, 10, 15, 0]; // 0 = Endless: prompts keep coming until your third miss
   const LIVES = 3;
+  const NEW_TOPICS = [["build", "science", "math", "people"], ["world", "nature", "culture", "past", "everyday"]]; // added in version 2, then version 3
   const STANDARD = { length: 7, mix: "mixed", topics: TOPICS.map(([k]) => k), shaped: true, timer: true, noRepeat: true };
-  const opts = (() => { const o = { ...STANDARD, ...(store.get("ss-kilovolt-opts", {}) || {}) }; if (!LENGTHS.includes(o.length)) o.length = 7; if (!MIXES.some(([k]) => k === o.mix)) o.mix = "mixed"; if (!Array.isArray(o.topics)) o.topics = STANDARD.topics.slice(); return o; })();
+  const opts = (() => { const was = store.get("ss-kilovolt-opts", null), o = { ...STANDARD, ...(was || {}) };
+    if (was && Array.isArray(o.topics)) o.topics = [...new Set([...o.topics, ...NEW_TOPICS.slice(Math.max(0, (was.v || 1) - 1)).flat()])]; // topics added after these settings were saved start switched on
+    o.v = 3; if (!LENGTHS.includes(o.length)) o.length = 7; if (!MIXES.some(([k]) => k === o.mix)) o.mix = "mixed"; if (!Array.isArray(o.topics)) o.topics = STANDARD.topics.slice(); return o; })();
   const saveOpts = () => store.set("ss-kilovolt-opts", opts);
   /** Standard rounds count toward your best score; custom ones don't. */
   const isStandard = () => opts.length === 7 && opts.mix === "mixed" && opts.timer && STANDARD.topics.every((k) => opts.topics.includes(k));
   const optsLabel = (o) => [o.length ? `${o.length} prompts` : "Endless", MIXES.find(([k]) => k === o.mix)[1], o.topics.length < TOPICS.length ? `${o.topics.length} of ${TOPICS.length} topics` : "", o.timer ? "" : "no timer"].filter(Boolean).join(" · ");
-  const inMix = (c, mix = opts.mix) => (mix === "teams" ? !c.facts : mix === "ftc" ? !!c.facts : mix === "old" ? !!c.facts && ["seasons", "games"].includes(topicOf(c)) : true);
+  const inMix = (c, mix = opts.mix) => (mix === "teams" ? !c.facts : mix === "ftc" ? !!c.facts && !wide(c) : mix === "stem" || mix === "gen" ? c.type === mix : mix === "old" ? !!c.facts && ["seasons", "games"].includes(topicOf(c)) : true);
   const matching = () => CATS.filter((c) => inMix(c) && opts.topics.includes(topicOf(c)));
   /** How broad a prompt is next to others of its kind: 0 = the narrowest, 1 = the broadest. Older seasons count as harder. */
   let EASE = null;
@@ -303,7 +319,7 @@
     };
     let out;
     if (opts.mix === "mixed") {
-      const facts = pool.filter((c) => c.facts), teams = pool.filter((c) => !c.facts), k = Math.min(facts.length, Math.max(1, Math.round((L * 2) / 7)));
+      const facts = pool.filter((c) => c.facts), teams = pool.filter((c) => !c.facts), k = Math.min(facts.length, Math.max(1, Math.round((L * 4) / 7)));
       out = [...spread(facts, k), ...spread(teams, L - k)];
       if (out.length < L) out.push(...spread(pool.filter((c) => !out.includes(c)), L - out.length));
     } else out = spread(pool, L);
@@ -313,7 +329,7 @@
 
   /** For testing: every prompt and how many teams fit it. */
   window.KilovoltPrompts = () => CATS.map((c) => [c.type, c.text, validFor(c).length]);
-  window.KilovoltTest = { match: (raw, id) => { const c = CATS.find((x) => x.id === id); const r = c.facts ? findFact(raw, c) : findTeam(raw, c); return r ? { name: (r.item || r.team)?.name, fits: r.fits, fuzzy: !!r.fuzzy, ambiguous: !!r.ambiguous } : null; }, opts, makeCustom: (seed = 1) => makeCustom(rng(seed)).prompts.map((c) => [topicOf(c), c.id, Math.round(ease(c) * 100) / 100]), ease: (id) => ease(CATS.find((c) => c.id === id)), state: () => s };
+  window.KilovoltTest = { match: (raw, id) => { const c = CATS.find((x) => x.id === id); const r = c.facts ? findFact(raw, c) : findTeam(raw, c); return r ? { name: (r.item || r.team)?.name, fits: r.fits, fuzzy: !!r.fuzzy, ambiguous: !!r.ambiguous } : null; }, opts, modes: () => modes, collected: () => collected(), makeCustom: (seed = 1) => makeCustom(rng(seed)).prompts.map((c) => [topicOf(c), c.id, Math.round(ease(c) * 100) / 100]), ease: (id) => ease(CATS.find((c) => c.id === id)), state: () => s };
   const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const EPOCH = Date.UTC(2026, 10, 22); // Kilovolt #1
   const dayNumber = () => { const d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / 86400000) + 1; };
@@ -428,7 +444,7 @@
     setTimeout(() => input.focus({ preventScroll: true }), 30);
     Sound.select();
   }
-  const livesHtml = () => `<span class="kv-lives" role="img" aria-label="${s.lives} miss${s.lives === 1 ? "" : "es"} left">${Array.from({ length: LIVES }, (_, i) => `<i class="${i < s.lives ? "on" : ""}">⚡</i>`).join("")}</span>`;
+  const livesHtml = (n = s.lives, of = LIVES) => `<span class="kv-lives" role="img" aria-label="${n} miss${n === 1 ? "" : "es"} left">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? "on" : ""}">⚡</i>`).join("")}</span>`;
   function meterHtml() {
     const n = s.endless ? Math.max(1, s.i + 1) : s.prompts.length, pct = Math.min(100, s.total / (n * 100) * 100);
     return `<aside class="kv-meter" aria-label="Charge ${volts(s.total)}"><div class="kv-bar"><i style="height:${pct}%;--w:${pct}%"></i>${RANKS.slice(1).map(([v, nm]) => `<span style="bottom:${v / 70}%" title="${nm}"></span>`).join("")}</div>
@@ -467,6 +483,8 @@
     else tier = tierFor(c, fact ? item : team);
     const pts = tier >= 0 ? TIERS[tier].pts : 0;
     if (s.endless && tier < 0) s.lives--;
+    if (!s.practice) tally(c, tier >= 0);
+    if (fact && tier >= 0) collect(c, item);
     s.total += pts; s.answers.push({ prompt: c.text, answer: tier >= 0 ? (fact ? item.name : team.name) : raw.trim(), team: team && tier >= 0 ? team.number : null, tier, pts });
     game.setHud("charge", volts(s.total));
     if (online()) game.online.send({ t: "ans", i: s.i, k: tier, p: pts, a: tier < 0 ? -1 : fact ? c.items.indexOf(item) : team.number });
@@ -500,6 +518,122 @@
     const next = ui.querySelector("[data-next]");
     next.addEventListener("click", () => nextPrompt()); if (!online()) setTimeout(() => next.focus({ preventScroll: true }), 30);
   }
+  /* ---------------- Topics you've played ---------------- */
+  /** Counts an answer toward its topic, for My stats. */
+  function tally(c, right) {
+    const k = topicOf(c), t = ((saved.topics ||= {})[k] ||= [0, 0]); t[1]++; if (right) t[0]++; save();
+    if (TOPICS.every(([x]) => x === "ours" || saved.topics[x]?.[0] > 0)) game.trophy("kv-topics");
+  }
+  /** Remembers every different list answer you've ever given, so you can fill in your collection. */
+  function collect(c, it) {
+    if (!c.facts || c.own) return;
+    const list = ((saved.found ||= {})[c.id] ||= []); if (list.includes(it.keys[0])) return;
+    list.push(it.keys[0]); save(); if (collected() >= 500) game.trophy("kv-collect");
+  }
+  /** How many answers you've collected from one list, or from every list. Counts only answers that are still on it. */
+  const foundIn = (c) => { const f = saved.found?.[c.id]; return f ? c.items.filter((it) => f.includes(it.keys[0])).length : 0; };
+  const collected = () => CATS.reduce((n, c) => n + (c.facts && !c.own ? foundIn(c) : 0), 0);
+  const collectionHtml = () => {
+    const got = collected(); if (!got) return "";
+    const ls = CATS.filter((c) => c.facts && !c.own), all = ls.reduce((n, c) => n + c.items.length, 0), rows = TOPICS.map(([k, lab]) => { const t = ls.filter((c) => topicOf(c) === k); return [lab, t.reduce((n, c) => n + foundIn(c), 0), t.reduce((n, c) => n + c.items.length, 0)]; }).filter((r) => r[1]);
+    return `<div class="kv-dist kv-bytopic"><span class="kv-set-h">Answers collected: ${got.toLocaleString()} of ${all.toLocaleString()}</span>${rows.map(([lab, n, of]) => `<div style="--tc:#ffd166"><span>${lab}</span><i style="width:${(n / of) * 100}%"></i><b>${n} of ${of.toLocaleString()}</b></div>`).join("")}</div>`;
+  };
+  const topicsHtml = () => {
+    const rows = TOPICS.filter(([k]) => saved.topics?.[k]?.[1]); if (!rows.length) return "";
+    const pct = (k) => Math.round((saved.topics[k][0] / saved.topics[k][1]) * 100), left = TOPICS.filter(([k]) => k !== "ours" && !saved.topics?.[k]?.[1]).map((x) => x[1]);
+    return `<div class="kv-dist kv-bytopic"><span class="kv-set-h">Right answers by topic</span>${rows.sort((a, b) => pct(b[0]) - pct(a[0])).map(([k, lab]) => `<div style="--tc:#3ba8ff"><span>${lab}</span><i style="width:${pct(k)}%"></i><b>${saved.topics[k][0]} of ${saved.topics[k][1]}</b></div>`).join("")}</div>${left.length ? `<p class="kv-small">Not tried yet: ${left.join(", ")}.</p>` : ""}`;
+  };
+
+  /* ---------------- List Rush ---------------- */
+  // One list, one clock: name as many as you can. Wrong answers cost nothing but time.
+  const rushTime = () => pick([150, 120, 90, 75, 60]);
+  const lists = () => CATS.filter((c) => c.facts && c.items.length >= 6);
+  const titleOf = (c) => { if (c.season) return `Game elements and field parts from ${c.season}`; const x = c.text.replace(/^Name /, "").replace(/\.$/, ""); return x[0].toUpperCase() + x.slice(1); };
+  const rushBest = (c) => saved.rush?.[c.id] || 0;
+  /** These screens can be long. Brings the top of the game back into view when it has scrolled away. */
+  const toTop = () => {
+    const fix = () => { const top = game.stage.getBoundingClientRect().top; if (top < 70) scrollBy({ top: top - 84, behavior: "instant" }); };
+    fix(); toTop.off?.abort();
+    // The page may still be gliding from an earlier scroll, which would carry the clock away. Check again when it stops, unless you're scrolling yourself.
+    const { signal } = (toTop.off = new AbortController()), ctl = toTop.off, stop = () => ctl.abort(), opt = { signal, passive: true };
+    addEventListener("scrollend", fix, opt); addEventListener("wheel", stop, opt); addEventListener("touchmove", stop, opt); addEventListener("pointerdown", stop, opt);
+    // For browsers without scrollend. Each check waits for the one before it, so a slow device can't rush through them all at once.
+    const again = (n) => setTimeout(() => requestAnimationFrame(() => { if (signal.aborted) return; fix(); if (n) again(n - 1); else stop(); }), 300); again(4);
+  };
+  // The same list picker serves List Rush, A to Z, and Pass and Play
+  const PICKERS = {
+    rush: { name: "List Rush", about: () => `Pick a list. You get ${rushTime()} seconds to name as many as you can. A wrong answer only costs time.`, lists, best: (c) => (rushBest(c) ? `Best: ${Math.min(rushBest(c), c.items.length)} of ${c.items.length}` : `${c.items.length} answers`), done: rushBest, go: (c) => startRush(c), back: () => intro() },
+    az: { name: "A to Z", about: () => "Pick a list, then name one thing for as many letters of the alphabet as you can, in any order.", lists: () => modes.azLists(), best: (c) => { const n = modes.letters(c).size; return modes.azBest(c) ? `Best: ${modes.azBest(c)} of ${n} letters` : `${n} letters`; }, done: (c) => modes.azBest(c), go: (c) => modes.startAz(c), back: () => intro() },
+    pass: { name: "Pass and Play", about: () => "Pick a list for everyone. Long lists make long games.", lists: () => modes.passLists(), best: (c) => `${c.items.length} answers`, done: () => 0, go: (c) => modes.startPass(c), back: () => modes.setupPass() },
+  };
+  function showLists(kind) {
+    const P = PICKERS[kind], all = P.lists(), card = (c) => `<button type="button" data-list="${esc(c.id)}"><b>${esc(titleOf(c))}</b><small>${P.best(c)}</small></button>`;
+    const ov = game.showOverlay(`<span class="kicker">Kilovolt</span><h2>${P.name}</h2><p>${P.about()}</p>
+      <div class="overlay-actions"><button class="btn primary" data-primary>Surprise me</button><button class="btn ghost" data-back>Back</button></div>
+      <label class="kv-find"><span class="sr-only">Find a list</span><input type="search" data-find placeholder="Find a list, like “animal” or “space”" autocomplete="off" spellcheck="false"></label>
+      <div class="kv-lists">${TOPICS.map(([k, lab]) => [k, lab, all.filter((c) => topicOf(c) === k)]).filter(([, , l]) => l.length).map(([k, lab, l]) => `<details data-group="${k}"${(saved.openLists || ["world", "nature"]).includes(k) ? " open" : ""}><summary>${lab} <small>${l.length} list${l.length === 1 ? "" : "s"}</small></summary><div>${l.map(card).join("")}</div></details>`).join("")}</div><p class="kv-small" data-none role="status"></p>`,
+    { onPrimary: () => { const fresh = all.filter((c) => !P.done(c)), from = fresh.length ? fresh : all; P.go(from[Math.floor(Math.random() * from.length)]); } });
+    ov.classList.add("kv-settings"); toTop();
+    const groups = [...ov.querySelectorAll("[data-group]")], find = ov.querySelector("[data-find]"); let before = null;
+    find.addEventListener("input", () => {
+      const q = find.value.toLowerCase().trim(); if (q && !before) before = groups.map((g) => g.open); let hits = 0;
+      groups.forEach((g, i) => { const inName = q && g.querySelector("summary").textContent.toLowerCase().includes(q); let n = 0; g.querySelectorAll("[data-list]").forEach((b) => { b.hidden = !!q && !inName && !b.textContent.toLowerCase().includes(q); if (!b.hidden) n++; }); g.hidden = !n; hits += n; if (q) g.open = true; else if (before) g.open = before[i]; });
+      if (!q) before = null; ov.querySelector("[data-none]").textContent = q ? (hits ? `${hits} list${hits === 1 ? "" : "s"} found` : "No list matches that. Try a shorter word.") : "";
+    });
+    groups.forEach((g) => g.addEventListener("toggle", () => { if (find.value.trim() || before || !g.isConnected) return; saved.openLists = groups.filter((x) => x.open).map((x) => x.dataset.group); save(); }));
+    ov.querySelector("[data-back]").addEventListener("click", () => { Sound.select(); P.back(); });
+    ov.querySelectorAll("[data-list]").forEach((b) => b.addEventListener("click", () => { Sound.select(); P.go(CATS.find((c) => c.id === b.dataset.list)); }));
+  }
+  function startRush(c) {
+    s = { mode: "rush", cat: c, prompts: [c], i: 0, answers: [], total: 0, t: rushTime(), phase: "rush", got: new Set() };
+    game.start(); ui.hidden = false;
+    game.setHud("round", `0/${c.items.length}`); game.setHud("charge", volts(0));
+    ui.innerHTML = `
+      <div class="kv-top"><span class="kv-mode">List Rush</span><span class="kv-step" data-secs>${s.t} s</span><span class="kv-diff">${levelName()}</span></div>
+      <div class="kv-timer"><i style="width:100%"></i></div>
+      <h2 class="kv-prompt">${esc(titleOf(c))}</h2>
+      <p class="kv-sub">Name as many as you can. <b data-got>0</b> of ${c.items.length} found.</p>
+      <form class="kv-form" autocomplete="off"><label class="sr-only" for="kv-in">Your answer</label><input id="kv-in" type="text" maxlength="80" placeholder="Type one, then press Enter…" spellcheck="false" autocapitalize="words"><button class="btn primary" type="submit">Add</button></form>
+      <p class="kv-hint" role="status"></p><ul class="kv-found" aria-label="Found so far"></ul>
+      <div class="kv-actions"><button class="btn sm ghost" type="button" data-stop>I'm done</button></div>`;
+    const input = ui.querySelector("#kv-in");
+    ui.querySelector(".kv-form").addEventListener("submit", (e) => { e.preventDefault(); rushAnswer(input); });
+    ui.querySelector("[data-stop]").addEventListener("click", endRush);
+    toTop(); setTimeout(() => input.focus({ preventScroll: true }), 30);
+  }
+  function rushAnswer(input) {
+    const raw = input.value.trim(); if (!raw || s?.phase !== "rush") return;
+    const c = s.cat, m = matchList(c.items, raw), box = ui.querySelector(".kv-hint"), it = m?.item;
+    const say = (text, warn) => { box.textContent = text; box.classList.toggle("warn", !!warn); };
+    if (!it) { say(m?.ambiguous ? `“${raw}” is close to more than one answer. Check the spelling.` : `“${raw}” isn't on our list.`, true); Sound.error(); return input.select(); }
+    if (s.got.has(it)) { say(`You already have ${it.name}.`, true); return input.select(); }
+    const k = factTier(c, it), T = TIERS[k]; s.got.add(it); collect(c, it); s.total += T.pts;
+    say(`${it.name}: ${T.name}, +${volts(T.pts)}`); input.value = ""; input.focus({ preventScroll: true });
+    ui.querySelector(".kv-found").insertAdjacentHTML("afterbegin", `<li style="--tc:${T.color}">${esc(it.name)}</li>`);
+    ui.querySelector("[data-got]").textContent = s.got.size; game.setHud("round", `${s.got.size}/${c.items.length}`); game.setHud("charge", volts(s.total));
+    if (k >= 3) Sound.zap(); else Sound.pickup();
+    game.particles.burst(W / 2, 120, { n: 8 + k * 5, color: T.color, speed: 150, life: 0.6, gravity: 120 });
+    if (s.got.size === c.items.length) endRush();
+  }
+  function endRush() {
+    if (s?.phase !== "rush") return;
+    s.phase = "done"; game.stop(); ui.hidden = true;
+    const c = s.cat, n = s.got.size, all = c.items.length, was = rushBest(c), best = n > was;
+    if (best) (saved.rush ||= {})[c.id] = n;
+    save();
+    if (n >= 10) game.trophy("kv-rush"); if (n === all) Sound.win();
+    game.showOverlay(`<span class="kicker">List Rush · ${levelName()}</span><h2>${n} of ${all}</h2><div class="big-score">${volts(s.total)}</div>
+      ${best && was ? '<span class="record">New best</span>' : ""}<p>${n === all ? "You named every one!" : esc(titleOf(c))}${was && !best ? ` · Your best: ${was}` : ""}</p>
+      <div class="overlay-actions"><button class="btn primary" data-primary>Try this list again</button><button class="btn" data-lists>Pick another list</button></div>
+      ${n < all ? `<h3 class="kv-set-h">The ones you missed</h3>` : ""}<ul class="kv-found all">${c.items.filter((it) => !s.got.has(it)).map((it) => `<li style="--tc:${TIERS[factTier(c, it)].color}">${esc(it.name)}</li>`).join("")}</ul>
+      ${n ? `<h3 class="kv-set-h">The ones you found</h3><ul class="kv-found all">${[...s.got].map((it) => `<li class="got" style="--tc:${TIERS[factTier(c, it)].color}">${esc(it.name)}</li>`).join("")}</ul>` : ""}
+      <p class="kv-small">Our lists don't have every right answer, so a good one can be missing.</p>`, { onPrimary: () => startRush(c) });
+    toTop(); game.overlay.querySelector("[data-lists]").addEventListener("click", () => { Sound.select(); showLists("rush"); });
+  }
+
+  /* ---------------- Short Circuit, A to Z, Pass and Play (kilovolt-modes.js) ---------------- */
+  const modes = window.KilovoltModes({ game, ui, esc, volts, saved, save, Sound, pick, levelName, KM: window.KilovoltMatch, lists, titleOf, livesHtml, toTop, collect, showLists, menu: () => game.intro(), cat: (id) => CATS.find((c) => c.id === id), begin: () => { s = null; } });
+
   /** Practice mode: every answer on a knowledge list, or 30 teams spread from best-known to deepest cut. */
   function answerList(c) {
     if (c.facts) return c.items.map((t) => ({ t, k: factTier(c, t) }));
@@ -592,14 +726,14 @@
       <div class="kv-dist"><span class="kv-set-h">Your answers by tier${st.fav >= 0 ? ` · most often ${TIERS[st.fav].name}` : ""}</span>
         ${TIERS.map((T, k) => `<div style="--tc:${T.color}"><span>${T.name}</span><i style="width:${(st.counts[k] / max) * 100}%"></i><b>${st.counts[k]}</b></div>`).join("")}<div style="--tc:#4a5b70"><span>Miss</span><i style="width:${(st.misses / max) * 100}%"></i><b>${st.misses}</b></div></div>`
       : `<p>Play your first Daily Charge to start your stats. Everyone gets the same seven prompts each day.</p>`}
-      <p class="kv-small">Stats are saved in this browser.</p>
+      ${topicsHtml()}${collectionHtml()}<p class="kv-small">Stats are saved in this browser.</p>
       <div class="overlay-actions"><button class="btn primary" data-primary>Back</button></div>`, { onPrimary: back });
   }
   function showSummary(r, again) {
     ui.hidden = true;
     const isDaily = r.mode === "daily" || !r.mode, practice = r.mode === "practice";
     const shown = r.endless ? (r.answers || []).slice(-25) : r.answers || [];
-    const rows = shown.map((a) => { const T = a.tier >= 0 ? TIERS[a.tier] : null; return `<li style="--tc:${T ? T.color : "#4a5b70"}"><span>${T ? T.name : "Miss"}</span><b>${esc(a.answer || "No answer")}</b><small>${esc(a.prompt)}</small></li>`; }).join("");
+    const rows = shown.map((a) => { const T = a.tier >= 0 ? TIERS[a.tier] : null; return `<li style="--tc:${T ? T.color : "#8a99ab"}"><span>${T ? T.name : "Miss"}</span><b>${esc(a.answer || "No answer")}</b><small>${esc(a.prompt)}</small></li>`; }).join("");
     if (practice) {
       game.showOverlay(`<span class="kicker">Practice round · ${esc(r.level || levelName())}</span><h2>${r.correct} of ${r.len} right</h2>
         <div class="kv-emoji" aria-hidden="true">${r.tiers.map((k) => (k >= 0 ? TIERS[k].emoji : "⬛")).join("")}</div>
@@ -628,6 +762,13 @@
 
   /* ---------------- Loop and rendering ---------------- */
   game.update = (dt) => {
+    if (modes.active()) return modes.update(dt);
+    if (s?.phase === "rush") {
+      s.t -= dt; const bar = ui.querySelector(".kv-timer i"), left = Math.max(0, Math.ceil(s.t)), out = ui.querySelector("[data-secs]");
+      bar.style.width = `${Math.max(0, s.t / rushTime()) * 100}%`; bar.classList.toggle("low", s.t < 10); if (out.textContent !== `${left} s`) out.textContent = `${left} s`;
+      if (s.t <= 0) { const el = ui.querySelector("#kv-in"); if (el.value.trim()) rushAnswer(el); endRush(); }
+      return;
+    }
     if (!s || s.phase !== "ask" || !timed()) return;
     s.t -= dt;
     const bar = ui.querySelector(".kv-timer i");
@@ -647,25 +788,29 @@
     ctx.globalAlpha = 1;
     game.particles.draw(ctx); game.floaters.draw(ctx);
   };
-  game.onDifficulty = () => { if (s?.phase === "ask" && timed()) s.t = Math.min(s.t, timeLimit()); };
+  game.onDifficulty = () => { modes.onDifficulty(); if (s?.phase === "rush") { s.t = Math.min(s.t, rushTime()); ui.querySelector(".kv-diff").textContent = levelName(); } if (s?.phase === "ask" && timed()) s.t = Math.min(s.t, timeLimit()); };
 
   /* ---------------- Start screen ---------------- */
   function intro() {
     const done = saved.days[todayKey()];
     game.setHud("streak", String(saved.streak || 0));
     game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Kilovolt</h2>
-      <p>Name FTC teams, game pieces, awards, and more. Any right answer charges you up, but <b>the less obvious your answer, the more it's worth</b>.</p>
-      <div class="overlay-actions menu-modes"><button class="btn primary" data-primary><span><b>${done ? "See today's result" : `Daily Charge #${dayNumber()}`}</b><small>${done ? "A new one unlocks at midnight" : "The same seven prompts for everyone"}</small></span></button><button class="btn" data-unlimited><span><b>${opts.length ? `Unlimited${isStandard() ? "" : " · Custom"}` : "Endless"}</b><small>${opts.length ? "Play as many rounds as you like" : "Keep going until your third miss"}</small></span></button><button class="btn" data-practice><span><b>Practice</b><small>No timer, and it shows every answer</small></span></button></div>
-      <div class="menu-links"><button class="btn sm" data-settings>Round settings</button>${Object.keys(saved.days || {}).length ? '<button class="btn sm" data-stats>My stats</button>' : ""}</div>
+      <p>Name FTC teams, robot parts, planets, countries, animals, and more. Any right answer charges you up, but <b>the less obvious your answer, the more it's worth</b>.</p>
+      <div class="overlay-actions menu-modes"><button class="btn primary" data-primary><span><b>${done ? "See today's result" : `Daily Charge #${dayNumber()}`}</b><small>${done ? "A new one unlocks at midnight" : "The same seven prompts for everyone"}</small></span></button><button class="btn" data-unlimited><span><b>${opts.length ? `Unlimited${isStandard() ? "" : " · Custom"}` : "Endless"}</b><small>${opts.length ? "Play as many rounds as you like" : "Keep going until your third miss"}</small></span></button><button class="btn" data-rush><span><b>List Rush</b><small>One list. Name all you can in ${rushTime()} seconds</small></span></button><button class="btn" data-odd><span><b>Short Circuit</b><small>Tap the one that doesn't belong. No typing</small></span></button><button class="btn" data-az><span><b>A to Z</b><small>One list. Find an answer for every letter</small></span></button><button class="btn" data-pass><span><b>Pass and Play</b><small>2 to 6 players taking turns on this device</small></span></button><button class="btn" data-practice><span><b>Practice</b><small>No timer, and it shows every answer</small></span></button></div>
+      <div class="menu-links"><button class="btn sm" data-settings>Round settings</button>${Object.keys(saved.days || {}).length || saved.topics || saved.found ? '<button class="btn sm" data-stats>My stats</button>' : ""}</div>
       <details class="menu-more"><summary>What answers are worth</summary><div class="kv-legend">${TIERS.map((T) => `<span style="--tc:${T.color}"><b>${T.name}</b>${volts(T.pts)}</span>`).join("")}</div>
-      <p class="kv-small">Covers all ${TEAMS.length.toLocaleString()} FTC teams that have competed since 2019–20, from FTCScout, updated every week. Plus ${CATS.filter((c) => c.facts && !c.own).length} FTC knowledge prompts${CATS.some((c) => c.own) ? ` and ${CATS.filter((c) => c.own).length} Steel Surge trivia prompt${CATS.filter((c) => c.own).length === 1 ? "" : "s"}` : ""}.</p></details>`, { onPrimary: () => startRound("daily") });
+      <p class="kv-small">Covers all ${TEAMS.length.toLocaleString()} FTC teams that have competed since 2019–20, from FTCScout, updated every week. Plus ${CATS.filter((c) => c.facts && !c.own).length} lists with ${CATS.reduce((n, c) => n + (c.facts && !c.own ? c.items.length : 0), 0).toLocaleString()} answers, about FTC, engineering, science, math, people, the world, nature, food, music, sports, history, and everyday things${CATS.some((c) => c.own) ? ` and ${CATS.filter((c) => c.own).length} Steel Surge trivia prompt${CATS.filter((c) => c.own).length === 1 ? "" : "s"}` : ""}.</p></details>`, { onPrimary: () => startRound("daily") });
     game.overlay.querySelector("[data-stats]")?.addEventListener("click", () => { Sound.select(); showStats(intro); });
+    game.overlay.querySelector("[data-rush]").addEventListener("click", () => { Sound.select(); showLists("rush"); });
+    game.overlay.querySelector("[data-az]").addEventListener("click", () => { Sound.select(); showLists("az"); });
+    game.overlay.querySelector("[data-odd]").addEventListener("click", () => { Sound.select(); modes.startOdd(); });
+    game.overlay.querySelector("[data-pass]").addEventListener("click", () => { Sound.select(); modes.setupPass(); });
     game.overlay.querySelector("[data-unlimited]").addEventListener("click", () => { Sound.select(); startRound("unlimited"); });
     game.overlay.querySelector("[data-settings]").addEventListener("click", () => { Sound.select(); showSettings(intro); });
     game.overlay.querySelector("[data-practice]").addEventListener("click", () => { Sound.select(); startRound("practice"); });
   }
 
-  game.intro = () => { if (s) s.phase = "done"; ui.hidden = true; intro(); };
+  game.intro = () => { modes.stop(); if (s) s.phase = "done"; ui.hidden = true; intro(); };
 
   /** Unlimited round settings. The Daily Charge always uses the standard round so everyone gets the same one. */
   function showSettings(back) {
@@ -709,7 +854,7 @@
   }
 
   game.setHudBest(game.best()?.label ?? "—");
-  game.setMessage("Name real FTC teams, game elements, and more. Obscure answers are worth more.");
+  game.setMessage("Name FTC teams, robot parts, planets, countries, and more. Obscure answers are worth more.");
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Kilovolt</h2><p>Loading every FTC team…</p>`);
   ui.hidden = true;
   loadData().then(intro).catch(() => {

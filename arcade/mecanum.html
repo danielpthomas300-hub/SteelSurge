@@ -20,16 +20,18 @@
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="preload" href="../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../assets/css/site.css?v=1b3117f2">
-  <link rel="stylesheet" href="../assets/css/game.css?v=1b3117f2">
+  <link rel="stylesheet" href="../assets/css/site.css?v=aa9eff17">
+  <link rel="stylesheet" href="../assets/css/game.css?v=aa9eff17">
   <script>try{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){if(a[k])h.classList.add("a11y-"+k)});if(a.calm)h.classList.add("no-motion")}catch(e){document.documentElement.dataset.theme="dark"}</script>
-  <script src="../assets/js/site.js?v=1b3117f2" defer></script>
-  <script src="../assets/js/trophies.js?v=1b3117f2" defer></script>
+  <script src="../assets/js/site.js?v=aa9eff17" defer></script>
+  <script src="../assets/js/trophies.js?v=aa9eff17" defer></script>
 
-  <script src="../assets/js/arcade/kit.js?v=1b3117f2" defer></script>
-  <script src="../assets/js/arcade/profile.js?v=1b3117f2" defer></script>
-  <script src="../assets/js/arcade/online.js?v=1b3117f2" defer></script>
-  <script src="../assets/js/arcade/mecanum.js?v=1b3117f2" defer></script>
+  <script src="../assets/js/arcade/kit.js?v=aa9eff17" defer></script>
+  <script src="../assets/js/connect.js?v=aa9eff17" defer></script>
+  <script src="../assets/js/arcade/profile.js?v=aa9eff17" defer></script>
+  <script src="../assets/js/arcade/online.js?v=aa9eff17" defer></script>
+  <script src="../assets/js/tips.js?v=aa9eff17" defer></script>
+  <script src="../assets/js/arcade/mecanum.js?v=aa9eff17" defer></script>
 </head>
 <body data-page="game-mecanum">
   <noscript><div class="noscript">This site needs JavaScript for live stats and games. You can still reach us at <a href="mailto:surgesteel1@gmail.com">surgesteel1@gmail.com</a>.</div></noscript>
@@ -43,7 +45,7 @@
       </div>
       <div id="game">
         <div class="hud">
-          <div class="hud-stat"><span>Course</span><b data-hud="course">1/8</b></div><div class="hud-stat"><span>Time</span><b data-hud="time">0.00</b></div><div class="hud-stat"><span>Gates</span><b data-hud="gates">0/0</b></div>
+          <div class="hud-stat"><span>Course</span><b data-hud="course">1/12</b></div><div class="hud-stat"><span>Time</span><b data-hud="time">0.00</b></div><div class="hud-stat"><span>Gates</span><b data-hud="gates">0/0</b></div>
           <div class="hud-stat"><span>Best</span><b data-hud="best">—</b></div>
           <div class="hud-spacer"></div>
           <button class="icon-btn" type="button" data-act="pause" aria-label="Pause (Esc)" title="Pause (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="i-pause"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="i-play"><path d="M7 4.5v15l12.5-7.5z"/></svg></button><button class="icon-btn" type="button" data-act="restart" aria-label="Restart course (R)" title="Restart course (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>

@@ -8,6 +8,11 @@
      encoder()       ticks per inch/mm of travel or per degree of an arm
      mecanum()       wheel powers for drive / strafe / turn, and the reverse
      arm(), lift()   torque needed vs. what the motor has
+     servo()         whether a servo can hold and move a claw or arm
+     power()         current and battery use of the whole robot
+     belt(), gearGap()  how far apart to put the shafts
+     profile(), autoTime()  time for one move, and for a whole autonomous
+     find()          motors and gearing that meet a goal
      shooter()       flywheel speed needed to score from a distance, spin-up and recovery time
    ========================================================================== */
 (function (root) {
@@ -156,6 +161,83 @@
     return { freeRpm, freeSurface: (freeRpm / 60) * Math.PI * wheelD, exit, needRpm, share, ticksPerSec, spinUp, drop, recover, tau, slip };
   }
 
-  const RobotMath = { G, KGCM, EFF, SPEED_LOSS, MOTORS, motor, gearRatio, drivetrain, timeTo, encoder, mecanum, mecanumMotion, fieldCentric, arm, lift, launchSpeed, shooter };
+  /* goBILDA 2000 series dual mode servos, from the makers' spec tables (checked December 2026).
+     Each voltage: [stall torque kg·cm, seconds per 60°, stall amps]. A Control or Expansion Hub
+     supplies about 5 V, so the 4.8 V row is what a hub-powered servo really does. */
+  const SERVOS = [
+    { id: "gb-torque", name: "goBILDA 2000 Torque (25-2)", range: 300, at: { hub: [17.2, 0.25, 2], v6: [21.6, 0.2, 2.5], v74: [25.2, 0.17, 3] } },
+    { id: "gb-speed", name: "goBILDA 2000 Speed (25-3)", range: 300, at: { hub: [7.9, 0.11, 2], v6: [9.3, 0.09, 2.5], v74: [10.8, 0.07, 3] } },
+    { id: "gb-super", name: "goBILDA 2000 Super Speed (25-4)", range: 300, at: { hub: [4.0, 0.055, 2], v6: [4.7, 0.043, 2.5], v74: [5.4, 0.035, 3] } },
+  ];
+  /** A servo turning a claw, wrist or arm that sticks straight out (the worst case).
+      s: { kgcm, sec60, stallA, range }, ext: reduction after the servo, turn: degrees the arm has to move. */
+  function servo({ s, ext = 1, count = 1, length, loadKg = 0, armKg = 0, turn = 90 }) {
+    if (!s || !(s.kgcm > 0) || !(s.sec60 > 0) || !(length > 0) || !(ext > 0) || !(count > 0)) return null;
+    const need = G * (loadKg * length + (armKg * length) / 2), have = count * s.kgcm * KGCM * ext, share = need / have;
+    const reach = s.range / ext, sec = share < 1 ? ((s.sec60 / 60) * turn * ext) / (1 - share) : Infinity;
+    return { need, have, share, reach, enough: reach >= turn, sec, step: (turn * ext) / s.range, amps: count * s.stallA * Math.min(1, share),
+      verdict: share >= 1 ? "stall" : share > 0.5 ? "hard" : share > 0.25 ? "ok" : "easy" };
+  }
+
+  /** The whole robot's current. rows: [{ m, n: motors, load: 0-1 of stall torque, on: 0-1 share of the match }].
+      mAh is what one 2:30 match takes; `matches` is how many a battery lasts using 80% of it. */
+  function power(rows, { mah = 3000, fuse = 20, extraA = 1 } = {}) {
+    const each = rows.map((r) => { const free = r.m.freeA ?? 0, amps = r.n * (free + (r.m.stallA - free) * Math.min(1, Math.max(0, r.load))); return { amps, stall: r.n * r.m.stallA, mah: (amps * r.on * 150) / 3.6 }; });
+    const sum = (k) => each.reduce((t, x) => t + x[k], 0), use = sum("mah") + (extraA * 150) / 3.6;
+    return { each, amps: sum("amps") + extraA, stall: sum("stall") + extraA, avg: (use * 3.6) / 150, mah: use, matches: use > 0 ? (mah * 0.8) / use : Infinity, over: (sum("amps") + extraA) / fuse };
+  }
+
+  /** Belt or chain around two wheels. pitch in m, a and b in teeth, n = teeth on the belt (links of chain).
+      Returns the distance between the shafts, or null when the belt is too short to go around. */
+  function belt({ pitch, a, b, n }) {
+    if (!(pitch > 0) || !(a > 0) || !(b > 0) || !(n > 0)) return null;
+    const B = pitch * n - (pitch * (a + b)) / 2, K = (pitch * (b - a)) ** 2 / (4 * Math.PI ** 2), d = B * B - 8 * K; if (B <= 0 || d < 0) return null;
+    const c = (B + Math.sqrt(d)) / 4, ra = (pitch * a) / (2 * Math.PI), rb = (pitch * b) / (2 * Math.PI); if (c <= ra + rb) return null; // the two pulleys would touch
+    const wrap = Math.PI - 2 * Math.asin(Math.abs(rb - ra) / c), small = Math.min(a, b);
+    return { c, wrap: (wrap * 180) / Math.PI, mesh: (small * wrap) / (2 * Math.PI) };
+  }
+  /** Belt teeth (not rounded) for shafts a distance c apart. */
+  const beltTeeth = ({ pitch, a, b, c }) => (2 * c + (pitch * (a + b)) / 2 + (pitch * (b - a)) ** 2 / (4 * Math.PI ** 2 * c)) / pitch;
+  /** Gears that mesh: module in m (32 DP = 0.79375 mm). */
+  const gearGap = (mod, a, b) => (mod * (a + b)) / 2;
+
+  /** A move that speeds up, cruises and slows down again. Works for metres or degrees. */
+  function profile(d, vmax, amax) {
+    d = Math.abs(d); if (!(vmax > 0) || !(amax > 0)) return { t: Infinity, peak: 0 }; if (!d) return { t: 0, peak: 0 };
+    const ramp = (vmax * vmax) / amax; // distance spent speeding up and slowing down
+    return ramp >= d ? { t: 2 * Math.sqrt(d / amax), peak: Math.sqrt(d * amax) } : { t: d / vmax + vmax / amax, peak: vmax };
+  }
+  /** A whole autonomous. rows: [{ type: "drive" | "turn" | "wait", v }], v in metres, degrees or seconds. */
+  function autoTime(rows, { v, a, w, wa, settle = 0 }) {
+    let at = 0; const steps = rows.map((r) => { const t = r.type === "wait" ? Math.max(0, r.v) : r.v ? (r.type === "turn" ? profile(r.v, w, wa) : profile(r.v, v, a)).t + settle : 0, s = { from: at, t }; at += t; return s; });
+    return { steps, total: at };
+  }
+
+  /* Gearing to try after the motor, as [motor side, output side] in teeth */
+  const PAIRS = [[60, 20], [40, 20], [30, 20], [20, 20], [20, 30], [20, 40], [20, 60], [20, 80], [20, 100]];
+  /** Motors and gearing for a goal, best first.
+      drive: { speed (m/s), wheelD, motors, mass, mu }   arm: { length, loadKg, armKg, motors, deg, sec }
+      lift: { spoolD, massKg, motors, height, sec } */
+  function find(kind, g, brand) {
+    const out = [];
+    for (const m of MOTORS) if (!brand || m.brand === brand) for (const [a, b] of PAIRS) {
+      const ext = b / a, x = { m, stages: a === b ? [] : [{ driver: a, driven: b }], ext, plain: a === b }, fuss = x.plain ? 0 : 0.12 + 0.05 * Math.abs(Math.log2(ext)); // fewer parts is better
+      if (kind === "drive") {
+        if (m.ratio < 3 || m.ratio > 60) continue; // bare motors and very slow ones don't belong on wheels
+        const r = drivetrain({ m, ext, ...g }); if (!r) continue;
+        const off = Math.abs(r.top - g.speed) / g.speed; if (off > 0.2) continue;
+        out.push({ ...x, r, ok: r.slips, cost: off + (r.slips ? 0 : 0.5) + fuss });
+      } else {
+        if (ext < 1 || (m.ratio === 1 && x.plain)) continue; // gearing up a slow motor makes no sense here
+        const r = kind === "arm" ? arm({ m, ext, ...g, angle: 0 }) : lift({ m, ext, ...g }); if (!r || r.share >= 0.6) continue;
+        const sec = kind === "arm" ? (r.sec90 * g.deg) / 90 : g.height / r.speed, late = Math.max(0, sec / g.sec - 1);
+        out.push({ ...x, r, sec, ok: !late && r.share <= 0.5, cost: late * 3 + r.share + fuss + Math.max(0, 0.4 - sec / g.sec) * 0.3 });
+      }
+    }
+    out.sort((p, q) => q.ok - p.ok || p.cost - q.cost);
+    const seen = {}; return out.filter((o) => (seen[o.m.id] = (seen[o.m.id] || 0) + 1) <= 1).slice(0, 6); // one gearing per motor keeps the list short
+  }
+
+  const RobotMath = { SERVOS, servo, power, belt, beltTeeth, gearGap, profile, autoTime, find, PAIRS, G, KGCM, EFF, SPEED_LOSS, MOTORS, motor, gearRatio, drivetrain, timeTo, encoder, mecanum, mecanumMotion, fieldCentric, arm, lift, launchSpeed, shooter };
   if (typeof module === "object" && module.exports) module.exports = RobotMath; else root.RobotMath = RobotMath;
 })(typeof window !== "undefined" ? window : globalThis);

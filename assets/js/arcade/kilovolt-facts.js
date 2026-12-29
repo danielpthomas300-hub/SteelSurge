@@ -1,10 +1,18 @@
 /* ==========================================================================
-   KILOVOLT — FTC knowledge prompts (everything that isn't a team name).
+   KILOVOLT — knowledge prompts (everything that isn't a team name).
    Each list is ordered from the most obvious answer to the deepest cut, so
    answers near the end are worth more. Write answers as "Name|other name|…";
    plurals, capitals, and small typos are accepted automatically.
+   Other ways to say an answer go after "=": "Hex key=Allen wrench=Allen key".
    type "game": things from a specific FTC game.  type "ftc": general FTC know-how.
+   type "stem": engineering, science, math, and people. These need a topic:
+   "build", "science", "math", or "people" (TOPICS in kilovolt.js).
    ========================================================================== */
+(() => {
+  /** "Solar|Wind" → also accepts "solar energy", "solar power"… */
+  const also = (items, ...ends) => items.split("|").map((x) => { const n = x.split("="); return [...n, ...n.flatMap((y) => ends.map((e) => `${y} ${e}`))].join("="); }).join("|");
+  /** People count by last name too. If two share one, it's whoever comes first. */
+  const people = (items) => items.split("|").map((x) => { const n = x.split("="); return [...n, n[0].split(" ").pop()].join("="); }).join("|");
 window.KilovoltFacts = [
   /* ---------------- Game elements and field parts, one prompt per season ---------------- */
   { id: "g-2026", type: "game", season: "BIOBUZZ (2026–27)", text: "Name a game element or part of the field from BIOBUZZ (2026–27).",
@@ -27,6 +35,10 @@ window.KilovoltFacts = [
     items: "Mineral|Gold mineral|Silver mineral|Lander|Crater|Depot|Team marker|Sampling|Latch|Cargo hold|Sample field|Lander lift|Navigation target" },
   { id: "g-2017", type: "game", season: "RELIC RECOVERY (2017–18)", text: "Name a game element or part of the field from RELIC RECOVERY (2017–18).",
     items: "Relic|Glyph|Cryptobox|Jewel|Balancing stone|Cipher|Pictograph|VuMark|Recovery zone|Safe zone|Glyph pit|Relic recovery zone" },
+  { id: "g-2016", type: "game", season: "VELOCITY VORTEX (2016–17)", text: "Name a game element or part of the field from VELOCITY VORTEX (2016–17).",
+    items: "Particle|Beacon|Cap ball|Center vortex|Corner vortex|Ramp" },
+  { id: "g-2015", type: "game", season: "RES-Q (2015–16)", text: "Name a game element or part of the field from RES-Q (2015–16).",
+    items: "Climber|Mountain|Debris|Rescue beacon=Beacon|Zip line|Shelter|Floor goal|High zone|Mid zone|Low zone|Parking zone" },
   { id: "g-old", type: "game", season: "", text: "Name a game element from an FTC game before 2017 (Velocity Vortex, RES-Q, or Cascade Effect).",
     items: "Particle|Cap ball|Beacon|Vortex|Center vortex|Corner vortex|Debris|Climber|Mountain|Rescue beacon|Zip line|Shelter|Rolling goal|Center goal|Kickstand|IR beacon|All clear signal|Floor goal" },
   { id: "g-ball", type: "game", season: "", text: "Name an FTC game from 2014–15 to 2025–26 where robots scored balls.",
@@ -65,4 +77,79 @@ window.KilovoltFacts = [
     items: "FIRST Robotics Competition|FIRST Tech Challenge|FIRST LEGO League|World Championship|FIRST LEGO League Challenge|FIRST LEGO League Explore|FIRST LEGO League Discover|FIRST Global Challenge|Festival of Champions|FIRST Championship|FIRST LEGO League Jr" },
   { id: "f-auto", type: "ftc", text: "Name something an FTC robot does or uses in autonomous.",
     items: "Odometry|Encoder|AprilTag|Path following|Camera|IMU|Webcam|Parking|PID|Trajectory|Color sensor|Spline|Localization|Vision|Gyro|Feedforward|Dead wheel|Motion profile|Kalman filter|Pure pursuit|Distance sensor|Limelight|Heading correction" },
+  { id: "f-subteams", type: "ftc", text: "Name a job, role, or subteam on an FTC team.",
+    items: "Driver|Programming=Programmer=Coding=Coder=Software|Building=Build=Builder=Hardware=Mechanical|Coach|CAD=Design=Designer|Captain=Team captain|Outreach|Mentor|Drive coach|Human player|Operator=Second driver|Marketing=Media=Social media|Engineering portfolio=Portfolio=Notebook|Scouting=Scout|Fundraising=Finance=Business=Treasurer|Drive team|Electrical=Wiring=Electronics|Safety captain=Safety|Strategy=Strategist|Photographer=Photography|Website=Web design|Presenter=Presentation|Pit crew|Alumni" },
+  { id: "f-frc", type: "ftc", text: "Name a FIRST Robotics Competition (FRC) game from any year.",
+    items: "REEFSCAPE|CRESCENDO|CHARGED UP|REBUILT|Rapid React|Infinite Recharge|Deep Space=Destination Deep Space|Power Up=FIRST Power Up|Steamworks=FIRST Steamworks|Stronghold=FIRST Stronghold|Recycle Rush|Aerial Assist|Ultimate Ascent|Rebound Rumble|Logo Motion|Breakaway|Lunacy|Overdrive=FIRST Overdrive|Rack 'n' Roll=Rack and Roll|Aim High|Triple Play|FIRST Frenzy=Raising the Bar|Stack Attack|Zone Zeal|Diabolical Dynamics|Co-opertition FIRST=Coopertition|Double Trouble|Ladder Logic|Toroid Terror|Hexagon Havoc|Ramp 'n' Roll=Ramp and Roll|Tower Power|Rug Rage|Maize Craze" },
+  { id: "f-fll", type: "ftc", text: "Name a FIRST LEGO League (FLL) challenge from any year.",
+    items: "SUBMERGED|UNEARTHED|MASTERPIECE|SUPERPOWERED|CARGO CONNECT|RePLAY|City Shaper|Into Orbit|Hydro Dynamics|Animal Allies|Trash Trek|World Class=FLL World Class|Nature's Fury|Senior Solutions|Food Factor|Body Forward|Smart Move|Climate Connections|Power Puzzle|Nano Quest|Ocean Odyssey|No Limits|Mission Mars|City Sights|Arctic Impact|Volcanic Panic" },
+
+  /* ---------------- Engineering and building ---------------- */
+  { id: "b-tools", type: "stem", topic: "build", text: "Name a tool you'd find in a workshop.",
+    items: "Hammer|Screwdriver|Wrench=Spanner|Drill|Saw=Hand saw|Pliers|Hex key=Allen wrench=Allen key|Tape measure=Measuring tape|Level=Spirit level|Socket wrench=Ratchet|Clamp|Scissors|File|Utility knife=Box cutter|Mallet|Crowbar=Pry bar|Axe|Sander|Wire stripper|Wire cutter|Soldering iron|Hacksaw|Impact driver|Table saw|Dremel=Rotary tool|Band saw|Drill press|Calipers|Jigsaw|Circular saw|Miter saw=Chop saw|Chisel|Vise|Angle grinder=Grinder|Heat gun|Multimeter|Crimper=Crimping tool|Lathe|Nut driver|Tap|Rivet gun=Riveter|Torque wrench|Arbor press|Deburring tool|Reamer|Center punch" },
+  { id: "b-fasten", type: "stem", topic: "build", text: "Name something that holds two parts together.",
+    items: "Screw|Glue|Bolt|Nail|Tape|Nut|Zip tie=Cable tie|Rivet|Velcro=Hook and loop|Staple|Magnet|Weld=Welding|Super glue|Clamp|String=Rope|Hot glue|Pin|Hinge|Epoxy|Bracket|Solder|Lock nut=Nyloc nut|Set screw|Standoff|Loctite=Threadlocker|Dowel=Dowel pin|Cotter pin|Shaft collar=Collar|Wing nut|Snap fit|Press fit|Snap ring=Retaining ring=Circlip|Thumbscrew|Heat-set insert|Shoulder bolt|Dovetail=Dovetail joint" },
+  { id: "b-material", type: "stem", topic: "build", text: "Name a material used to build robots or machines.",
+    items: "Aluminum=Aluminium|Steel|Plastic|Wood|Metal|Carbon fiber=Carbon fibre|Iron|Rubber|PLA|Titanium|Copper|Stainless steel|Acrylic=Plexiglass|Polycarbonate=Lexan|Glass|Plywood|ABS|PETG|Foam|Brass|Nylon|TPU|Bronze|Fiberglass=Fibreglass|Cast iron|Silicone|HDPE|Delrin=Acetal|Kevlar|PVC|MDF|Magnesium|Ceramic|Teflon=PTFE|Garolite=G10|PEEK" },
+  { id: "b-simple", type: "stem", topic: "build", text: "Name one of the six simple machines.",
+    items: "Lever|Pulley|Wheel and axle=Wheel=Axle|Inclined plane=Ramp|Screw|Wedge" },
+  { id: "b-gears", type: "stem", topic: "build", text: "Name a kind of gear, or a part that passes motion from one shaft to another.",
+    items: "Chain|Belt|Spur gear=Spur|Pulley|Sprocket|Gearbox|Bevel gear=Bevel|Worm gear=Worm|Planetary gear=Planetary=Planetary gearbox|Rack and pinion=Rack=Pinion|Timing belt|Helical gear=Helical|Differential|Coupler=Coupling=Shaft coupler|Idler gear=Idler|Miter gear=Miter|Clutch|Driveshaft=Drive shaft|Ring gear|Sun gear|Universal joint=U-joint|V-belt|Crown gear=Crown|Herringbone gear=Herringbone|Harmonic drive|Cycloidal drive|Hypoid gear=Hypoid|Capstan drive|Geneva drive" },
+  { id: "b-engineer", type: "stem", topic: "build", text: "Name a kind of engineer.",
+    items: also("Mechanical|Electrical|Software|Civil|Computer|Aerospace=Aeronautical|Chemical|Robotics|Biomedical|Environmental|Structural|Industrial|Nuclear|Automotive|Materials|Systems|Mechatronics|Petroleum|Manufacturing|Marine=Naval|Agricultural|Audio=Sound|Mining|Genetic|Architectural|Geotechnical|Optical|Acoustical=Acoustic", "engineer", "engineering") },
+  { id: "b-bridge", type: "stem", topic: "build", text: "Name a kind of bridge.",
+    items: also("Suspension|Arch|Drawbridge=Bascule|Beam=Girder|Truss|Covered|Cable-stayed|Cantilever|Rope|Swing|Pontoon=Floating|Viaduct|Vertical lift=Lift|Trestle", "bridge") },
+  { id: "b-power", type: "stem", topic: "build", text: "Name something we use to make electricity.",
+    items: also("Solar=Sun=Sunlight=Solar panel|Wind=Wind turbine|Water=Hydroelectric=Hydro=Dam|Coal|Nuclear=Uranium|Natural gas=Gas|Oil=Petroleum|Geothermal|Steam|Biomass|Tidal=Tides|Hydrogen=Fuel cell|Diesel|Wave=Ocean wave|Biogas", "power", "energy") },
+  { id: "b-print", type: "stem", topic: "build", text: "Name a part of a 3D printer, or a word used in 3D printing.",
+    items: "Filament|Nozzle|Bed=Build plate=Print bed|Layer|Extruder|Support|Infill|Slicer=Slicing|Hot end|Resin|Brim|Raft|Spool|STL|Skirt|G-code|Layer height|Stringing|Warping|Wall=Perimeter|Stepper motor|Overhang|Bridging=Bridge|Retraction|Gantry|Bowden tube|Seam|Bed leveling" },
+
+  /* ---------------- Science and space ---------------- */
+  { id: "s-planets", type: "stem", topic: "science", text: "Name a planet in our solar system.",
+    items: "Earth|Mars|Jupiter|Saturn|Venus|Mercury|Neptune|Uranus" },
+  { id: "s-moons", type: "stem", topic: "science", text: "Name a moon in our solar system.",
+    items: "Earth's Moon=The Moon=Our Moon=Luna|Titan|Europa|Io|Ganymede|Callisto|Phobos|Deimos|Enceladus|Triton|Charon|Mimas|Titania|Miranda|Oberon|Rhea|Iapetus|Dione|Tethys|Ariel|Umbriel|Phoebe|Hyperion|Nereid|Proteus|Amalthea|Hydra|Nix" },
+  { id: "s-craft", type: "stem", topic: "science", text: "Name a spacecraft, rocket, rover, space station, or space telescope.",
+    items: "Apollo 11=Apollo|Space Shuttle|International Space Station=ISS|Hubble Space Telescope=Hubble|Curiosity|Perseverance|Voyager 1=Voyager|James Webb Space Telescope=James Webb=Webb=JWST|Opportunity|Starship|Falcon 9|Challenger|Sputnik=Sputnik 1|Saturn V=Saturn 5|Discovery|Columbia|Crew Dragon=Dragon|Spirit|Artemis I=Artemis=Artemis 1|Apollo 13|Atlantis|Voyager 2|Endeavour=Endeavor|Orion|Ingenuity|Falcon Heavy|Sojourner|New Horizons|Cassini|Soyuz|Starliner|Skylab|Mir|Juno|Gemini|Galileo|Kepler|Tiangong|Pathfinder|InSight|Viking 1=Viking|Parker Solar Probe|New Shepard|Pioneer 10=Pioneer|Rosetta|Chandra|Philae|Mariner 4=Mariner|Zhurong|Lunokhod 1=Lunokhod" },
+  { id: "s-agency", type: "stem", topic: "science", text: "Name a space agency or a company that builds rockets or spacecraft.",
+    items: "NASA|SpaceX|Blue Origin|Boeing|European Space Agency=ESA|Virgin Galactic|Roscosmos|Lockheed Martin|Rocket Lab|JAXA|ISRO|United Launch Alliance=ULA|Canadian Space Agency=CSA|CNSA|Northrop Grumman|Axiom Space=Axiom|Sierra Space|Intuitive Machines|Firefly Aerospace=Firefly|Relativity Space|Arianespace" },
+  { id: "s-elements", type: "stem", topic: "science", text: "Name an element on the periodic table.",
+    items: "Oxygen|Hydrogen|Gold|Carbon|Iron|Helium|Silver|Nitrogen|Copper|Sodium|Calcium|Aluminum=Aluminium|Neon|Lead|Potassium|Zinc|Chlorine|Magnesium|Mercury|Nickel|Uranium|Silicon|Lithium|Titanium|Tin|Platinum|Sulfur=Sulphur|Phosphorus|Iodine|Fluorine|Argon|Cobalt|Plutonium|Tungsten|Boron|Radium|Chromium|Manganese|Arsenic|Krypton|Xenon|Radon|Bromine|Barium|Palladium|Beryllium|Bismuth|Neodymium|Gallium|Germanium|Selenium|Strontium|Cadmium|Antimony|Polonium|Cesium=Caesium|Vanadium|Einsteinium|Iridium|Thorium|Zirconium|Americium|Molybdenum|Francium|Californium|Rubidium|Osmium|Rhodium|Curium|Scandium|Yttrium|Niobium|Astatine|Indium|Tellurium|Tantalum|Neptunium|Thallium|Lanthanum|Cerium|Ruthenium|Technetium|Europium|Actinium|Promethium|Samarium|Berkelium|Fermium|Nobelium|Rutherfordium|Oganesson|Mendelevium|Gadolinium|Erbium|Terbium|Ytterbium|Hafnium|Rhenium|Protactinium|Bohrium|Seaborgium|Copernicium|Lawrencium|Dysprosium|Holmium|Thulium|Lutetium|Praseodymium|Meitnerium|Dubnium|Hassium|Darmstadtium|Roentgenium|Nihonium|Flerovium|Moscovium|Livermorium|Tennessine" },
+  { id: "s-units", type: "stem", topic: "science", text: "Name a unit you can measure something in.",
+    items: "Inch=Inches|Meter=Metre|Foot=Feet|Pound|Mile|Second|Centimeter=Centimetre|Kilogram|Minute|Hour|Gram|Degree|Yard|Liter=Litre|Gallon|Millimeter=Millimetre|Kilometer=Kilometre|Celsius|Fahrenheit|Ounce|Volt|Watt|Ton|Newton|Amp=Ampere|Joule|Ohm|Calorie|Kelvin|Horsepower|Hertz|RPM=Revolutions per minute|Radian|Decibel|Byte|PSI=Pounds per square inch|Pascal|Light-year|Newton-meter|Mole|Lumen|Tesla|Coulomb|Farad|Lux|Candela|Henry|Parsec|Slug|Siemens|Weber|Becquerel" },
+  { id: "s-circuit", type: "stem", topic: "science", text: "Name something you'd find in an electric circuit.",
+    items: "Battery|Wire|Light bulb=Bulb=Lamp|Switch|Resistor|LED=Light emitting diode|Motor|Capacitor|Fuse|Button=Push button|Transistor|Diode|Circuit breaker=Breaker|Breadboard|Ground|Speaker|Buzzer|Relay|Potentiometer|Transformer|Integrated circuit=Microchip=Chip|Inductor=Coil|Microcontroller=Arduino|Solenoid|Voltage regulator=Regulator|Oscillator=Crystal|Thermistor|Heat sink|Photoresistor|MOSFET|Op amp=Operational amplifier|Logic gate|Rectifier|Zener diode" },
+  { id: "s-force", type: "stem", topic: "science", text: "Name a force.",
+    items: also("Gravity=Gravitational|Friction=Frictional|Push|Pull|Magnetic=Magnetism|Tension|Normal|Air resistance=Drag|Lift|Thrust|Weight|Centripetal|Applied|Spring=Elastic|Buoyancy=Buoyant|Electric=Electrostatic|Compression|Electromagnetic=Electromagnetism|Strong nuclear=Strong|Weak nuclear=Weak|Shear|Coriolis", "force") },
+  { id: "s-energy", type: "stem", topic: "science", text: "Name a form of energy.",
+    items: also("Kinetic=Motion|Potential|Heat=Thermal|Light|Electrical=Electric|Sound|Solar|Chemical|Nuclear|Mechanical|Gravitational|Elastic|Magnetic|Radiant", "energy") },
+  { id: "s-light", type: "stem", topic: "science", text: "Name a kind of wave on the electromagnetic spectrum.",
+    items: also("Visible light=Light=Visible|X-ray|Microwave|Radio wave=Radio|Infrared=IR|Ultraviolet=UV|Gamma ray=Gamma", "wave", "light") },
+  { id: "s-fields", type: "stem", topic: "science", text: "Name a branch of science.",
+    items: "Biology|Chemistry|Physics|Astronomy|Geology|Psychology|Ecology|Zoology|Botany|Computer science|Environmental science|Meteorology|Genetics|Marine biology|Anatomy|Neuroscience|Microbiology|Paleontology|Astrophysics|Oceanography|Biochemistry|Archaeology=Archeology|Physiology|Materials science|Virology|Thermodynamics|Seismology|Entomology|Volcanology|Immunology|Climatology|Epidemiology|Pharmacology|Quantum mechanics|Ornithology|Optics|Mycology|Herpetology|Ichthyology" },
+
+  /* ---------------- Math and computing ---------------- */
+  { id: "m-shapes", type: "stem", topic: "math", text: "Name a shape.",
+    items: "Circle|Square|Triangle|Rectangle|Star|Oval|Hexagon|Pentagon|Octagon|Diamond|Heart|Cube|Sphere|Cylinder|Cone|Pyramid|Trapezoid=Trapezium|Rhombus|Parallelogram|Decagon|Heptagon=Septagon|Crescent|Prism=Triangular prism|Ellipse|Rectangular prism=Cuboid|Kite|Semicircle|Nonagon|Quadrilateral|Dodecagon|Hemisphere|Torus|Tetrahedron|Octahedron|Dodecahedron|Icosahedron|Annulus|Frustum" },
+  { id: "m-topics", type: "stem", topic: "math", text: "Name a kind of math or a math topic.",
+    items: "Algebra|Geometry|Calculus|Addition|Multiplication|Division|Subtraction|Trigonometry|Statistics|Fractions|Probability|Arithmetic|Decimals|Exponents|Precalculus|Pre-algebra|Percentages=Percents|Linear algebra|Logarithms|Vectors|Matrices=Matrix|Differential equations|Number theory|Graph theory|Set theory|Topology|Logic|Discrete math=Discrete mathematics|Combinatorics|Game theory|Group theory|Chaos theory|Knot theory" },
+  { id: "m-langs", type: "stem", topic: "math", text: "Name a coding language.",
+    items: "Python|Java|JavaScript|C++|HTML|Scratch|C|C#|CSS|SQL|Swift|Ruby|Kotlin|PHP|Rust|Go=Golang|TypeScript|R|Lua|MATLAB|BASIC=Visual Basic|Assembly|Perl|Bash|Dart|Scala|Fortran|Haskell|COBOL|Julia|Pascal|Lisp|Objective-C|LabVIEW|Groovy|Elixir|Erlang|Prolog|Ada|Clojure" },
+  { id: "m-code", type: "stem", topic: "math", text: "Name something you'd find in the code of a computer program.",
+    items: "Variable|Loop|Function=Method|If statement=If=Conditional|String|Number|Integer=Int|Comment|Boolean=Bool|Array=List|Class|Print statement=Print|While loop=While|For loop=For|Bug|Object|Bracket=Curly brace=Brace|Else|Semicolon|Float=Double=Decimal|Operator|Parameter=Argument|Return=Return statement|Constant|Import|Library|Switch statement=Switch|Dictionary=Map=Hash map|Exception|Null|Constructor|Enum|Interface|Recursion|Thread|Pointer|Inheritance|Lambda|Annotation" },
+  { id: "m-parts", type: "stem", topic: "math", text: "Name a part of a computer, or something you connect to one.",
+    items: "Keyboard|Mouse|Monitor=Screen=Display|CPU=Processor|Speaker|Printer|RAM=Memory|Graphics card=GPU=Video card|Hard drive|Headphones=Headset|Motherboard|Webcam=Camera|Microphone|Flash drive=USB drive=Thumb drive|Power supply=PSU|SSD=Solid state drive|Fan|Trackpad=Touchpad|Case|Controller=Gamepad|Battery|Router|Charger|USB port=USB|Scanner|Joystick|Disc drive=CD drive=DVD drive|Heat sink|Sound card|Modem|Network card|USB hub|Thermal paste|Drawing tablet" },
+  { id: "m-algo", type: "stem", topic: "math", text: "Name an algorithm, or a way programs organize data.",
+    items: "Array|Binary search|List|Stack|Bubble sort|Queue|Tree|Quicksort|Merge sort|Linked list|Hash table=Hash map|Graph|Set|Binary tree|Linear search|Insertion sort|Selection sort|Heap|Dijkstra's algorithm=Dijkstra|Breadth-first search=BFS|Depth-first search=DFS|PageRank|Heapsort|Minimax|RSA|Radix sort|Genetic algorithm|Trie|Bogosort|Bucket sort|Euclidean algorithm=Euclid's algorithm|Fast Fourier transform=FFT|Red-black tree|Bellman-Ford" },
+
+  /* ---------------- People, inventions, and famous robots ---------------- */
+  { id: "p-people", type: "stem", topic: "people", text: "Name a famous scientist, inventor, or mathematician.",
+    items: people("Albert Einstein|Isaac Newton|Thomas Edison|Nikola Tesla|Marie Curie|Stephen Hawking|Leonardo da Vinci=da Vinci=Leonardo|Benjamin Franklin|Alexander Graham Bell|Galileo Galilei=Galileo|Charles Darwin|Bill Nye|Neil deGrasse Tyson=deGrasse Tyson|Pythagoras|Jane Goodall|Archimedes|Louis Pasteur|Orville Wright=Wright brothers|Wilbur Wright|George Washington Carver|Robert Oppenheimer|Aristotle|Alan Turing|Ada Lovelace|Carl Sagan|Katherine Johnson|Henry Ford|Nicolaus Copernicus|Johannes Kepler|Alfred Nobel|Rosalind Franklin|Euclid|Eli Whitney|Michael Faraday|Niels Bohr|Richard Feynman|Johannes Gutenberg|James Watt|Alexander Fleming|Gregor Mendel|Erwin Schrödinger|Grace Hopper|Samuel Morse|Dean Kamen|Woodie Flowers|Max Planck|Dmitri Mendeleev|Werner Heisenberg|Enrico Fermi|Blaise Pascal|Leonhard Euler|Carl Friedrich Gauss|Hedy Lamarr|Alessandro Volta|Tim Berners-Lee|James Clerk Maxwell|Ernest Rutherford|Rachel Carson|Charles Babbage|Emmy Noether|Srinivasa Ramanujan|Lise Meitner|Barbara McClintock|Chien-Shiung Wu") },
+  { id: "p-astro", type: "stem", topic: "people", text: "Name someone who has been an astronaut or cosmonaut.",
+    items: people("Neil Armstrong|Buzz Aldrin|Sally Ride|John Glenn|Yuri Gagarin|Michael Collins|Mae Jemison|Alan Shepard|Jim Lovell|Scott Kelly|Chris Hadfield|Valentina Tereshkova|Christa McAuliffe|Sunita Williams=Suni Williams|Butch Wilmore|Mark Kelly|Peggy Whitson|Christina Koch|Victor Glover|Reid Wiseman|Jeremy Hansen|Gus Grissom|Jessica Meir|Eileen Collins|Guion Bluford|Kalpana Chawla|Ellen Ochoa|Gene Cernan|John Young|Ed White|Judith Resnik|Alexei Leonov|Kathryn Sullivan|Frank Rubio|Harrison Schmitt|Pete Conrad|Alan Bean|Tim Peake|Samantha Cristoforetti|Story Musgrave") },
+  { id: "p-invent", type: "stem", topic: "people", text: "Name an invention that changed how people live.",
+    items: "Light bulb|Telephone=Phone|Wheel|Computer|Internet|Car=Automobile|Airplane=Plane|Television=TV|Printing press|Smartphone=Cell phone|Camera|Steam engine|Radio|Refrigerator=Fridge|Clock=Watch|Train|Battery|Bicycle=Bike|Paper|Microwave|Telescope|Vaccine|Compass|Microscope|Telegraph|Rocket|Calculator|Cotton gin|Glasses=Eyeglasses|Washing machine|GPS|Plow=Plough|Sewing machine|X-ray machine=X-ray|Air conditioning=Air conditioner|Elevator|Typewriter|Gunpowder|Satellite|Toilet=Flush toilet|Penicillin=Antibiotics|Laser|Transistor|Microchip=Integrated circuit|Thermometer|Concrete=Cement|Dynamite|Phonograph=Record player|Abacus|Barbed wire" },
+  { id: "p-robots", type: "stem", topic: "people", text: "Name a famous robot, real or made up.",
+    items: "R2-D2|WALL-E|C-3PO|Optimus Prime|Terminator=T-800|Baymax|BB-8|Bumblebee|Iron Giant|EVE|Roomba|Bender|Megatron|Ultron|RoboCop|Curiosity|Perseverance|Spot|Atlas|Rosie=Rosey|Mega Man|Astro Boy|Sophia|ASIMO|HAL 9000=HAL|Data|K-2SO|Opportunity|Roz|IG-11|Dalek|GLaDOS|Vision|Chappie|Claptrap|Johnny 5|Marvin|T-1000|Robby the Robot=Robby|Big Dog|AIBO|Pepper|Gort|Ingenuity|Sojourner|Sonny|BD-1|Wheatley|Canadarm|Unimate|Shakey|Kismet|Maria" },
 ];
+})();

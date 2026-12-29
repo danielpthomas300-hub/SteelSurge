@@ -14,6 +14,8 @@
   ];
 
   const game = new Game({ id: "balance", width: W, height: H });
+  game.modes = [["classic", "Classic", "Collect pieces before they slide off."], ["delivery", "Delivery", "Carry up to 3 pieces and drop them at the glowing pad. Carrying makes your robot heavier, and a full load scores the most."]];
+  const PAD_U = 190, CARRY = 3;
 
   game.padHelp = "D-pad or left stick drives (the stick gives fine control).";
   game.padStick = false;
@@ -23,6 +25,7 @@
   function newRun() {
     const D = diff();
     s = {
+      delivery: game.mode === "delivery", load: [], pad: 1, trips: 0,
       D, t: 0, score: 0, collected: 0, lost: 0, combo: 0, over: false, overT: 0,
       th: 0, om: 0, u: 0, carryT: 0, pieces: [], spawnT: 1.2, dangerT: 0, levelT: 0,
       K: 0.00018 * D, slip: lerp(25, 110, (D - 0.55) / 1.05), every: pick([2.6, 2.0, 1.6, 1.25, 0.95]), heavy: pick([0.04, 0.08, 0.12, 0.18, 0.25]),
@@ -50,9 +53,18 @@
     const secs = Math.floor(s.t), rec = game.submitBest(s.score, `${s.score.toLocaleString()} pts`);
     setTimeout(() => Sound.gameOver(), 500);
     setTimeout(() => game.showOverlay(`<span class="kicker">${why}</span><h2>${secs >= 90 ? "Steady hands!" : secs >= 45 ? "Well balanced" : "Keep it level"}</h2>
-      <div class="big-score">${s.score.toLocaleString()}</div><p>${s.collected} pieces collected · ${secs} seconds · ${window.Arcade.levelName()}</p>
+      <div class="big-score">${s.score.toLocaleString()}</div><p>${s.collected} pieces ${s.delivery ? "delivered" : "collected"} · ${secs} seconds · ${window.Arcade.levelName()}</p>
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Try again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin }), 700);
+  }
+
+  /* Delivery: pieces ride on the robot until you reach the glowing pad, which switches ends every time. */
+  function pickUp(p) { p.gone = true; s.load.push(p); Sound.pickup(); if (s.load.length === CARRY) game.floaters.add("FULL", beamX(s.u), beamY(s.u) - 96, C.amber, 16); return true; }
+  function deliver() {
+    const n = s.load.length, pts = s.load.reduce((a, p) => a + p.pts, 0) * n, x = beamX(s.u), y = beamY(s.u) - 60;
+    s.score += pts; s.collected += n; s.trips++; s.load = []; s.pad = -s.pad; Sound.combo(n * 2); Sound.win();
+    game.floaters.add(n > 1 ? `DELIVERED ×${n} +${pts}` : `DELIVERED +${pts}`, x, y - 20, C.ok, 20); game.particles.burst(x, y, { n: 12 * n, color: C.ok, speed: 220, life: 0.6, gravity: 0 });
+    if (s.score >= 600) game.trophy("ba-mode"); updateHud();
   }
 
   game.update = (dt) => {
@@ -63,9 +75,9 @@
     if (s.spawnT <= 0) { spawn(); s.spawnT = Math.max(0.45, s.every * (1 - Math.min(0.5, s.t / 240))) * rand(0.75, 1.25); }
     // Robot: driver input plus a push downhill
     const k = game.keys, input = (k.has("ArrowLeft") || k.has("a") || k.has("A") ? -1 : 0) + (k.has("ArrowRight") || k.has("d") || k.has("D") ? 1 : 0) + dirHeld + (game.pad.active ? game.pad.lx : 0);
-    s.u = clamp(s.u + (clamp(input, -1, 1) * 300 + Math.sin(s.th) * s.slip * 6) * dt, -HALF + 24, HALF - 24);
+    s.u = clamp(s.u + (clamp(input, -1, 1) * (300 - s.load.length * 25) + Math.sin(s.th) * s.slip * 6) * dt, -HALF + 24, HALF - 24);
     // Platform physics: torque from every mass tips it; a weighted keel pulls it back
-    let torque = BOT_MASS * s.u;
+    let torque = (BOT_MASS + s.load.reduce((a, p) => a + p.mass, 0) * 0.7) * s.u;
     for (const p of s.pieces) if (p.landed) torque += p.mass * p.u;
     const acc = torque * s.K * 9 - 3.2 * s.om - 6 * s.th;
     s.om += acc * dt; s.th += s.om * dt;
@@ -82,7 +94,8 @@
         if (Math.abs(s.th) > 0.07) p.v += Math.sin(s.th) * 520 * dt; p.v *= 1 - 2.2 * dt; p.u += p.v * dt;
         p.x = beamX(p.u); p.y = beamY(p.u) - p.r;
         if (Math.abs(p.u) > HALF + 4) { p.gone = true; s.lost++; s.combo = 0; Sound.miss(); game.floaters.add("Dropped!", clamp(p.x, 60, W - 60), PY - 60, C.danger, 18); updateHud(); if (s.lost >= 3) endRun("3 pieces dropped"); }
-        else if (Math.abs(p.u - s.u) < 30 + p.r) { // collect
+        else if (s.delivery ? s.load.length < CARRY && Math.abs(p.u - s.u) < 30 + p.r && pickUp(p) : Math.abs(p.u - s.u) < 30 + p.r) { // collect
+          if (s.delivery) continue;
           p.gone = true; s.collected++; s.combo++;
           const pts = p.pts * (1 + Math.min(4, Math.floor(s.combo / 5)));
           s.score += pts; Sound.pickup(); game.floaters.add(`+${pts}`, p.x, p.y - 26, p.color, 18);
@@ -92,6 +105,7 @@
       }
     }
     s.pieces = s.pieces.filter((p) => !p.gone);
+    if (s.delivery && s.load.length && Math.abs(s.u - s.pad * PAD_U) < 26) deliver();
     // Balance bonus: points every second the platform is nearly level
     s.levelT += Math.abs(s.th) < 0.05 ? dt : 0;
     if (s.levelT >= 1) { s.levelT -= 1; s.score += 5; }
@@ -131,6 +145,11 @@
     ctx.strokeStyle = C.steelHi; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = C.danger; ctx.fillRect(-HALF, -12, 8, 18); ctx.fillStyle = C.surge; ctx.fillRect(HALF - 8, -12, 8, 18);
     ctx.fillStyle = C.steelHi; ctx.beginPath(); ctx.arc(0, -3, 7, 0, Math.PI * 2); ctx.fill();
+    if (s?.delivery) {
+      const on = s.load.length > 0; ctx.globalAlpha = on ? 0.75 + 0.25 * Math.sin(game.time * 8) : 0.4; ctx.fillStyle = C.ok; roundRect(ctx, s.pad * PAD_U - 30, -16, 60, 8, 4); ctx.fill();
+      ctx.font = '700 11px "JetBrains Mono", monospace'; ctx.textAlign = "center"; ctx.fillText("DELIVER", s.pad * PAD_U, 24); ctx.globalAlpha = 1;
+      s.load.forEach((p, i) => { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(s.u, -74 - i * 20, 9, 0, Math.PI * 2); ctx.fill(); });
+    }
     if (s) drawBot(ctx, s.u, -12 - 24, 52, { glow: 12, look: dirHeld || (game.keys.has("ArrowLeft") ? -1 : game.keys.has("ArrowRight") ? 1 : 0.4) });
     ctx.restore();
     if (s) {
@@ -167,7 +186,7 @@
   for (const ev of ["pointerup", "pointercancel"]) game.stage.addEventListener(ev, (e) => { if (e.pointerId === dragId) { dragId = null; dirHeld = 0; } });
   game.onPause = () => { dirHeld = 0; };
 
-  function begin() { newRun(); game.start(); game.setMessage("Drive with ← → to collect pieces and keep the platform level."); }
+  function begin() { newRun(); game.start(); game.setMessage(s.delivery ? "Drive over pieces to pick them up, then carry them to the green DELIVER pad." : "Drive with ← → to collect pieces and keep the platform level."); }
   game.begin = begin; // online matches start runs too
   game.setHudBest(game.best()?.label ?? "—");
   game.setMessage("Keep the platform level. Collect pieces before they slide off the ends.");

@@ -17,6 +17,7 @@
   const SPOTS = [[-0.42, 0.32], [0.42, 0.32], [0.0, -0.62], [-0.28, -0.05], [0.28, -0.05], [0.0, 0.3]];
 
   const game = new Game({ id: "pitcrew", width: W, height: H });
+  game.modes = [["classic", "Classic", "Fix the faults in any order."], ["checklist", "Checklist", "Every fault has a number. Fix them in order, like a real pre-match checklist. You get a bit more time."]];
 
   game.padHelp = "A, B, X and Y pick tools 1 to 4.";
 
@@ -25,7 +26,7 @@
   let s;
 
   function newRun() {
-    s = { D: window.Arcade.diff(), score: 0, fixed: 0, combo: 1, bestCombo: 1, strikes: 0, t: 0, bot: null, queue: [], over: false, flash: 0, toolHit: -1, toolHitT: 0 };
+    s = { list: game.mode === "checklist", D: window.Arcade.diff(), score: 0, fixed: 0, combo: 1, bestCombo: 1, strikes: 0, t: 0, bot: null, queue: [], over: false, flash: 0, toolHit: -1, toolHitT: 0 };
     s.queue = [makeBot(), makeBot(), makeBot()];
     nextBot();
     updateHud();
@@ -38,7 +39,7 @@
     const color = [C.surge, C.amber, C.violet, C.ok, "#ff8fb1"][(Math.random() * 5) | 0];
     return {
       faults: spots.map((sp) => ({ spot: sp, tool: (Math.random() * 4) | 0, fixed: false, fixT: 0 })),
-      time: (lerp(7.5, 3.2, clamp(n / 40, 0, 1)) + faults * lerp(1.1, 0.55, clamp(n / 40, 0, 1))) / (s ? s.D : 1),
+      time: (lerp(7.5, 3.2, clamp(n / 40, 0, 1)) + faults * lerp(1.1, 0.55, clamp(n / 40, 0, 1))) / (s ? s.D : 1) * (s?.list ? 1.2 : 1),
       golden: n > 3 && Math.random() < 0.1,
       color,
     };
@@ -56,7 +57,8 @@
     s.toolHit = i; s.toolHitT = 0.18;
     const btn = document.querySelector(`[data-tool="${i}"]`); if (btn) { btn.classList.add("hit"); setTimeout(() => btn.classList.remove("hit"), 140); }
     const b = s.bot; if (!b || b.state !== "fix") return;
-    const f = b.faults.find((x) => !x.fixed && x.tool === i);
+    const next = b.faults.find((x) => !x.fixed), f = s.list ? (next?.tool === i ? next : null) : b.faults.find((x) => !x.fixed && x.tool === i);
+    const early = !f && s.list && b.faults.some((x) => !x.fixed && x.tool === i);
     const [px, py] = spotXY(b, f ? f.spot : 5);
     if (f) {
       f.fixed = true; f.fixT = 0;
@@ -69,7 +71,7 @@
     } else {
       b.time = Math.max(0, b.time - 1.2); s.combo = 1; s.flash = 0.25;
       Sound.error(); game.shake(6);
-      game.floaters.add("Wrong tool −1.2s", STAND_X, STAND_Y - 150, C.danger, 18);
+      game.floaters.add(early ? "Out of order −1.2s" : "Wrong tool −1.2s", STAND_X, STAND_Y - 150, C.danger, 18);
     }
     updateHud();
   }
@@ -78,7 +80,7 @@
     const b = s.bot; b.state = "out"; b.stateT = 0;
     const bonus = Math.round(b.time * 10) * (b.golden ? 2 : 1);
     s.score += bonus; s.fixed++;
-    if (s.fixed >= 5) game.trophy("pc-5"); if (s.fixed >= 30) game.trophy("pc-30"); if (s.D > 1.2 && s.fixed >= 15) game.trophy("pc-hard"); if (s.D > 1.5 && s.fixed >= 10) game.trophy("pc-extreme");
+    if (s.fixed >= 5) game.trophy("pc-5"); if (s.fixed >= 30) game.trophy("pc-30"); if (s.D > 1.2 && s.fixed >= 15) game.trophy("pc-hard"); if (s.D > 1.5 && s.fixed >= 10) game.trophy("pc-extreme"); if (s.list && s.fixed >= 12) game.trophy("pc-mode");
     if (s.fixed % 10 === 0) game.floaters.add("Rush hour! Robots are coming faster.", STAND_X, STAND_Y - 200, C.amber, 18);
     Sound.win();
     game.floaters.add(`Back on the field! +${bonus}`, STAND_X, STAND_Y - 170, C.ok, 22);
@@ -177,7 +179,7 @@
       if (b.golden) { ctx.save(); ctx.globalAlpha = 0.25 + 0.15 * Math.sin(game.time * 6); ctx.fillStyle = "#ffd36b"; ctx.beginPath(); ctx.arc(b.x, y, BOT * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
       drawBot(ctx, b.x, y, BOT, { color: b.state === "tow" ? C.danger : col, glow: 16, look: b.state === "in" ? 1 : b.state === "fix" ? 0 : 1, hot: b.state === "tow" ? 0.4 : 0 });
       // Faults
-      b.faults.forEach((f) => {
+      b.faults.forEach((f, n) => {
         const [fx, fy] = spotXY(b, f.spot), tool = TOOLS[f.tool];
         if (f.fixed) { if (f.fixT < 0.5) { ctx.globalAlpha = 1 - f.fixT / 0.5; ctx.strokeStyle = C.ok; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(fx, fy, 18 + f.fixT * 40, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; } return; }
         const p = 1 + 0.08 * Math.sin(game.time * 8 + f.spot);
@@ -185,6 +187,7 @@
         ctx.fillStyle = "#0a0f15"; ctx.strokeStyle = tool.color; ctx.lineWidth = 3; ctx.shadowColor = tool.color; ctx.shadowBlur = 14;
         ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0; ctx.restore();
         drawTool(ctx, tool.id, fx, fy, 15 * p, tool.color);
+        if (s.list) { const now = b.faults.findIndex((x) => !x.fixed) === n; ctx.fillStyle = now ? "#fff" : "#4a5b70"; ctx.beginPath(); ctx.arc(fx + 19, fy - 19, 11, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = now ? "#06090d" : "#fff"; ctx.font = '700 14px "JetBrains Mono", monospace'; ctx.textAlign = "center"; ctx.fillText(String(n + 1), fx + 19, fy - 14); }
         // sparks from broken part
         if (Math.random() < 0.04) game.particles.burst(fx, fy, { n: 2, color: tool.color, speed: 120, life: 0.3, size: 2, gravity: 300 });
       });
@@ -208,7 +211,7 @@
   tray.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); Sound.ensure(); useTool(+b.dataset.tool); }));
   game.onKey = (e) => { const i = ["1", "2", "3", "4"].indexOf(e.key); if (i >= 0) useTool(i); };
 
-  function begin() { newRun(); game.start(); }
+  function begin() { newRun(); game.start(); if (s.list) game.setMessage("Fix the faults in number order: 1 wrench · 2 battery · 3 wire · 4 laptop are the tool keys."); }
   game.begin = begin; // online matches start runs too
 
   game.setHudBest(game.best()?.label ?? "—");

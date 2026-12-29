@@ -1,14 +1,15 @@
 /* ==========================================================================
    Steel Surge — Robot calculators (Match tools page, "Robot calculators" tab)
-   Five tools: drivetrain (gear ratio, wheel and robot speed), encoder ticks,
-   a mecanum wheel visualizer, an arm / lift torque check, and a flywheel shooter.
+   Drivetrain (gear ratio, wheel and robot speed), encoder ticks, a mecanum wheel
+   visualizer, an arm / lift torque check, and a flywheel shooter, plus the tools in
+   robot-tools.js. Teams can save whole robots by name and compare them.
    The math lives in robot-math.js. Values are kept in SI units and shown in
    inches and pounds or millimetres and kilograms. Works offline.
    ========================================================================== */
 (() => {
   "use strict";
   const host = document.getElementById("robotcalc");
-  if (!host || !window.RobotMath) return;
+  if (!host || !window.RobotMath || !window.RobotTools) return;
   const RM = window.RobotMath;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -22,6 +23,7 @@
     arm: { mode: "arm", motor: "gb-117", stages: [], motors: 1, length: 0.3, loadKg: 0.25, armKg: 0.3, angle: 0, spoolD: 0.038, massKg: 2 },
     mec: { drive: 0, strafe: 0, turn: 0, field: false, heading: 0 },
     sh: { motor: "gb-6000", stages: [], motors: 1, wheelD: 0.096, wheelKg: 0.25, pieceKg: 0.075, type: "hood", angle: 50, dist: 96 * IN, rise: 27 * IN },
+    ...structuredClone(window.RobotTools.DEFAULTS),
     custom: { rpm: 312, stallNm: 2.4, stallA: 9.2, cpr: 537.7 },
   };
   const S = (() => {
@@ -40,6 +42,9 @@
     mass: () => (S.metric ? { k: 1, u: "kg" } : { k: 1 / LB, u: "lb" }),
     deg: () => ({ k: 1, u: "°" }),
     n: () => ({ k: 1, u: "" }),
+    speed: () => (S.metric ? { k: 1, u: "m/s" } : { k: 1 / 0.3048, u: "ft/s" }),
+    acc: () => (S.metric ? { k: 1, u: "m/s²" } : { k: 1 / 0.3048, u: "ft/s²" }),
+    step: () => (S.metric ? { k: 100, u: "cm" } : { k: 1 / IN, u: "in" }),
   };
   const f = (v, d = 1) => (Number.isFinite(v) ? v.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: 0 }) : "—");
   const shown = (v, kind) => { const u = U[kind](); return +(v * u.k).toFixed(2); };
@@ -70,16 +75,16 @@
       </select></label>
       ${cur === "custom" ? `<div class="rc-custom">${field("Free speed", "custom.rpm", "n", { hint: "RPM at the output" })}${field("Stall torque", "custom.stallNm", "n", { hint: "N·m (kg·cm × 0.098)" })}${field("Stall current", "custom.stallA", "n", { hint: "amps" })}${field("Encoder counts", "custom.cpr", "n", { hint: "per output turn" })}</div>` : ""}`;
   }
-  function gearing(key) {
+  function gearing(key, from = "motor") {
     const st = get(key);
     return `
       <div class="rc-gears rc-wide">
-        <div class="rc-gears-head"><span>Gears, belts or sprockets after the motor</span><b data-ratio="${key}">${ratioText(RM.gearRatio(st))}</b></div>
+        <div class="rc-gears-head"><span>Gears, belts or sprockets after the ${from}</span><b data-ratio="${key}">${ratioText(RM.gearRatio(st))}</b></div>
         ${st.length ? st.map((s, i) => `<div class="rc-stage"><span class="rc-stage-n">${i + 1}</span>
-          <label><small>Teeth on the motor side</small><input class="input" type="number" inputmode="numeric" min="1" step="1" data-k="${key}.${i}.driver" data-u="n" value="${s.driver}"></label>
+          <label><small>Teeth on the ${from} side</small><input class="input" type="number" inputmode="numeric" min="1" step="1" data-k="${key}.${i}.driver" data-u="n" value="${s.driver}"></label>
           <span aria-hidden="true">→</span>
           <label><small>Teeth on the output side</small><input class="input" type="number" inputmode="numeric" min="1" step="1" data-k="${key}.${i}.driven" data-u="n" value="${s.driven}"></label>
-          <button type="button" class="rc-x" data-unstage="${key}" data-i="${i}" aria-label="Remove stage ${i + 1}">×</button></div>`).join("") : `<p class="fine rc-none">None: the wheel or arm is on the motor shaft.</p>`}
+          <button type="button" class="rc-x" data-unstage="${key}" data-i="${i}" aria-label="Remove stage ${i + 1}">×</button></div>`).join("") : `<p class="fine rc-none">None: it's straight on the ${from}'s shaft.</p>`}
         ${st.length < 3 ? `<button type="button" class="btn sm ghost" data-stage="${key}">+ Add a stage</button>` : ""}
       </div>`;
   }
@@ -96,7 +101,7 @@
   }
   const stat = (label, value, sub = "") => `<div class="rc-stat"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
 
-  /* ---------------- The five tools ---------------- */
+  /* ---------------- The tools ---------------- */
   const TOOLS = {
     dt: {
       name: "Drivetrain", form: () => `
@@ -312,11 +317,14 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
       fine: "No air drag, so real shots land a little short from far away. The launch speed uses rules of thumb (about half the wheel's surface speed with a hood, 90% with two wheels); film a few shots and tune. Spin-up assumes a solid wheel and 85% of stall torque. The ticks per second assume the encoder is on the motor, before any gears or belts.",
     },
   };
+  const MORE = window.RobotTools({ S, RM, esc, f, field, gearing, motorPicker, motorOf, seg, stat, code, len, speed, secs, ratioText, IN, LB });
+  Object.assign(TOOLS, MORE.tools);
+  const ORDER = ["find", "dt", "arm", "sv", "sh", "mec", "enc", "au", "sp", "pw"];
   function slider(label, k) {
     return `<label class="rc-slide"><span>${label}<output data-out="${k}">${f(S.mec[k], 2)}</output></span><input type="range" min="-1" max="1" step="0.05" value="${S.mec[k]}" data-mec="${k}"></label>`;
   }
   function code(src) {
-    return `<div class="rc-code"><button type="button" class="btn sm ghost" data-copy>Copy</button><pre><code>${src}</code></pre></div>`;
+    return `<div class="rc-code"><button type="button" class="btn sm ghost" data-copy>Copy</button><pre tabindex="0" role="region" aria-label="Java code"><code>${src}</code></pre></div>`;
   }
 
   /* ---------------- Mecanum drawing ---------------- */
@@ -360,12 +368,44 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
   /* ---------------- Page ---------------- */
   host.innerHTML = `
     <div class="rc-top">
-      <div class="rc-tools" role="group" aria-label="Calculator">${Object.entries(TOOLS).map(([k, t]) => `<button type="button" class="chip" data-tool="${k}" aria-pressed="${S.tool === k}">${t.name}</button>`).join("")}</div>
-      <div class="rc-top-right"><button type="button" class="btn sm ghost" data-share>Copy link</button><button type="button" class="btn sm ghost" data-reset>Reset</button>
+      <div class="rc-tools" role="group" aria-label="Calculator">${ORDER.map((k) => `<button type="button" class="chip" data-tool="${k}" aria-pressed="${S.tool === k}">${TOOLS[k].name}</button>`).join("")}</div>
+      <div class="rc-top-right"><button type="button" class="btn sm ghost" data-notes>Copy results</button><button type="button" class="btn sm ghost" data-share>Copy link</button><button type="button" class="btn sm ghost" data-reset>Reset</button>
       <label class="rc-units"><span>Units</span><select class="input select" data-units><option value="in"${S.metric ? "" : " selected"}>Inches, pounds</option><option value="mm"${S.metric ? " selected" : ""}>Millimetres, kilograms</option></select></label></div>
     </div>
-    <div class="rc-card"><div class="rc-form" data-form></div><div class="rc-out" data-results aria-live="polite"></div><p class="fine" data-fine></p></div>`;
+    <div class="rc-card"><div class="rc-form" data-form></div><div class="rc-out" data-results aria-live="polite"></div><p class="fine" data-fine></p></div>
+    <section class="rc-card rc-robots" aria-label="Saved robots" data-robots></section>`;
 
+  /* ---------------- Saved robots ----------------
+     Every calculator's numbers together, under a name, so a team can try an idea and go back. */
+  const RKEY = "ss-robots", KEEP = Object.keys(DEFAULTS).filter((k) => k !== "tool" && k !== "metric");
+  let robots = (() => { try { const l = JSON.parse(localStorage.getItem(RKEY)); return Array.isArray(l) ? l.filter((r) => r?.id && typeof r.name === "string" && r.s && typeof r.s === "object") : []; } catch { return []; } })();
+  const keepRobots = () => { try { localStorage.setItem(RKEY, JSON.stringify(robots)); return true; } catch { window.SS?.toast?.("This device's storage is full, so the robot wasn't saved."); return false; } };
+  const toast = (m) => window.SS?.toast?.(m);
+  function robotFacts(s) {
+    const d = { ...DEFAULTS.dt, ...s.dt }, a = { ...DEFAULTS.arm, ...s.arm }, own = { ...DEFAULTS.custom, ...s.custom }, mo = (id) => (id === "custom" ? { id, name: "Custom motor", ratio: 1, freeA: null, ...own } : motorOf(id)), am = mo(a.motor), ext = RM.gearRatio(a.stages);
+    const r = RM.drivetrain({ m: mo(d.motor), ext: RM.gearRatio(d.stages), wheelD: d.wheelD, motors: d.motors, mass: d.mass, mu: d.wheel === "traction" ? 1 : 0.7 }), q = a.mode === "arm" ? RM.arm({ m: am, ext, motors: a.motors, length: a.length, loadKg: a.loadKg, armKg: a.armKg, angle: 0 }) : RM.lift({ m: am, ext, motors: a.motors, spoolD: a.spoolD, massKg: a.massKg });
+    return { dm: mo(d.motor).name, r, am: am.name, q, mode: a.mode, mass: d.mass };
+  }
+  function drawRobots() {
+    const box = $("[data-robots]", host), rows = robots.map((r) => ({ ...r, x: robotFacts(r.s) }));
+    box.innerHTML = `<h2>My robots</h2><p class="muted">Save the numbers from every calculator under a name. Then try a new idea, and come back to the old one any time. They stay on this device.</p>
+      <form class="rc-save" data-saverobot><label class="rc-f"><span>Name</span><input class="input" name="name" maxlength="30" required placeholder="Robot, version 2" autocomplete="off"></label><button type="submit" class="btn">Save this robot</button></form>
+      ${rows.length ? `<div class="rc-table-wrap" tabindex="0" role="region" aria-label="Saved robots side by side"><table class="rc-table"><thead><tr><th scope="col">Robot</th><th scope="col">Weight</th><th scope="col">Top speed</th><th scope="col">Across the field</th><th scope="col">Pushing</th><th scope="col">Arm or lift</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><th scope="row">${esc(r.name)}<small>${esc(r.x.dm)}</small></th><td>${S.metric ? `${f(r.x.mass, 1)} kg` : `${f(r.x.mass / LB, 1)} lb`}</td><td>${r.x.r ? speed(r.x.r.top) : "—"}</td><td>${r.x.r ? secs(r.x.r.field) : "—"}</td><td>${r.x.r ? force(r.x.r.push) : "—"}</td><td>${r.x.q ? `${r.x.mode === "arm" ? "Arm" : "Lift"} at ${Math.round(r.x.q.share * 100)}% of stall` : "—"}</td><td class="rc-acts"><button type="button" class="btn sm ghost" data-loadrobot="${esc(r.id)}" aria-label="Open ${esc(r.name)}">Open</button><button type="button" class="btn sm ghost" data-delrobot="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">Delete</button></td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  }
+  /** The calculator on screen as plain text, for the engineering notebook or portfolio. */
+  function asText() {
+    const t = (el) => { const c = el.cloneNode(true); c.querySelectorAll("small").forEach((s) => (s.textContent = ` ${s.textContent}`)); return c.textContent.replace(/\s+/g, " ").trim(); }, out = [`${TOOLS[S.tool].name} (${new Date().toLocaleDateString()})`, "", "What we put in"];
+    $$("[data-form] .rc-f, [data-form] .rc-stage, [data-form] .rc-row", host).forEach((el) => {
+      if (el.matches(".rc-stage")) { const n = $$("input", el); return out.push(`- Gearing: ${n[0].value} to ${n[1].value} teeth`); }
+      if (el.matches(".rc-row")) return out.push(`- ${$$("input, select", el).map((i) => (i.tagName === "SELECT" ? i.selectedOptions[0].textContent : i.type === "number" ? `${i.closest("label").querySelector("small").textContent}: ${i.value}` : i.value)).filter(Boolean).join(", ")}`);
+      const lab = $(":scope > span", el)?.textContent, i = $("input, select", el), on = $('[aria-pressed="true"]', el), u = $("em", el)?.textContent; if (lab && (i || on)) out.push(`- ${lab}: ${i ? (i.tagName === "SELECT" ? i.selectedOptions[0].textContent : `${i.value}${u ? ` ${u}` : ""}`) : on.textContent}`);
+    });
+    out.push("", "What we found"); $$("[data-results] .rc-gauge p, [data-results] .rc-first", host).forEach((p) => out.push(`- ${t(p)}`)); $$("[data-results] .rc-stat", host).forEach((s) => out.push(`- ${$("span", s).textContent}: ${t($("b", s))}${$(":scope > small", s) ? ` (${t($(":scope > small", s))})` : ""}`));
+    return out.join("\n");
+  }
+
+  let drawLater = 0; addEventListener("pagehide", save);
   function render() {
     const t = TOOLS[S.tool] || TOOLS.dt;
     $("[data-form]", host).innerHTML = t.form();
@@ -376,8 +416,8 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
   function update() {
     const t = TOOLS[S.tool] || TOOLS.dt;
     $("[data-results]", host).innerHTML = t.out();
+    clearTimeout(drawLater); drawLater = setTimeout(save, 150);
     $$("[data-ratio]", host).forEach((b) => (b.textContent = ratioText(RM.gearRatio(get(b.dataset.ratio)))));
-    save();
   }
 
   host.addEventListener("input", (e) => {
@@ -386,9 +426,11 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
       const v = parseFloat(el.value), kind = el.dataset.u;
       el.setAttribute("aria-invalid", String(!Number.isFinite(v) || v < Number(el.min || 0)));
       if (!Number.isFinite(v) || v < Number(el.min || 0)) return;
+      if (el.max && v > Number(el.max)) { el.setAttribute("aria-invalid", "true"); return; }
       set(el.dataset.k, kind === "n" || kind === "deg" ? v : v / U[kind]().k);
       update();
-    } else if (el.dataset.mec) {
+    } else if (el.dataset.txt) { set(el.dataset.txt, el.value); update(); }
+    else if (el.dataset.mec) {
       S.mec[el.dataset.mec] = Number(el.value);
       $(`[data-out="${el.dataset.mec}"]`, host).textContent = el.dataset.mec === "heading" ? `${f(S.mec.heading, 0)}°` : f(S.mec[el.dataset.mec], 2);
       update();
@@ -407,7 +449,8 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
   host.addEventListener("change", (e) => {
     const el = e.target;
     if (el.dataset.motor) { set(el.dataset.motor, el.value); render(); }
-    else if (el.dataset.units != null) { S.metric = el.value === "mm"; render(); }
+    else if (el.dataset.pick) { const k = el.dataset.pick, row = k.match(/^au\.rows\.(\d+)\.type$/); set(k, el.value); if (row) S.au.rows[row[1]].v = { drive: 24 * IN, turn: 90, wait: 1 }[el.value]; render(); $(`[data-pick="${k}"]`, host)?.focus(); }
+    else if (el.dataset.units != null) { S.metric = el.value === "mm"; render(); drawRobots(); }
   });
   host.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -424,12 +467,28 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
       (navigator.clipboard?.writeText(u) || Promise.reject()).then(() => { done("Link copied"); window.SS?.toast?.("Link copied. Anyone who opens it sees these numbers."); }, () => { prompt("Copy this link:", u); });
     }
     else if (b.dataset.use) { set(b.dataset.use, b.dataset.v); render(); $("[data-motor]", host)?.scrollIntoView({ block: "nearest" }); }
+    else if (b.dataset.take) { MORE.take(Number(b.dataset.take)); render(); host.scrollIntoView({ block: "start" }); toast(`Opened in the ${TOOLS[S.tool].name} calculator.`); }
+    else if (b.dataset.addrow) { const k = b.dataset.addrow; S[k].rows.push(MORE.newRow[k]()); render(); $$(`[data-${k === "pw" ? "txt" : "pick"}^="${k}.rows.${S[k].rows.length - 1}."]`, host)[0]?.focus(); }
+    else if (b.dataset.delrow) { const k = b.dataset.delrow, l = get(k), i = Number(b.dataset.i); l.splice(i, 1); render(); ($$(`[data-delrow="${k}"]`, host)[Math.min(i, l.length - 1)] || $("[data-addrow]", host))?.focus(); }
+    else if (b.dataset.uprow) { const l = get(b.dataset.uprow), i = Number(b.dataset.i); [l[i - 1], l[i]] = [l[i], l[i - 1]]; render(); const n = $$("[data-uprow]", host); (n[i - 1]?.disabled ? n[i] : n[i - 1])?.focus(); }
+    else if (b.hasAttribute("data-fromdrive")) { if (MORE.fromDrive()) { render(); toast("Speeds filled in from your drivetrain."); } }
+    else if (b.dataset.loadrobot) { const r = robots.find((q) => q.id === b.dataset.loadrobot); if (r) { for (const k of KEEP) S[k] = { ...structuredClone(DEFAULTS[k]), ...structuredClone(r.s[k] || {}) }; if (S.tool === "find") S.tool = "dt"; render(); toast(`${r.name} is open.`); host.scrollIntoView({ block: "start" }); } }
+    else if (b.dataset.delrobot) { const r = robots.find((q) => q.id === b.dataset.delrobot); if (r && confirm(`Delete "${r.name}"? This can't be undone.`)) { robots = robots.filter((q) => q !== r); keepRobots(); drawRobots(); $("[data-saverobot] input", host)?.focus(); } }
+    else if (b.hasAttribute("data-notes")) { const txt = asText(); (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast("Copied. Paste it into your engineering notebook or portfolio."), () => prompt("Copy these results:", txt)); }
     else if (b.dataset.fc) { S.mec.field = b.dataset.fc === "true"; render(); }
     else if (b.dataset.preset) { const [d, s, t] = b.dataset.preset.split(",").map(Number); Object.assign(S.mec, { drive: d, strafe: s, turn: t }); render(); }
     else if (b.hasAttribute("data-copy")) {
       const txt = b.nextElementSibling.textContent;
       (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500); }, () => { b.textContent = "Select and copy"; });
     }
+  });
+  host.addEventListener("submit", (e) => {
+    if (!e.target.matches("[data-saverobot]")) return; e.preventDefault();
+    const name = e.target.elements.name.value.trim(); if (!name) return;
+    const old = robots.find((r) => r.name.toLowerCase() === name.toLowerCase()); if (old && !confirm(`Replace the saved robot "${old.name}" with these numbers?`)) return;
+    const s = {}; for (const k of KEEP) s[k] = structuredClone(S[k]);
+    const before = robots; robots = [...robots.filter((r) => r !== old), { id: old?.id || Date.now().toString(36), name, at: Date.now(), s }].slice(-30);
+    if (!keepRobots()) { robots = before; return; } drawRobots(); toast(`${name} is saved.`);
   });
   // Joystick pad: drag to set drive and strafe
   host.addEventListener("pointerdown", (e) => {
@@ -449,7 +508,7 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
   });
 
   // Links can open one calculator: calculator.html#robot-shooter, #robot-arm, …
-  const LINK = { drivetrain: "dt", encoder: "enc", mecanum: "mec", arm: "arm", shooter: "sh" };
+  const LINK = { drivetrain: "dt", encoder: "enc", mecanum: "mec", arm: "arm", shooter: "sh", motor: "find", servo: "sv", battery: "pw", belts: "sp", auto: "au" };
   const fromHash = () => {
     const m = location.hash.match(/^#robot-(\w+)(?:=([\w-]+))?/), k = m && LINK[m[1]]; if (!k) return;
     S.tool = k;
@@ -459,7 +518,9 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
         // Only known fields with sensible values are taken from a shared link
         for (const key of [k, "custom"]) if (d[key] && typeof d[key] === "object") for (const f in DEFAULTS[key]) {
           const v = d[key][f], def = DEFAULTS[key][f];
-          if (Array.isArray(def)) { if (Array.isArray(v)) S[key][f] = v.slice(0, 3).filter((s) => s && num(s.driver) && num(s.driven)).map((s) => ({ driver: s.driver, driven: s.driven })); }
+          if (f === "rows") { const l = MORE.cleanRows(k, v); if (l.length) S[k].rows = l; }
+          else if (f === "own") { if (v && typeof v === "object") for (const o in def) if (num(v[o])) S[k].own[o] = v[o]; }
+          else if (Array.isArray(def)) { if (Array.isArray(v)) S[key][f] = v.slice(0, 3).filter((s) => s && num(s.driver) && num(s.driven)).map((s) => ({ driver: s.driver, driven: s.driven })); }
           else if (typeof def === "number" ? num(v) : typeof def === typeof v && (f !== "motor" || v === "custom" || RM.motor(v))) S[key][f] = v;
         }
         if (typeof d.metric === "boolean") S.metric = d.metric;
@@ -470,5 +531,5 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
     render();
   };
   fromHash(); addEventListener("hashchange", fromHash);
-  render();
+  render(); drawRobots();
 })();

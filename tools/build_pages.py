@@ -38,6 +38,10 @@ def head(title, desc, page, root=".", noindex=False, path="", css=(), js=(), jso
     extra_css = "".join(f'\n  <link rel="stylesheet" href="{r}/assets/css/{c}?v={V}">' for c in css)
     extra_js = "".join(f'\n  <script src="{r}/assets/js/{j}?v={V}" defer></script>' for j in js)
     ld = f'\n  <script type="application/ld+json">{jsonld}</script>' if jsonld else ""
+    # Pages whose sections fill in from data: keep those sections invisible (space kept) until
+    # site.js has drawn them, so the page doesn't jump while loading. Safety net: 4 seconds.
+    pending = ('document.documentElement.classList.add("ss-pending");setTimeout(function(){document.documentElement.classList.remove("ss-pending")},4000);'
+               if page in ("team", "media", "ftc", "sponsors") else "")
     return f'''<!doctype html>
 <html lang="en" data-root="{r}">
 <head>
@@ -59,7 +63,7 @@ def head(title, desc, page, root=".", noindex=False, path="", css=(), js=(), jso
   <link rel="preload" href="{r}/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{r}/assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{r}/assets/css/site.css?v={V}">{extra_css}
-  <script>try{{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){{var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){{var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{{}}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){{if(a[k])h.classList.add("a11y-"+k)}});if(a.calm)h.classList.add("no-motion")}}catch(e){{document.documentElement.dataset.theme="dark"}}</script>
+  <script>{pending}try{{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){{var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){{var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{{}}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){{if(a[k])h.classList.add("a11y-"+k)}});if(a.calm)h.classList.add("no-motion")}}catch(e){{document.documentElement.dataset.theme="dark"}}</script>
   <script src="{r}/assets/js/site.js?v={V}" defer></script>
   <script src="{r}/assets/js/trophies.js?v={V}" defer></script>
 {extra_js}{ld}{extra_head}
@@ -284,8 +288,28 @@ pages["contact.html"] = shell("Contact" + T, "Contact Steel Surge, FTC team 2725
           <details><summary>What is FTC?</summary><p>FIRST Tech Challenge is a robotics program for grades 7–12. Our <a href="ftc.html">FTC page</a> explains everything, including every recent game.</p></details>
         </div>'''), path="contact.html", js=("pages/contact.js",))
 
+def this_season_card(body):
+    """Fill the FTC page's "This season" card at build time (same markup ftc.js draws), so the
+    page doesn't jump when seasons.json arrives. ftc.js still redraws it with live dates."""
+    import datetime, html, json
+    seasons = json.load(open(os.path.join(OUT, "content", "seasons.json"), encoding="utf-8"))["seasons"]
+    today = datetime.date.today()
+    cur = today.year if today.month >= 9 else today.year - 1
+    s = next((x for x in sorted(seasons, key=lambda x: -x["year"]) if x["year"] == cur), max(seasons, key=lambda x: x["year"]))
+    label = f'{s["year"]}\u2013{str(s["year"] + 1)[2:]}'
+    behind = s["year"] != cur
+    tag = f'<span class="tag">Most recent game in our library \u00b7 {label}</span>' if behind else f'<span class="tag ok">This season \u00b7 {label}</span>'
+    pres = f' <small>{html.escape(s["presenter"])}</small>' if s.get("presenter") else ""
+    arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+    card = (f'{tag}<h3>{html.escape(s["name"])}{pres}</h3><p>{html.escape(s["summary"])}</p>'
+            f'<a class="link-arrow" href="#games">Explore this season\'s game and 3D field {arrow}</a>')
+    empty = '<div class="next-event" id="this-season" style="margin-top:28px"></div>'
+    assert empty in body
+    return body.replace(empty, empty.replace("></div>", f">{card}</div>"))
+
+
 pages["ftc.html"] = shell("What is FTC?" + T, "New to FIRST Tech Challenge? How FTC seasons and matches work, every game in 3D, a rule finder, team and event lookup, judged awards, and how to get involved.", "ftc",
-  open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ftc_page.html"), encoding="utf-8").read(), path="ftc.html",
+  this_season_card(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ftc_page.html"), encoding="utf-8").read()), path="ftc.html",
   extra_head='\n  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>\n  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>', css=("ftc.css",), js=("calc-data.js", "ftc-model.js", "pages/ftc-tools.js", "pages/ftc.js"))
 
 
@@ -297,35 +321,49 @@ def tool_guide(what, steps, good_for, terms=()):
             f'<div class="tg-body"><div><h4>Steps</h4><ol>{li(steps)}</ol></div><div><h4>Good for</h4><ul>{li(good_for)}</ul></div>{t}</div></details>')
 
 GUIDE_CALC = tool_guide("Work out an FTC match score, point by point.",
-  ["Pick the season (this year's game is chosen for you).", "In each period (autonomous, driver-controlled, endgame), tap or type what your alliance did.", "Watch the total and breakdown update. For seasons with ranking points, type the other alliance's score to see if you'd earn the win RP.", "Press <b>Share this score</b> to send a link that opens with the same numbers, or <b>Save to practice log</b> to track runs."],
+  ["Pick the season (this year's game is chosen for you).", "In each period (autonomous, driver-controlled, endgame), tap or type what your alliance did.", "Watch the total and breakdown update. Tap <b>Other alliance</b> to score them too and see who wins, or just type their score.", "Set a <b>Goal score</b> under <b>What would it take?</b> to see the quickest ways to reach it, win, or earn each ranking point.", "Press <b>Share this score</b> to send a link that opens with the same numbers, or <b>Save to practice log</b> to track runs."],
   ["Planning which tasks are worth the most points.", "Timing practice runs and tracking whether you're improving.", "Double-checking a score after a match (referees still have the final say)."],
   [("Auto", "The first 30 seconds, when the robot runs on its own code."), ("TeleOp", "Driver-controlled period, about 2 minutes."), ("Endgame", "The last part of TeleOp, with extra scoring tasks. How long it is depends on the game."), ("RP", "Ranking points: how teams are sorted during qualification matches.")])
+GUIDE_TIME = tool_guide("Practice with the same clock and timing as a real match.",
+  ["Choose the season and what to run: a full match, only autonomous, only TeleOp, or just the endgame.", "Press <b>Start</b> (or the space bar). You get a countdown, then the sounds and voice of a real match, with lines for the season you picked. Pick a recorded voice or your device's own under <b>Speaker</b>, and open <b>What you'll hear</b> to read and play the lines.", "Tap <b>Cycle</b> (or press C) each time the robot finishes scoring.", "When time is up, type the score or press <b>Count the score</b> to add it up, and say who drove.", "Look at the <b>Practice log</b> below to see if you're improving from week to week.", "For a practice match against other robots, turn on <b>Scrimmage mode</b>. It adds red and blue scores, and helpers in your team room can add points from their phones."],
+  ["Driver practice with real match pressure.", "Finding out whether a change to the robot made cycles faster.", "Running a scrimmage: go full screen so the whole room can see the clock and the score."],
+  [("Cycle", "One trip to pick up and score."), ("Transition", "8 seconds between autonomous and TeleOp to pick up the controllers."), ("Endgame", "The last part of TeleOp. How long it is depends on the game.")])
+GUIDE_DAY = tool_guide("Everything you need between matches, on one screen.",
+  ["Pick the event you're at. This page remembers it.", "See your next match, how long you have, and who you're with and against.", "Press <b>Notes</b> on a team to read or add what your scouts found out.", "Go through the <b>Pre-match checklist</b> before every match, then press <b>Reset for the next match</b>.", "Press <b>Edit the list</b> to make the checklist fit your robot."],
+  ["Knowing when to leave the pit.", "Planning with your partner while you wait in the queue.", "Not losing a match to a loose wire or the wrong autonomous."],
+  [("Queue", "The line where teams wait for their match."), ("OpMode", "A program you choose on the Driver Station."), ("INIT", "The button that gets the chosen program ready to start.")])
 GUIDE_SCOUT = tool_guide("Learn about every team at an event before alliance selection.",
   ["Pick one of Steel Surge's events, or type an event code from ftcscout.org/events.", "Browse every team's stats. Tap a team for its matches, history, and your notes.", "Add notes: how reliable a team looked, and whether you want or want to avoid them.", "Open <b>Pick list</b>. It ranks teams from their stats and your notes, and you can change how much each one counts.", "During the event, <b>Next match</b> and <b>Projection</b> update from FTCScout as results come in."],
   ["Deciding who to pick (or say yes to) at alliance selection.", "Knowing your partners and opponents before each match.", "Remembering what you saw: notes stay on your phone, even offline."],
   [("OPR", "Offensive Power Rating: about how many points a team adds to its alliance each match."), ("npOPR", "OPR without penalty points the other alliance gave away."), ("Alliance selection", "After qualifications, top-ranked teams pick partners for the playoffs.")])
 GUIDE_SHEET = tool_guide("Fill in a scouting sheet for any season, and sketch each robot's autonomous.",
-  ["Pick the season. The questions and points come from that game.", "Connect your event if it has a code. Team numbers then fill in from the match schedule.", "Press <b>Start match</b> and tap as the robot scores. The sheet moves to TeleOp and endgame by itself.", "Draw the robot's autonomous on the field map with a finger, pen, or mouse.", "Open <b>Results</b> to compare teams, and <b>Share and print</b> to combine everyone's sheets with a QR code.", "Use <b>Customize</b> to switch questions on or off, reorder them, or add your own."],
-  ["Seeing what one robot does, which official alliance scores can't show.", "Checking that your autonomous and a partner's won't collide.", "Scouting at events with no Wi-Fi.", "Planning your own autonomous, with starter code for Road Runner."],
-  [("Match sheet", "One robot in one match."), ("Pit sheet", "What a team tells you when you visit their pit."), ("Cycle", "One trip to pick up and score. Faster cycles mean more points."), ("Road Runner", "A popular library for driving paths in autonomous.")])
+  ["Pick the season. The questions and points come from that game.", "Connect your event if it has a code. Team numbers then fill in from the match schedule.", "Press <b>Start match</b> and tap as the robot scores. The sheet moves to TeleOp and endgame by itself.", "Draw the robot's autonomous on the field map with a finger, pen, or mouse.", "Open <b>Results</b> to compare teams, and <b>Share and print</b> to combine everyone's sheets with a QR code. With internet, start a <b>Team room</b> above and they combine by themselves.", "Let <b>Pick list</b> rank possible partners, and use <b>Match plan</b> before each match.", "Open <b>Check our data</b> during the event to fix mistakes and see who still needs scouting.", "Use <b>Customize</b> to switch questions on or off, reorder them, or add your own."],
+  ["Seeing what one robot does, which official alliance scores can't show.", "Checking that your autonomous and a partner's won't collide.", "Scouting at events with no Wi-Fi.", "Planning your own autonomous: it warns you about crashes and writes starter code for Pedro Pathing or Road Runner."],
+  [("Match sheet", "One robot in one match."), ("Pit sheet", "What a team tells you when you visit their pit."), ("Cycle", "One trip to pick up and score. Faster cycles mean more points."), ("Pedro Pathing and Road Runner", "Popular libraries for driving paths in autonomous."), ("Team room", "A 6-letter code that connects your team's phones, so everyone sees the same sheets, notes, and checklist.")])
 GUIDE_PORT = tool_guide("Check your engineering portfolio before judging. Nothing is uploaded.",
   ["Export your portfolio as a PDF (from Google Docs, Word, or Canva), or open the sample report to see how it works.", "Enter your team number and drop the PDF in. It's read on this device only.", "Work through <b>Fix these first</b>, then open each award you're aiming for.", "Practice the judges' questions, then check your next draft to see what improved."],
   ["Catching rule problems: page count, cover, paper size, tiny text, links, and full names.", "Seeing which required award topics are missing from your pages.", "Finding claims that need a number behind them."],
   [("Required and encouraged", "Required criteria must be met to win an award. Encouraged ones help judges choose between teams."), ("Evidence score", "How much of what judges look for shows up in your text. It can't tell how good the writing or the robot is."), ("Inspire Award", "FTC's top award. It needs a portfolio and strength in three award groups.")])
 GUIDE_BOT = tool_guide("Quick physics for building and programming the robot.",
-  ["Choose a calculator: Drivetrain, Encoder ticks, Mecanum, Arm & lift, or Shooter.", "Pick your motor and add any extra gears, belts, or sprockets after it.", "Fill in the robot's numbers (wheel size, weight, arm length). Switch between inches and mm at the top.", "Read the results and copy the ready-made Java into your code."],
-  ["Choosing a motor and gear ratio before you buy parts.", "Turning inches or degrees into encoder ticks for autonomous.", "Checking an arm or lift can hold its load without stalling.", "Seeing how mecanum wheels combine to drive, strafe, and turn.", "Finding the flywheel speed that scores from any distance, and how fast it spins up."],
+  ["Not sure which motor you need? Start with <b>Find a motor</b>. Otherwise, choose the calculator for the part you're building.", "Pick your motor and add any extra gears, belts, or sprockets after it.", "Fill in the robot's numbers (wheel size, weight, arm length). Switch between inches and mm at the top.", "Read the results and copy the ready-made Java into your code.", "Save the whole robot under <b>My robots</b>, then try a new idea and compare. <b>Copy results</b> gives you text for your engineering notebook."],
+  ["Choosing a motor and gear ratio before you buy parts.", "Turning inches or degrees into encoder ticks for autonomous.", "Checking an arm, lift, or servo can hold its load without stalling.", "Seeing if your autonomous fits in 30 seconds, and if one battery can run everything.", "Finding how far apart to drill holes for a belt, chain, or gears.", "Seeing how mecanum wheels combine to drive, strafe, and turn.", "Finding the flywheel speed that scores from any distance, and how fast it spins up."],
   [("Gear ratio", "How much slower and stronger the output turns than the motor. 3:1 = a third the speed, three times the torque."), ("Stall torque", "The most twisting force a motor makes, when it's held still."), ("Encoder ticks", "Counts from the motor's sensor. More ticks per turn = finer control."), ("kG", "The motor power that just holds an arm up against gravity.")])
 
-pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC match tools: a score calculator for every FIRST Tech Challenge game since 2017–18, an event scouting tool with live FTCScout stats and rank projections, scouting sheets with an autonomous sketcher, an engineering portfolio check, and robot calculators.", "calculator",
-  page_hero("Match tools", "Score calculator and scouting", "Score any FTC match since 2017–18 with point values from the official manuals, or scout an event with live stats, a pick list, and a scouting sheet for every season where you can sketch each robot's autonomous. You can also check your engineering portfolio before judging, and work out gear ratios, encoder ticks, arm torque, and shooter speeds.")
+pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC match tools: a score calculator for every FIRST Tech Challenge game since 2017–18, a match timer with a practice log, an event day page with a pre-match checklist, an event scouting tool with live FTCScout stats and rank projections, scouting sheets with an autonomous sketcher, an engineering portfolio check, and robot calculators.", "calculator",
+  page_hero("Match tools", "Score calculator and scouting", "Score any FTC match since 2017–18 with point values from the official manuals, or scout an event with live stats, a pick list, and a scouting sheet for every season where you can sketch each robot's autonomous. You can also practice with a real match clock, keep track of your day at an event, check your engineering portfolio before judging, and work out gear ratios, encoder ticks, arm torque, and shooter speeds.")
   + section(f"""        <div class="mt-tabs" role="tablist" aria-label="Match tools">
           <button type="button" role="tab" class="mt-tab" id="mt-tab-calc" aria-controls="mt-calc" aria-selected="true" data-mt="calc">{I('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>')}<span><b>Score calculator</b><small>Tap what an alliance scored</small></span></button>
+          <button type="button" role="tab" class="mt-tab" id="mt-tab-time" aria-controls="mt-time" aria-selected="false" data-mt="time">{I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6M19 5l1.5 1.5"/>')}<span><b>Match timer</b><small>Real match clock and practice log</small></span></button>
+          <button type="button" role="tab" class="mt-tab" id="mt-tab-day" aria-controls="mt-day" aria-selected="false" data-mt="day">{I('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4"/>')}<span><b>Event day</b><small>Next match and checklist</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-scout" aria-controls="mt-scout" aria-selected="false" data-mt="scout">{I('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6M11 8v6"/>')}<span><b>Event scouting</b><small>Stats, notes, and pick list</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-sheet" aria-controls="mt-sheet" aria-selected="false" data-mt="sheet">{I('<path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 13 1.5 1.5L12 12M8 18l1.5 1.5L12 17M15 13h2M15 18h2"/>')}<span><b>Scouting sheets</b><small>Count, sketch autos, compare</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-port" aria-controls="mt-port" aria-selected="false" data-mt="port">{I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 14l2 2 4-4"/>')}<span><b>Portfolio check</b><small>Get ready for judging</small></span></button>
-          <button type="button" role="tab" class="mt-tab" id="mt-tab-bot" aria-controls="mt-bot" aria-selected="false" data-mt="bot">{I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>')}<span><b>Robot calculators</b><small>Gearing, encoders, arms, shooters</small></span></button>
+          <button type="button" role="tab" class="mt-tab" id="mt-tab-bot" aria-controls="mt-bot" aria-selected="false" data-mt="bot">{I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>')}<span><b>Robot calculators</b><small>Motors, servos, battery, auto time</small></span></button>
         </div>
+        <p class="mt-hint"><span class="by-mouse">Point at a tool or button to see what it does.</span><span class="by-touch">Press and hold a tool or button to see what it does.</span></p>
+        <section id="teamroom" class="tr" aria-label="Team room"></section>
+        <div id="mt-time" role="tabpanel" aria-labelledby="mt-tab-time" hidden>{GUIDE_TIME}<div id="matchtimer"><noscript><p>The match timer needs JavaScript.</p></noscript></div></div>
+        <div id="mt-day" role="tabpanel" aria-labelledby="mt-tab-day" hidden>{GUIDE_DAY}<div id="eventday"><noscript><p>Event day needs JavaScript.</p></noscript></div></div>
         <div id="mt-scout" role="tabpanel" aria-labelledby="mt-tab-scout" hidden>{GUIDE_SCOUT}<div id="scout"><noscript><p>Scouting needs JavaScript.</p></noscript></div></div>
         <div id="mt-sheet" role="tabpanel" aria-labelledby="mt-tab-sheet" hidden>{GUIDE_SHEET}<div id="sheets"><noscript><p>Scouting sheets need JavaScript.</p></noscript></div></div>
         <div id="mt-port" role="tabpanel" aria-labelledby="mt-tab-port" hidden>{GUIDE_PORT}<div id="portfolio"><noscript><p>The portfolio check needs JavaScript.</p></noscript></div></div>
@@ -344,6 +382,7 @@ pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC 
               <div class="calc-card">
                 <span class="calc-season" id="calc-season-name"></span>
                 <div class="calc-total" aria-live="polite"><b id="calc-total">0</b><span>points</span></div>
+                <p class="calc-result" id="calc-result" role="status" hidden></p>
                 <div class="calc-bar" id="calc-bar" aria-hidden="true"></div>
                 <ul class="calc-breakdown" id="calc-breakdown"></ul>
                 <div class="calc-rp" id="calc-rp" hidden>
@@ -352,7 +391,11 @@ pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC 
                   <label class="calc-opp"><span>Other alliance's score</span><input id="calc-opp" class="input" type="number" min="0" inputmode="numeric" placeholder="Optional"></label>
                   <p class="fine" id="calc-rp-note"></p>
                 </div>
-                <div class="calc-actions"><button class="btn primary" type="button" id="calc-share">Share this score</button><button class="btn ghost" type="button" id="calc-reset">Reset</button></div>
+                <details class="calc-coach" id="calc-coach" open><summary><h3>What would it take?</h3></summary>
+                  <label class="calc-goal"><span>Goal score</span><input id="calc-goal" class="input" type="number" min="0" max="9999" inputmode="numeric" placeholder="e.g. 150"></label>
+                  <div id="calc-coach-body"></div>
+                </details>
+                <div class="calc-actions"><button class="btn primary" type="button" id="calc-share">Share this score</button><button class="btn ghost" type="button" id="calc-undo" disabled>Undo</button><button class="btn ghost" type="button" id="calc-reset">Reset</button></div>
                 <div class="calc-log" id="calc-log">
                   <div class="calc-log-head"><h3>Practice log</h3><small>Saved on this device</small></div>
                   <form class="calc-log-save" id="calc-log-form"><input class="input" id="calc-log-label" maxlength="40" placeholder="Label (optional), e.g. Auto v3" aria-label="Label for this run"><button class="btn sm" type="submit">Save to practice log</button></form>
@@ -364,7 +407,7 @@ pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC 
           </div>
         </div>
         <div class="calc-mobile-bar"><span>Total</span><b id="calc-bar-total">0</b><button class="btn sm" type="button" id="calc-jump">Breakdown</button></div>
-        </div>"""), path="calculator.html", css=("scouting.css", "sheets.css", "portfolio.css", "robot.css"), js=("calc-data.js", "calculator.js", "scout-model.js", "sheet-model.js", "qr.js", "auto-sketch.js", "scouting.js", "sheets.js", "portfolio-rules.js", "portfolio.js", "robot-math.js", "robot-calc.js"))
+        </div>"""), path="calculator.html", css=("scouting.css", "sheets.css", "portfolio.css", "robot.css"), js=("calc-data.js", "match-model.js", "match-voice.js", "calculator.js", "scout-model.js", "sheet-model.js", "sheet-insight.js", "qr.js", "connect.js", "room-model.js", "team-room.js", "path-model.js", "field-solids.js", "auto-sketch.js", "scouting.js", "sheets.js", "portfolio-rules.js", "portfolio.js", "robot-math.js", "robot-tools.js", "robot-calc.js", "match-timer.js", "event-day.js", "scrimmage.js", "tips.js"))
 
 GUIDE_CODELAB = tool_guide("Short practice lessons in FTC Java, plus CAD and outreach.",
   ["Pick a track. Start with the first lesson if you're new to Java.", "Read the short explanation, then fix the bug or write the code in the editor.", "Press Run (or Check) to test it right away. Hints are there if you get stuck.", "In the robot lessons, watch your code drive a simulated robot. Export it as a .java file for the real robot when it works."],
@@ -447,7 +490,7 @@ def game_page(gid, title, genre, desc, stats, buttons, howto, controls, touch, a
       </div>
     </div>
 '''
-    return shell(f"{title} · Steel Surge Arcade", desc, f"game-{gid}", body, root="..", path=f"arcade/{gid}.html", css=("game.css",), js=("arcade/kit.js", *(("arcade/profile.js", "arcade/online.js") if gid in ONLINE_GAMES else ()), *extra_js, f"arcade/{gid}.js"))
+    return shell(f"{title} · Steel Surge Arcade", desc, f"game-{gid}", body, root="..", path=f"arcade/{gid}.html", css=("game.css",), js=("arcade/kit.js", *(("connect.js", "arcade/profile.js", "arcade/online.js", "tips.js") if gid in ONLINE_GAMES else ()), *extra_js, f"arcade/{gid}.js"))
 
 
 def dpad(center=False):
@@ -458,7 +501,7 @@ def dpad(center=False):
 pages["arcade/overclock.html"] = game_page(
     "overclock", "Overclock", "Action · Endless", "Overclock: a one-button robot runner from Steel Surge, FTC team 27254. Boost through crushers and lasers without overheating.",
     [("score", "Score", "0"), ("dist", "Distance", "0 m")], [("pause", "pause", "Pause (Esc)")],
-    ["Hold to overclock: your robot speeds up, but heat builds fast.", "Let go to cruise slowly and cool down. At 100% heat you stall for a moment.", "Crushers slam on a rhythm; lasers blink on and off. Time your speed to slip through.", "Blue coolant vents cool you quickly. Orange furnaces heat you up, so push through them.", "Pass a hazard just before it fires for a <b>close call</b> bonus."],
+    ["Hold to overclock: your robot speeds up, but heat builds fast.", "Let go to cruise slowly and cool down. At 100% heat you stall for a moment.", "Crushers slam on a rhythm; lasers blink on and off. Time your speed to slip through.", "Blue coolant vents cool you quickly. Orange furnaces heat you up, so push through them.", "Pass a hazard just before it fires for a <b>close call</b> bonus.", "<b>No Fans</b> is a second way to play: letting go no longer cools you down, so only the blue vents do. Pick it under Ways to play on the game's menu."],
     [("Boost (hold)", ["Space", "↑", "→"]), ("Boost on touch", ["Tap &amp; hold"]), ("Pause", ["Esc", "P"]), ("Mute", ["M"])],
     "", "Overclock game: a robot drives through a factory past crushers and lasers")
 
@@ -466,13 +509,13 @@ pages["arcade/gridlock.html"] = game_page(
     "gridlock", "Gridlock", "Puzzle · 40 levels", "Gridlock: a sliding robot puzzle from Steel Surge, FTC team 27254. Every robot moves at once.",
     [("level", "Level", "1/40"), ("moves", "Moves", "0"), ("par", "Par", "—")],
     [("hint", "hint", "Hint (H)"), ("undo", "undo", "Undo (Z)"), ("restart", "restart", "Restart level (R)"), ("levels", "grid", "Levels (L)")],
-    ["Every robot moves in the same direction at the same time.", "Robots slide until they hit a wall, the edge, or another robot. Use each other as stoppers.", "Get every robot onto the pad that matches its color.", "Finish in <b>par</b> moves for 3 stars. Par is the true minimum; a computer checked every level."],
+    ["Every robot moves in the same direction at the same time.", "Robots slide until they hit a wall, the edge, or another robot. Use each other as stoppers.", "Get every robot onto the pad that matches its color.", "Finish in <b>par</b> moves for 3 stars. Par is the true minimum; a computer checked every level.", "The <b>Daily board</b> is the same for everyone and changes each day. Solve it every day to build a streak.", "<b>Random board</b> makes a new puzzle every time, sized to your difficulty. Every one can be solved."],
     [("Move", ["←", "↑", "↓", "→"]), ("Move on touch", ["Swipe"]), ("Undo", ["Z"]), ("Restart", ["R"]), ("Hint", ["H"]), ("Level select", ["L"])],
     f'<div class="touch-pad">{dpad()}</div>', "Gridlock puzzle board with sliding robots and charging pads")
 
 pages["arcade/echo.html"] = game_page(
-    "echo", "Echo", "Puzzle · Time loop", "Echo: a time-loop puzzle from Steel Surge, FTC team 27254. Team up with recordings of yourself.",
-    [("level", "Level", "1/9"), ("loop", "Loop", "1"), ("echoes", "Echoes", "0/1")],
+    "echo", "Echo", "Puzzle · 18 levels", "Echo: a time-loop puzzle from Steel Surge, FTC team 27254. Team up with recordings of yourself.",
+    [("level", "Level", "1/18"), ("loop", "Loop", "1"), ("echoes", "Echoes", "0/1")],
     [("undo", "undo", "Undo step (Z)"), ("rewind", "rewind", "Rewind and record echo (R)"), ("restart", "restart", "Restart level (Shift+R)"), ("levels", "grid", "Levels (L)")],
     ["Each loop has a battery: a limited number of ticks. Every move or wait uses one.", "Press <b>Rewind</b> and your loop becomes an <b>echo</b>, a ghost that replays exactly what you did, step for step.", "Plates open doors of the same color while anyone (you or an echo) stands on them.", "Red striped barriers do the opposite: they <b>close</b> while their plate is pressed.", "Reach the green exit. Each level limits how many echoes you can keep."],
     [("Move", ["←", "↑", "↓", "→"]), ("Wait one tick", ["Space"]), ("Rewind (record echo)", ["R"]), ("Undo a step", ["Z"]), ("Restart level", ["Shift", "R"])],
@@ -482,13 +525,13 @@ pages["arcade/echo.html"] = game_page(
 pages["arcade/pitcrew.html"] = game_page(
     "pitcrew", "Pit Crew", "Arcade · Reflex", "Pit Crew: a fast repair game from Steel Surge, FTC team 27254. Fix robots between matches before the queue runs out.",
     [("score", "Score", "0"), ("fixed", "Robots", "0"), ("combo", "Combo", "×1")], [("pause", "pause", "Pause (Esc)")],
-    ["Robots roll into the pit with broken parts. Each fault shows the tool it needs.", "Pick the right tool to fix the glowing fault. Fix everything to send the robot back out.", "Wrong tool? You lose time. Fix faults back to back for a combo multiplier.", "If a robot's match timer runs out, you get a strike. Three strikes and the pit closes.", "Robots come faster as you go. Watch for golden robots: double points."],
+    ["Robots roll into the pit with broken parts. Each fault shows the tool it needs.", "Pick the right tool to fix the glowing fault. Fix everything to send the robot back out.", "Wrong tool? You lose time. Fix faults back to back for a combo multiplier.", "If a robot's match timer runs out, you get a strike. Three strikes and the pit closes.", "Robots come faster as you go. Watch for golden robots: double points.", "In <b>Checklist</b>, every fault has a number and you have to fix them in order."],
     [("Wrench", ["1"]), ("Battery", ["2"]), ("Wire", ["3"]), ("Laptop", ["4"]), ("Tools on touch", ["Tap"]), ("Pause", ["Esc"])],
     '<div class="tool-tray" id="tool-tray"></div>', "Pit Crew: a robot on a repair stand with faults to fix")
 
 pages["arcade/autonomous.html"] = game_page(
     "autonomous", "Autonomous", "Puzzle · Coding", "Autonomous: a coding puzzle from Steel Surge, FTC team 27254. Program a robot with command blocks to score every sample.",
-    [("level", "Level", "1/18"), ("blocks", "Blocks", "0"), ("par", "Par", "—")],
+    [("level", "Level", "1/30"), ("blocks", "Blocks", "0"), ("par", "Par", "—")],
     [("hint", "hint", "Hint (H)"), ("restart", "restart", "Clear program (R)"), ("levels", "grid", "Levels (L)")],
     ["In FTC, the first 30 seconds of a match are <b>autonomous</b>: the robot runs code with no driver.", "Build a program from command blocks, then press <b>Run</b> to watch your robot follow it exactly.", "Drive onto a yellow sample and <b>Grab</b> it. Carry it to the green basket and <b>Score</b>. The robot holds one sample at a time.", "Score every sample to clear the level. Use as few blocks as par for 3 stars.", "Later levels add a <b>Repeat</b> block: it runs the block after it 2 or 3 times."],
     [("Add a block", ["Click", "Tap"]), ("Remove a block", ["Click it in the program"]), ("Run / stop", ["Enter"]), ("Undo last block", ["Backspace"]), ("Hint", ["H"])],
@@ -497,20 +540,20 @@ pages["arcade/autonomous.html"] = game_page(
 pages["arcade/signal.html"] = game_page(
     "signal", "Signal Lost", "Stealth · Endless", "Signal Lost: a stealth maze game from Steel Surge, FTC team 27254. Ping to see, but drones are listening.",
     [("floor", "Floor", "1"), ("cores", "Cores", "0/3"), ("decoys", "Decoys", "2"), ("score", "Score", "0")], [("pause", "pause", "Pause (Esc)")],
-    ["You're lost in a dark factory. Your robot can only see right around itself.", "Press <b>Ping</b> to send out a pulse that briefly lights up the walls around you.", "Every ping can be heard: security drones nearby turn and hunt the spot you pinged from.", "Collect all the data cores, then reach the glowing exit to go down a floor.", "In a tight spot? Drop a <b>decoy</b>. It beeps after a moment and pulls nearby drones toward it. You get 2 per floor.", "Mazes get bigger and drones get faster. Getting caught ends the run."],
+    ["You're lost in a dark factory. Your robot can only see right around itself.", "Press <b>Ping</b> to send out a pulse that briefly lights up the walls around you.", "Every ping can be heard: security drones nearby turn and hunt the spot you pinged from.", "Collect all the data cores, then reach the glowing exit to go down a floor.", "In a tight spot? Drop a <b>decoy</b>. It beeps after a moment and pulls nearby drones toward it. You get 2 per floor.", "Mazes get bigger and drones get faster. Getting caught ends the run.", "<b>Low Battery</b> gives you only 4 pings per floor. Grabbing a data core gives you 1 more, and you get an extra decoy."],
     [("Move", ["←", "↑", "↓", "→"]), ("Ping", ["Space"]), ("Move on touch", ["Drag on the game"]), ("Ping on touch", ["Tap"]), ("Drop a decoy", ["E"]), ("Pause", ["Esc"])],
     f'<div class="touch-pad"><button class="pad-btn" type="button" data-act="ping">{ICO["ping"]}Ping</button><button class="pad-btn" type="button" data-act="decoy">{ICO["decoy"]}Decoy</button></div>', "Signal Lost: a dark maze with drones and data cores")
 
 pages["arcade/flywheel.html"] = game_page(
     "flywheel", "Flywheel", "Arcade · Aim", "Flywheel: a shooting game from Steel Surge, FTC team 27254. Tune your hood angle and flywheel speed to score pollen.",
     [("score", "Score", "0"), ("streak", "Streak", "0"), ("balls", "Pollen", "10")], [("pause", "pause", "Pause (Esc)")],
-    ["Just like our real robot, you launch balls with a spinning flywheel and an adjustable hood. Building a real one? The <a href=\"../calculator.html#robot-shooter\">Shooter calculator</a> works out the speed you need.", "Set the <b>hood angle</b> and <b>flywheel speed</b>, then fire. Watch the wind meter: wind pushes your shot.", "Land pollen in the hive to score. The glowing center ring is worth more.", "Score shots in a row to build a streak multiplier. Each round gives you 10 pollen.", "Targets start moving and the wind gets stronger as your score climbs."],
+    ["Just like our real robot, you launch balls with a spinning flywheel and an adjustable hood. Building a real one? The <a href=\"../calculator.html#robot-shooter\">Shooter calculator</a> works out the speed you need.", "Set the <b>hood angle</b> and <b>flywheel speed</b>, then fire. Watch the wind meter: wind pushes your shot.", "Land pollen in the hive to score. The glowing center ring is worth more.", "Score shots in a row to build a streak multiplier. Each round gives you 10 pollen.", "Targets start moving and the wind gets stronger as your score climbs.", "<b>Quick Fire</b> gives you 60 seconds and all the pollen you want. Perfect shots add 2 seconds."],
     [("Hood angle", ["↑", "↓"]), ("Flywheel speed", ["←", "→"]), ("Fire", ["Space"]), ("Aim on touch", ["Sliders"]), ("Pause", ["Esc"])],
     '<div class="aim-ui" id="aim-ui"></div>', "Flywheel: a robot launching pollen balls at a hive target")
 
 pages["arcade/mecanum.html"] = game_page(
     "mecanum", "Mecanum Rush", "Racing · Time trial", "Mecanum Rush: a top-down time trial from Steel Surge, FTC team 27254. Drive, strafe, and spin through the gates.",
-    [("course", "Course", "1/8"), ("time", "Time", "0.00"), ("gates", "Gates", "0/0")], [("pause", "pause", "Pause (Esc)"), ("restart", "restart", "Restart course (R)")],
+    [("course", "Course", "1/12"), ("time", "Time", "0.00"), ("gates", "Gates", "0/0")], [("pause", "pause", "Pause (Esc)"), ("restart", "restart", "Restart course (R)")],
     ["Mecanum wheels let a robot drive in any direction, including sideways, without turning.", "Drive through every gate in order, then cross the finish line. The next gate glows.", "Touching a cone adds a 1-second penalty.", "Beat the gold time for a gold medal. Your best run races alongside you as a ghost."],
     [("Drive", ["W", "A", "S", "D"]), ("Turn", ["←", "→"]), ("Switch drive mode", ["V"]), ("Restart", ["R"]), ("Drive on touch", ["Drag"]), ("Turn on touch", ["Buttons"])],
     '<div class="touch-pad"><div class="pad-col" style="grid-auto-flow:column"><button class="pad-btn" type="button" data-turn="-1" aria-label="Turn left">⟲ Turn</button><button class="pad-btn" type="button" data-turn="1" aria-label="Turn right">Turn ⟳</button></div></div>',
@@ -519,49 +562,49 @@ pages["arcade/mecanum.html"] = game_page(
 pages["arcade/wireup.html"] = game_page(
     "wireup", "Wire Up", "Puzzle · Endless", "Wire Up: a wiring puzzle from Steel Surge, FTC team 27254. Rotate the tiles to power every motor.",
     [("solved", "Solved", "0"), ("moves", "Moves", "0"), ("size", "Board", "Easy")], [("restart", "restart", "New circuit (N)")],
-    ["Every robot needs wiring. Connect the battery to every motor and sensor on the board.", "Click or tap a tile to rotate it. Powered wires light up blue.", "The puzzle is solved when every part has power. Every circuit is guaranteed to have a solution.", "The difficulty setting picks the board size, from 4×4 on Super Easy to 11×11 on Extreme. On Hard and Extreme, wires can wrap around the edges."],
+    ["Every robot needs wiring. Connect the battery to every motor and sensor on the board.", "Click or tap a tile to rotate it. Powered wires light up blue.", "The puzzle is solved when every part has power. Every circuit is guaranteed to have a solution.", "The difficulty setting picks the board size, from 4×4 on Super Easy to 11×11 on Extreme. On Hard and Extreme, wires can wrap around the edges.", "The <b>Daily circuit</b> is the same for everyone and changes each day. Solve it every day to build a streak."],
     [("Rotate a tile", ["Click", "Tap"]), ("Rotate backward", ["Right-click"]), ("Keyboard cursor", ["←", "↑", "↓", "→"]), ("Rotate at cursor", ["Space", "X"]), ("New circuit", ["N"])],
     '<div class="diff-pick" id="diff-pick"></div>', "Wire Up: a grid of wire tiles connecting a battery to motors")
 
 pages["arcade/stackup.html"] = game_page(
     "stackup", "Stack Up", "Timing · Endless", "Stack Up: a timing game from Steel Surge, FTC team 27254. Drop game pieces from a linear slide and build the tallest tower.",
     [("height", "Height", "0"), ("combo", "Perfect", "0"), ("width", "Width", "100%")], [("pause", "pause", "Pause (Esc)")],
-    ["Your robot's linear slide sweeps a game piece back and forth above the stack.", "Drop it at the right moment. Anything hanging over the edge of the piece below gets trimmed off, so the tower gets narrower.", "Line it up almost exactly for a <b>perfect drop</b>: nothing is trimmed, and perfect drops in a row build a combo.", "The slide speeds up as the tower grows. Miss the stack completely and the run is over."],
+    ["Your robot's linear slide sweeps a game piece back and forth above the stack.", "Drop it at the right moment. Anything hanging over the edge of the piece below gets trimmed off, so the tower gets narrower.", "Line it up almost exactly for a <b>perfect drop</b>: nothing is trimmed, and perfect drops in a row build a combo.", "The slide speeds up as the tower grows. Miss the stack completely and the run is over.", "<b>Blitz</b> gives you 60 seconds. A miss costs 5 seconds instead of ending the run, and perfect drops in a row add time."],
     [("Drop", ["Space", "↓"]), ("Drop on touch", ["Tap"]), ("Pause", ["Esc", "P"]), ("Mute", ["M"])],
     "", "Stack Up: a tower of game pieces built on top of a robot")
 
 pages["arcade/balance.html"] = game_page(
     "balance", "Balance", "Physics · Survival", "Balance: a physics game from Steel Surge, FTC team 27254. Keep the balancing platform level while game pieces rain down.",
     [("score", "Score", "0"), ("time", "Time", "0s"), ("lost", "Dropped", "0/3")], [("pause", "pause", "Pause (Esc)")],
-    ["Your robot sits on a balancing platform that tips toward whichever side is heavier.", "Game pieces fall onto the platform. A warning arrow shows where each one will land.", "Drive over pieces to collect them. Heavier pieces (marked ×2 and ×3) tip the platform more but score more.", "Use your robot's own weight to keep the platform level. You earn bonus points every second it stays level.", "Tip too far for too long, or let 3 pieces slide off the ends, and the run is over."],
+    ["Your robot sits on a balancing platform that tips toward whichever side is heavier.", "Game pieces fall onto the platform. A warning arrow shows where each one will land.", "Drive over pieces to collect them. Heavier pieces (marked ×2 and ×3) tip the platform more but score more.", "Use your robot's own weight to keep the platform level. You earn bonus points every second it stays level.", "Tip too far for too long, or let 3 pieces slide off the ends, and the run is over.", "In <b>Delivery</b>, you carry up to 3 pieces and drop them at the green pad, which switches ends each time. A full load scores the most, but it makes your robot heavier and slower."],
     [("Drive", ["←", "→"]), ("Drive on touch", ["Drag", "Buttons"]), ("Pause", ["Esc", "P"]), ("Mute", ["M"])],
     '<div class="touch-pad"><div class="pad-col" id="bal-pad" style="grid-auto-flow:column"></div></div>', "Balance: a robot on a tilting platform collecting falling game pieces")
 
 pages["arcade/odometry.html"] = game_page(
     "odometry", "Odometry", "Memory · Endless", "Odometry: a memory game from Steel Surge, FTC team 27254. Watch the robot's route, then drive it from memory.",
     [("route", "Route", "0"), ("score", "Steps", "0"), ("strikes", "Strikes", "0/3")], [("replay", "rewind", "Watch again (Q)")],
-    ["Real robots use <b>odometry pods</b>, small tracking wheels, to know exactly where they've driven.", "Watch the robot drive a route across the field. The route is drawn in orange.", "Then it's your turn: drive the same route from the start pad, one tile at a time.", "A wrong turn is a strike, and the route plays again. Run out of strikes and the game ends.", "Each route you finish is one step longer. How long a route can you remember?"],
+    ["Real robots use <b>odometry pods</b>, small tracking wheels, to know exactly where they've driven.", "Watch the robot drive a route across the field. The route is drawn in orange.", "Then it's your turn: drive the same route from the start pad, one tile at a time.", "A wrong turn is a strike, and the route plays again. Run out of strikes and the game ends.", "Each route you finish is one step longer. How long a route can you remember?", "In <b>Return Trip</b>, the robot drives out and you drive it home: the same route, backwards."],
     [("Drive", ["←", "↑", "↓", "→"]), ("Drive on touch", ["Swipe", "Pad"]), ("Watch again", ["Q"])],
     f'<div class="touch-pad">{dpad()}<div class="pad-col"><button class="pad-btn" type="button" data-act="replay">{ICO["rewind"]}Replay</button></div></div>', "Odometry: a robot on a 6 by 6 field following a route")
 
 pages["arcade/kilovolt.html"] = game_page(
-    "kilovolt", "Kilovolt", "Trivia · Daily", "Kilovolt: a daily FTC trivia game from Steel Surge, FTC team 27254. Name real teams, old game elements, awards, and robot parts; the rarer the answer, the bigger the charge.",
+    "kilovolt", "Kilovolt", "Trivia · Daily", "Kilovolt: a daily trivia game from Steel Surge, FTC team 27254. Name FTC teams, robot parts, planets, countries, animals, and more; the rarer the answer, the bigger the charge.",
     [("round", "Prompt", "1/7"), ("charge", "Charge", "0 V"), ("streak", "Streak", "0")], [],
-    ["Each round has 7 prompts. Five ask for a team, like “Name an FTC team from Ohio.” One asks about a past FTC game, like “Name a game element from SKYSTONE,” and one about FTC in general: awards, robot parts, sensors, code, and more.", "For team prompts, type the <b>name</b> of a real FTC team that fits. Capitals, spaces, and plurals don't matter, and one typo is forgiven (two in long names) as long as the first letter is right. You get one answer per prompt, and the clock is running.", "Any correct answer charges you up, but the less famous the team, the more it's worth: <b>Spark</b> (100 V), Static, Current, Voltage, Overload, and <b>Full Surge</b> (1,000 V).", "Team fame is based on each team's awards, seasons, and events, using official data from FTCScout, and covers every FTC team since 2019–20. On the other prompts, the less obvious answers are worth more.", "Everyone gets the same <b>Daily Charge</b>, once a day. Want more? Play <b>Unlimited</b> rounds as often as you like.", "<b>Round settings</b> shape Unlimited rounds: 5 to 15 prompts or <b>Endless</b> (keep going until your third miss), teams only or FTC knowledge only, the topics you want, prompts that match your difficulty, no timer, and no repeats. Custom rounds don't count toward your best score.", "<b>Practice</b> has no timer and no score, and shows every answer after each prompt, so it's a good way to study FTC history.", "<b>My stats</b> shows your Daily Charge history: streaks, best and average days, the last 30 days, and how your answers spread across the tiers."],
+    ["Each round has 7 prompts. Three ask for a team, like “Name an FTC team from Ohio.” One asks about an FTC game, like “Name a game element from SKYSTONE,” one about FTC in general (awards, robot parts, sensors, code), one about engineering, science, math, or famous people, and one about anything else, like “Name a country in Africa” or “Name a musical instrument.”", "For team prompts, type the <b>name</b> of a real FTC team that fits. Capitals, spaces, and plurals don't matter, and one typo is forgiven (two in long names) as long as the first letter is right. You get one answer per prompt, and the clock is running.", "Any correct answer charges you up, but the less famous the team, the more it's worth: <b>Spark</b> (100 V), Static, Current, Voltage, Overload, and <b>Full Surge</b> (1,000 V).", "Team fame is based on each team's awards, seasons, and events, using official data from FTCScout, and covers every FTC team since 2019–20. On the other prompts, the less obvious answers are worth more.", "Everyone gets the same <b>Daily Charge</b>, once a day. Want more? Play <b>Unlimited</b> rounds as often as you like.", "<b>Round settings</b> shape Unlimited rounds: 5 to 15 prompts or <b>Endless</b> (keep going until your third miss), teams only, FTC knowledge only, science and engineering only, or general knowledge only, the topics you want, prompts that match your difficulty, no timer, and no repeats. Custom rounds don't count toward your best score.", "<b>List Rush</b> gives you one list and one clock. Name as many as you can, like every planet or every coding language. Wrong answers only cost time, and it saves your best on each list.", "<b>Short Circuit</b> shows four answers. Three fit the list and one doesn't. Tap the odd one out before time runs out. Three misses end the game. There's no typing, so it's easy on a phone.", "<b>A to Z</b> gives you one list and the whole alphabet. Name one thing for as many letters as you can, in any order.", "<b>Pass and Play</b> is for 2 to 6 people sharing one device, with or without internet. Take turns naming things from one list. Run out of time twice and you're out, and the last player left wins.", "<b>Practice</b> has no timer and no score, and shows every answer after each prompt, so it's a good way to study.", "<b>My stats</b> shows your Daily Charge history: streaks, best and average days, the last 30 days, how your answers spread across the tiers, which topics you know best, and how many different answers you've collected from the lists."],
     [("Submit an answer", ["Enter"]), ("Next prompt", ["Enter"]), ("Skip", ["Click Skip"])],
-    "", "Kilovolt: an FTC trivia game", extra_js=("arcade/kilovolt-match.js", "arcade/kilovolt-facts.js"))
+    "", "Kilovolt: a trivia game about FTC, science, and the world", extra_js=("arcade/kilovolt-match.js", "arcade/kilovolt-facts.js", "arcade/kilovolt-more.js", "arcade/kilovolt-modes.js"))
 
 pages["arcade/mergelab.html"] = game_page(
     "mergelab", "Merge Lab", "Puzzle · Merge", "Merge Lab: a puzzle game from Steel Surge, FTC team 27254. Slide robot parts together to build your way up from a screw to a whole robot.",
     [("score", "Score", "0"), ("part", "Best part", "—"), ("undo", "Pit stops", "0")], [("undo", "undo", "Pit stop: undo a move (U)")],
-    ["Every part on the bench slides at once, as far as it can go.", "When two of the same part touch, they merge into the next part in the build: screw, bracket, channel, wheel, motor, gearbox, drivetrain, lift, claw, Control Hub, and finally a whole <b>robot</b>.", "Each merge scores the new part's value. The build list on the right shows what comes next.", "<b>Surge Bolts</b> upgrade any part they touch by one step.", "A new screw (or bracket) arrives after every move. When the bench is full and nothing can merge, the game ends. <b>Pit stops</b> undo a move."],
+    ["Every part on the bench slides at once, as far as it can go.", "When two of the same part touch, they merge into the next part in the build: screw, bracket, channel, wheel, motor, gearbox, drivetrain, lift, claw, Control Hub, and finally a whole <b>robot</b>.", "Each merge scores the new part's value. The build list on the right shows what comes next.", "<b>Surge Bolts</b> upgrade any part they touch by one step.", "A new screw (or bracket) arrives after every move. When the bench is full and nothing can merge, the game ends. <b>Pit stops</b> undo a move.", "<b>Work Orders</b> gives you two orders at a time. Make each part before its moves run out and it ships off the board for bonus points. Three late orders end the game."],
     [("Slide", ["←", "↑", "↓", "→"]), ("Slide on touch", ["Swipe"]), ("Pit stop (undo)", ["U"]), ("Mute", ["M"])],
     f'<div class="touch-pad">{dpad()}<div class="pad-col"><button class="pad-btn" type="button" data-act="undo">{ICO["undo"]}Pit stop</button></div></div>', "Merge Lab: a grid of robot parts and the build list from screw to robot")
 
 pages["arcade/surgedash.html"] = game_page(
     "surgedash", "Surge Dash", "Runner · Endless", "Surge Dash: a runner game from Steel Surge, FTC team 27254. Race across the field, dodge obstacles, and grab batteries before the charge runs out.",
     [("dist", "Tiles", "0"), ("charge", "Battery", "100%"), ("shields", "Shields", "0")], [("pause", "pause", "Pause (Esc)")],
-    ["Our robot races across the field on its own. Each field tile is 2 feet.", "Jump over crates and stacks. Press jump again in the air for a <b>double jump</b>.", "<b>Duck</b> under trusses (an orange warning shows on easier levels). Drones fly at different heights: jump them or duck them.", "The battery drains every second. Grab green batteries for +25% charge. If it hits 0%, the run is over.", "Shields absorb a crash. The robot speeds up the farther you go."],
+    ["Our robot races across the field on its own. Each field tile is 2 feet.", "Jump over crates and stacks. Press jump again in the air for a <b>double jump</b>.", "<b>Duck</b> under trusses (an orange warning shows on easier levels). Drones fly at different heights: jump them or duck them.", "The battery drains every second. Grab green batteries for +25% charge. If it hits 0%, the run is over.", "Shields absorb a crash. The robot speeds up the farther you go.", "<b>Sprint</b> gives you 60 seconds with no battery to worry about. Batteries give a speed boost, and hitting something slows you way down."],
     [("Jump / double jump", ["Space", "↑"]), ("Duck", ["↓"]), ("On touch", ["Tap", "Tap low to duck"]), ("Pause", ["Esc", "P"])],
     f'<div class="touch-pad"><div class="pad-col" style="grid-auto-flow:column;gap:10px"><button class="pad-btn" type="button" data-pad="duck">{ICO["D"]}Duck</button><button class="pad-btn" type="button" data-pad="jump">{ICO["U"]}Jump</button></div></div>', "Surge Dash: a robot driving across a field past crates, trusses and batteries")
 
@@ -570,6 +613,23 @@ pages["editor.html"] = head("Team editor · Steel Surge", "Team-only content edi
 </body>
 </html>
 '''
+
+def home_prefill(page):
+    """Put the home hero's badge and intro in the HTML (home.js draws the same thing), so the
+    buttons under them don't jump down when content.json arrives. Search engines see it too."""
+    import datetime, html, json
+    c = json.load(open(os.path.join(OUT, "content", "content.json"), encoding="utf-8"))
+    t = c["team"]; today = datetime.date.today()
+    y = today.year if today.month >= 9 else today.year - 1
+    badge = f'<b>FTC #{html.escape(str(t["number"]))}</b> {y}\u2013{str(y + 1)[2:]} season \u00b7 {html.escape(t["location"])}'
+    old_badge = '<span class="hero-badge" id="hero-badge"><b>FTC #27254</b> Kennett Square, PA</span>'
+    old_lead = '<p class="lead" id="hero-lead"></p>'
+    assert old_badge in page and old_lead in page
+    return (page.replace(old_badge, f'<span class="hero-badge" id="hero-badge">{badge}</span>')
+                .replace(old_lead, f'<p class="lead" id="hero-lead">{html.escape(t.get("intro", ""))}</p>'))
+
+
+pages["index.html"] = home_prefill(pages["index.html"])
 
 for name, html in pages.items():
     os.makedirs(os.path.dirname(os.path.join(OUT, name)) or OUT, exist_ok=True)
@@ -587,6 +647,7 @@ for _n, _html in pages.items():
     for _ref in _re.findall(r'(?:src|href)="(?:\.\.?/)?(assets/[^"#]+)"', _html):
         _core.add(_ref)
 _core |= {"content/content.json", "content/seasons.json", "manifest.webmanifest", "assets/img/icon-192.png"}
+_core |= {"content/teams.json", "assets/img/logo-mark.png", "assets/img/brands/ftcscout.svg", f"assets/js/steel-ai.js?v={V}"} | {f"assets/fonts/{f}-latin.woff2" for f in ("inter", "jetbrains-mono", "space-grotesk")}  # loaded by scripts and styles, so the pages above don't name them
 _core |= {f"assets/img/fields/{f}?v={V}" for f in os.listdir(os.path.join(OUT, "assets/img/fields")) if f.endswith(".webp")}  # field maps for scouting sheets
 SW_JS = """/* Steel Surge offline support (generated by tools/build_pages.py, don't edit).
    Pages: fresh from the network when online, saved copy when offline.
@@ -599,6 +660,15 @@ self.addEventListener("install", (e) => {
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("ss-core-") && k !== CORE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+// The Arcade page asks whether everything is saved, and can have anything missing fetched again
+self.addEventListener("message", (e) => {
+  if (e.data?.t !== "saved?" || !e.ports[0]) return;
+  e.waitUntil((async () => {
+    const c = await caches.open(CORE), missing = async () => { const has = new Set((await c.keys()).map((r) => r.url)); return FILES.filter((f) => !has.has(new URL(f, self.registration.scope).href)); };
+    let left = await missing(); if (left.length && e.data.save) { await Promise.all(left.map((f) => c.add(new Request(f, { cache: "reload" })).catch(() => {}))); left = await missing(); }
+    e.ports[0].postMessage({ missing: left.length });
+  })());
 });
 const fromNetwork = (req, timeout) => new Promise((ok, fail) => {
   const t = timeout ? setTimeout(() => fail(new Error("slow")), timeout) : 0;

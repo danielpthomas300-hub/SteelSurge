@@ -9,6 +9,7 @@
   const LAUNCH = { x: 132, y: GROUND - 74 };
 
   const game = new Game({ id: "flywheel", width: W, height: H });
+  game.modes = [["classic", "Classic", "10 shots. Make each one count."], ["quick", "Quick Fire", "60 seconds and all the pollen you want. Perfect shots add 2 seconds."]];
 
   game.padHelp = "D-pad or left stick aims (up/down for angle, left/right for speed), A fires.";
   game.difficultyNote = "Higher levels bring stronger wind and a shorter aiming guide. Extreme has no guide at all.";
@@ -16,16 +17,16 @@
   const aim = { angle: 48, power: 0.7 };
 
   function newRound() {
-    s = { D: window.Arcade.diff(), perfects: 0, score: 0, streak: 0, bestStreak: 0, balls: 10, ball: null, reload: 0, wind: 0, hive: null, t: 0, over: false, trail: [], made: 0 };
+    const quick = game.mode === "quick"; s = { quick, left: 60, shots: 0, D: window.Arcade.diff(), perfects: 0, score: 0, streak: 0, bestStreak: 0, balls: quick ? Infinity : 10, ball: null, reload: 0, wind: 0, hive: null, t: 0, over: false, trail: [], made: 0 };
     newHive(); newWind(); updateHud();
   }
   function newHive() {
     const lvl = s ? s.score : 0;
     s.hive = { x: rand(560, 840), y: rand(250, 420), w: 96, moveX: lvl > 250 ? rand(30, 70) : 0, moveY: lvl > 120 ? rand(20, 70) : 0, ph: rand(0, 6), sp: rand(0.6, 1.2) };
   }
-  function newWind() { const max = clamp((15 + s.score / 6) * s.D, 10, 170); s.wind = Math.round(rand(-max, max)); }
+  function newWind() { const max = clamp((15 + s.score / (s.quick ? 14 : 6)) * s.D, 10, s.quick ? 110 : 170); s.wind = Math.round(rand(-max, max)); }
   function hivePos() { const h = s.hive; return { x: h.x + Math.sin(s.t * h.sp + h.ph) * h.moveX, y: h.y + Math.cos(s.t * h.sp * 0.8 + h.ph) * h.moveY }; }
-  function updateHud() { game.setHud("score", s.score.toLocaleString()); game.setHud("streak", s.streak ? `×${1 + Math.min(4, s.streak)}` : "0"); game.setHud("balls", String(s.balls)); syncUi(); }
+  function updateHud() { game.setHud("score", s.score.toLocaleString()); game.setHud("streak", s.streak ? `×${1 + Math.min(4, s.streak)}` : "0"); game.setHud("balls", s.quick ? "∞" : String(s.balls)); syncUi(); }
 
   function velocity() { const v = lerp(420, 980, aim.power), a = aim.angle * Math.PI / 180; return [Math.cos(a) * v, -Math.sin(a) * v]; }
   function muzzle() { const a = aim.angle * Math.PI / 180; return [LAUNCH.x + Math.cos(a) * 34, LAUNCH.y - Math.sin(a) * 34]; }
@@ -34,7 +35,7 @@
     if (!game.running || game.paused || !s || s.over || s.ball || s.reload > 0 || s.balls <= 0) return;
     const [x, y] = muzzle(), [vx, vy] = velocity();
     s.ball = { x, y, vx, vy, scored: false, bounces: 0, t: 0, prevY: y };
-    s.balls--; s.reload = 0.6; s.trail = [];
+    s.balls--; s.shots++; s.reload = s.quick ? 0.3 : 0.6; s.trail = [];
     Sound.noise({ dur: 0.18, vol: 0.2, f: 900 }); Sound.tone({ f: 220, f2: 90, dur: 0.18, type: "sawtooth", vol: 0.08 });
     game.shake(3); game.particles.burst(x, y, { n: 10, color: "#cfd8e3", speed: 160, angle: -aim.angle * Math.PI / 180, spread: 0.8, gravity: 0, life: 0.35, size: 3, glow: false });
     updateHud();
@@ -50,6 +51,7 @@
       game.particles.burst(hp.x, hp.y - 10, { n: perfect ? 40 : 22, color: C.amber, speed: 260, life: 0.8, gravity: 300 });
       perfect ? Sound.win() : Sound.pickup();
       game.trophy("fw-first"); if (s.streak >= 5) game.trophy("fw-streak");
+      if (s.quick) { if (perfect) s.left = Math.min(60, s.left + 2); if (s.made >= 12) game.trophy("fw-mode"); }
       if (perfect && ++s.perfects >= 3) game.trophy("fw-bull");
       if (s.score >= 500) game.trophy("fw-gold");
       if (s.D > 1.5 && s.score >= 250) game.trophy("fw-extreme");
@@ -64,7 +66,7 @@
     const isRecord = game.submitBest(s.score, `${s.score.toLocaleString()} pts`);
     if (!isRecord) s.made >= 5 ? Sound.win() : Sound.gameOver();
     game.showOverlay(`<span class="kicker">Round over</span><h2>${s.made >= 8 ? "Sharpshooter!" : s.made >= 5 ? "Nice shooting" : "Keep tuning"}</h2>
-      <div class="big-score">${s.score.toLocaleString()}</div><p>${s.made}/10 shots scored · best streak ${s.bestStreak} · ${window.Arcade.levelName()}</p>
+      <div class="big-score">${s.score.toLocaleString()}</div><p>${s.made}/${s.quick ? s.shots : 10} shots scored · best streak ${s.bestStreak} · ${window.Arcade.levelName()}</p>
       ${isRecord ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Another round</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
   }
@@ -72,6 +74,7 @@
   game.update = (dt) => {
     if (!s || s.over) return;
     s.t += dt; s.reload = Math.max(0, s.reload - dt);
+    if (s.quick && game.runClock(s, dt)) return endRound();
     // held keys adjust aim smoothly
     const k = game.keys;
     if (k.has("ArrowUp") || k.has("w") || k.has("W")) aim.angle = clamp(aim.angle + 30 * dt, 15, 75);
@@ -139,9 +142,10 @@
     ctx.strokeStyle = C.surge2; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 1.5); ctx.stroke(); ctx.restore();
     drawBot(ctx, LAUNCH.x - 10, GROUND - 32, 64, { look: 1, glow: 12 });
     // reload bar
-    if (s.reload > 0) { ctx.fillStyle = "#16202b"; roundRect(ctx, LAUNCH.x - 40, GROUND + 14, 80, 6, 3); ctx.fill(); ctx.fillStyle = C.surge; roundRect(ctx, LAUNCH.x - 40, GROUND + 14, 80 * (1 - s.reload / 0.6), 6, 3); ctx.fill(); }
+    if (s.reload > 0) { ctx.fillStyle = "#16202b"; roundRect(ctx, LAUNCH.x - 40, GROUND + 14, 80, 6, 3); ctx.fill(); ctx.fillStyle = C.surge; roundRect(ctx, LAUNCH.x - 40, GROUND + 14, 80 * (1 - s.reload / (s.quick ? 0.3 : 0.6)), 6, 3); ctx.fill(); }
     // pollen left
-    for (let i = 0; i < 10; i++) { ctx.fillStyle = i < s.balls ? C.amber : "#1a2431"; ctx.beginPath(); ctx.arc(30 + i * 20, GROUND + 40, 6, 0, Math.PI * 2); ctx.fill(); }
+    if (s.quick) game.drawClock(ctx, s.left, W - 80);
+    else for (let i = 0; i < 10; i++) { ctx.fillStyle = i < s.balls ? C.amber : "#1a2431"; ctx.beginPath(); ctx.arc(30 + i * 20, GROUND + 40, 6, 0, Math.PI * 2); ctx.fill(); }
     // ball + trail
     s.trail.forEach(([x, y], i) => { ctx.globalAlpha = i / s.trail.length * 0.4; ctx.fillStyle = C.amber; ctx.beginPath(); ctx.arc(x, y, BALL_R * 0.6, 0, Math.PI * 2); ctx.fill(); });
     ctx.globalAlpha = 1;

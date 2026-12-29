@@ -72,6 +72,8 @@
 .c-com { color: #7d8da2; font-style: italic; } .c-ann { color: #ffcb6b; } .c-const { color: #ffcb6b; } .c-id { color: var(--code-text); } .c-p { color: #89ddff; }
 
 /* ---------- Read-only code view ---------- */
+/* Hold space until the Code Lab draws, so the note under it doesn't jump */
+#codelab:not(:has(> :not(noscript))) { min-height: 100vh; }
 .cl-view { font: 500 14px/var(--lh) var(--font-mono); background: var(--code-bg); color: var(--code-text); border: 1px solid var(--code-line); border-radius: var(--radius); padding: 12px 0; overflow-x: auto; tab-size: 4; }
 .cl-line { display: flex; width: 100%; min-width: max-content; text-align: left; padding: 0 16px 0 0; border: 0; background: none; color: inherit; font: inherit; white-space: pre; position: relative; }
 .cl-line .ln { flex: none; width: 44px; padding-right: 14px; text-align: right; color: var(--code-dim); user-select: none; }
@@ -79,6 +81,7 @@
 .cl-view.clickable button.cl-line:hover { background: rgba(130, 170, 255, .1); }
 .cl-view.clickable button.cl-line:hover .ln { color: #82aaff; }
 .cl-view button.cl-line:focus-visible { outline: 2px solid #82aaff; outline-offset: -2px; }
+.cl-view:focus-visible { outline: 2px solid var(--surge); outline-offset: 2px; }
 .cl-line.right { background: rgba(61, 220, 151, .16); box-shadow: inset 3px 0 0 #3ddc97; }
 .cl-line.wrong { background: rgba(255, 107, 107, .14); box-shadow: inset 3px 0 0 #ff6b6b; }
 .cl-tip { color: var(--dim); font-size: 13.5px; margin: 10px 2px 0; }

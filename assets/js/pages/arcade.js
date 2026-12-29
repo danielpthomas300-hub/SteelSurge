@@ -24,10 +24,28 @@
     </section>`;
   }
 
+  /* ---------------- "Ready to play offline" (the saved copy is made by sw.js) ---------------- */
+  /** Asks the service worker how many files aren't saved yet. save: fetch them now. Null if it doesn't answer. */
+  const ask = (sw, save) => new Promise((ok) => { const ch = new MessageChannel(), t = setTimeout(() => ok(null), save ? 60000 : 8000); ch.port1.onmessage = (e) => { clearTimeout(t); ok(e.data.missing); }; sw.postMessage({ t: "saved?", save }, [ch.port2]); });
+  async function offlineCard() {
+    const el = $("#arcade-offline"); if (!el || !("serviceWorker" in navigator)) return;
+    const home = (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) && !navigator.standalone;
+    const show = (title, text, button = "") => { el.hidden = false; el.innerHTML = `<div role="status"><b>${title}</b><span>${text}</span></div>${button ? `<button type="button" class="btn sm">${button}</button>` : ""}`; el.querySelector("button")?.addEventListener("click", () => run(true)); };
+    async function run(save) {
+      show("Saving the games to this device…", "Keep this page open for a moment.");
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 120000))]), left = reg?.active ? await ask(reg.active, save) : null;
+      el.classList.toggle("ok", left === 0);
+      if (left === 0) show(`${ICON.check.replace("<svg", '<svg width="18" height="18" aria-hidden="true"')} Ready to play offline`, `All ${GAMES.length} games work with no internet, like on a flight. Only Play with friends needs a connection.${home ? " On an iPhone or iPad, tap Share, then Add to Home Screen, and open it once from there before you go. Otherwise the saved games can be cleared after a week." : ""}`);
+      else show("Not ready to play offline yet", navigator.onLine ? "Some of the games aren't saved on this device." : "Connect to the internet once to save the games.", navigator.onLine ? "Save them now" : "");
+    }
+    run(true);
+  }
+
   pages.arcade = async () => {
     $("#weekly-challenge").innerHTML = weeklyCard();
     $("#arcade-games").innerHTML = gameCards();
     const played = GAMES.filter((g) => bestFor(g.id)).length;
-    $("#arcade-progress").innerHTML = `<div class="arcade-pass"><div><b>${played}/${GAMES.length}</b> games played on this device</div><div class="pass-bar"><span style="width:${(played / GAMES.length) * 100}%"></span></div><a class="link-arrow" href="${url("trophies.html")}">Your trophies ${ICON.arrow}</a></div>`;
+    $("#arcade-progress").innerHTML = `<div class="arcade-pass"><div><b>${played}/${GAMES.length}</b> games played on this device</div><div class="pass-bar"><span style="width:${(played / GAMES.length) * 100}%"></span></div><a class="link-arrow" href="${url("trophies.html")}">Your trophies ${ICON.arrow}</a></div><div class="offline-card" id="arcade-offline" hidden></div>`;
+    offlineCard();
   };
 })();

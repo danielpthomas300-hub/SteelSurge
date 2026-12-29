@@ -8,8 +8,8 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const host = document.getElementById("sheets"), M = window.SheetModel, SEASONS = window.CALC_SEASONS || [];
-  if (!host || !M || !SEASONS.length) return;
+  const host = document.getElementById("sheets"), M = window.SheetModel, N = window.SheetInsight, SEASONS = window.CALC_SEASONS || [];
+  if (!host || !M || !N || !SEASONS.length) return;
   const $ = (s, el = host) => el.querySelector(s), $$ = (s, el = host) => [...el.querySelectorAll(s)];
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -24,13 +24,32 @@
   const now = new Date(), CUR = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   const KEY = "ss-sheets", newest = SEASONS[0].year;
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-  const D = Object.assign({ entries: [], custom: {}, year: Math.min(CUR, newest), view: "match", ev: {}, by: "", seat: "red1", draft: {}, plans: [], names: "" }, read(KEY) || {});
+  const D = Object.assign({ entries: [], custom: {}, year: Math.min(CUR, newest), view: "match", ev: {}, by: "", seat: "red1", draft: {}, plans: [], names: "", weights: {}, marks: {}, plan: {}, notes: {}, own: {} }, read(KEY) || {});
   let full = false, storageBad = false;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { if (!storageBad) { storageBad = true; toast("This device's storage is full or turned off, so new sheets aren't being saved. Share or export them now."); } } };
   const calc = () => SEASONS.find((s) => s.year === D.year) || SEASONS[0];
   const kindKey = (kind) => `${D.year}:${kind}`;
   const custom = (kind) => D.custom[kindKey(kind)] || {};
   const sheetOf = (kind, y = D.year) => M.sheet(SEASONS.find((s) => s.year === y) || calc(), kind, D.custom[`${y}:${kind}`] || {});
+  /* In a team room (team-room.js), sheets for the room's event are the same on every device. D.gone: sheets deleted here, so they don't come back. */
+  const TR = window.TeamRoom, inScope = (e) => !!TR?.scope && e.y === TR.scope.y && e.ev === TR.scope.ev, share = (ids) => TR?.changed("sheets", ids), gone = () => (D.gone ||= {}), setups = () => (TR.scope ? ["match", "pit"].filter((k) => Object.keys(D.custom[`${TR.scope.y}:${k}`] || {}).length) : []);
+  function forget(e) { gone()[e.id] = [Math.max(Date.now(), e.at + 1), e.y, e.ev]; const l = Object.entries(D.gone); if (l.length > 300) D.gone = Object.fromEntries(l.sort((a, b) => b[1][0] - a[1][0]).slice(0, 300)); share([e.id]); }
+  TR?.register("sheets", {
+    have: () => [...D.entries.filter(inScope).map((e) => [e.id, e.at, 0]), ...Object.entries(gone()).filter(([, g]) => inScope({ y: g[1], ev: g[2] })).map(([id, g]) => [id, g[0], 0]), ...(TR.host ? setups().map((k) => [`c.${k}`, 1, 0]) : [])],
+    get: (keys) => keys.map((k) => { if (/^c\./.test(k)) return TR.host ? { k, at: 1, x: D.custom[`${TR.scope.y}:${k.slice(2)}`] || {} } : null; const e = D.entries.find((x) => x.id === k); if (e) return inScope(e) ? { k, at: e.at, x: e } : null; const g = gone()[k]; return g ? { k, at: g[0], x: null } : null; }).filter(Boolean),
+    put(items) {
+      let last = null, n = 0; const got = items.filter((q) => {
+        if (/^c\.(match|pit)$/.test(q.k)) { // the host's questions. Yours are kept if you made your own.
+          if (TR.host) return false; const key = `${TR.scope.y}:${q.k.slice(2)}`, mineC = D.custom[key], c = M.cleanCustom(q.x); if (JSON.stringify(mineC || {}) === JSON.stringify(c)) return false; if (mineC && Object.keys(mineC).length && !D.fromRoom?.[key]) { toast("The host's sheet has different questions. Yours were kept."); return false; } D.custom[key] = c; (D.fromRoom ||= {})[key] = 1; return true; }
+        const old = D.entries.find((e) => e.id === q.k), at = Math.max(old?.at || 0, gone()[q.k]?.[0] || 0); if (q.at <= at) return false;
+        if (q.x == null) { if (old && !inScope(old)) return false; D.entries = D.entries.filter((e) => e !== old); gone()[q.k] = [q.at, TR.scope.y, TR.scope.ev]; return true; }
+        const e = M.cleanEntry({ ...q.x, at: q.at }); if (!e || e.id !== q.k || !inScope(e)) return false; D.entries = [...D.entries.filter((x) => x !== old), e]; delete D.gone[q.k]; q.x = e; last = e; n++; return true;
+      });
+      if (got.length) { save(); if (last) TR.news(n > 1 ? `Got ${n} sheets` : `${last.by || "Someone"} sent ${last.t}${last.m ? ` in Q${last.m}` : "'s pit sheet"}`); const f = document.activeElement; if (started && !host.closest("[hidden]") && !$("[data-dialog]")?.open && ["results", "picks", "plan", "check"].includes(D.view) && !(host.contains(f) && f.matches("input, textarea, select"))) VIEWS[D.view][1](); }
+      return got;
+    },
+  });
+  document.addEventListener("team:room", () => { const me = TR.people.find((p) => p.me); if (!me) return; if (me.name && !D.by) { D.by = me.name; save(); } if (me.seat && me.seat !== D.seat) { D.seat = me.seat; if (!draft().id && !Object.keys(draft().v).length) fillFromMatch(); save(); if (started && D.view === "match" && !host.closest("[hidden]")) viewForm(); } });
   const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
   /* ---------------- The event, if one is connected ---------------- */
@@ -180,7 +199,7 @@
     const twin = !d.id && D.entries.find((e) => e.y === D.year && e.k === k[0] && e.t === t && e.ev === evCode() && (k === "pit" || (+d.m > 0 && e.m === +d.m)) && e.by === D.by);
     if (twin && !confirm(k === "pit" ? `You already have a pit sheet for ${t}. Replace it?` : `You already scouted ${t} in match ${d.m}. Replace that sheet?`)) return;
     const e = M.cleanEntry({ id: d.id || twin?.id || uid(), y: D.year, k: k[0], ev: d.id ? D.entries.find((x) => x.id === d.id)?.ev ?? evCode() : evCode(), t, m: +d.m || 0, a: d.a, by: D.by, at: Date.now(), v: d.v });
-    D.entries = [...D.entries.filter((x) => x.id !== e.id), e]; const wasEdit = !!d.id, m = +d.m;
+    D.entries = [...D.entries.filter((x) => x.id !== e.id), e]; share([e.id]); const wasEdit = !!d.id, m = +d.m;
     D.draft[kindKey(k)] = blank(); past = []; lapAt = 0; if (clock) stopClock(); active = "auto";
     if (k === "match" && !wasEdit) { const n = D.draft[kindKey(k)]; n.a = d.a; if (quals().length) nextFromSchedule(m); else if (m) n.m = m + 1; }
     save(); toast(`Saved ${t}${k === "match" ? `: ${M.points(sheetOf("match"), e.v).total} points` : "'s pit sheet"}.`);
@@ -215,6 +234,17 @@
       <div class="sh-pics">${sel.map((r) => { const list = sketches(r.list); return `<figure>${window.AutoSketch.picture(D.year, list, `Autonomous paths for ${r.t}`)}<figcaption><b>${r.t}</b> ${list.length ? `${list.length} path${list.length === 1 ? "" : "s"}` : "No path drawn"}</figcaption></figure>`; }).join("")}</div>
       ${sel.length === 2 && sel.every((r) => sketches(r.list).length) ? together(sel) : ""}</div>`;
   }
+  /** A team's points in each match, stacked by part of the match. The numbers are in the text of every bar. */
+  function trend(ms, secs) {
+    const l = ms.map((e) => ({ e, p: M.points(secs, e.v) })), top = Math.max(1, ...l.map((x) => x.p.total)), half = Math.floor(l.length / 2), avg = (a) => a.reduce((t, x) => t + x.p.total, 0) / a.length;
+    const d = l.length > 3 ? avg(l.slice(-half)) - avg(l.slice(0, half)) : 0, say = l.length < 4 ? "" : Math.abs(d) < Math.max(4, top * 0.1) ? "About the same all event." : d > 0 ? `Getting better: about ${r1(d)} more points in their later matches.` : `Slowing down: about ${r1(-d)} fewer points in their later matches.`;
+    return `<section class="sh-trend"><h4>Match by match</h4>${say ? `<p>${say}</p>` : ""}<ul>${l.map(({ e, p }) => `<li><span>${e.m ? `Q${e.m}` : "–"}</span><span class="bar" role="img" aria-label="Auto ${p.auto || 0}, TeleOp ${p.teleop || 0}, end ${p.end || 0}">${["auto", "teleop", "end"].map((k) => (p[k] ? `<i class="${k}" style="width:${(p[k] / top) * 100}%"></i>` : "")).join("")}</span><b>${p.total}</b></li>`).join("")}</ul><p class="sh-tkey"><span class="auto">Auto</span><span class="teleop">TeleOp</span><span class="end">End</span></p></section>`;
+  }
+  /** The average answer to every counting question. */
+  function averages(ms, secs) {
+    const n = ms.length, li = secs.flatMap((s) => s.fields.filter((q) => q.type === "count" || q.type === "toggle").map((q) => { const v = ms.reduce((t, e) => t + (q.type === "toggle" ? (e.v[q.id] ? 1 : 0) : +e.v[q.id] || 0), 0); return v ? `<li><span>${esc(q.label)} <small>${esc(s.label)}</small></span><b>${q.type === "toggle" ? `${v} of ${n}` : `${r1(v / n)} a match`}</b></li>` : ""; })).join("");
+    return li ? `<details class="sh-entry"><summary><b>Averages for every question</b></summary><ul class="sh-facts">${li}</ul></details>` : "";
+  }
   /** Two robots' latest paths as if they were partners: if they were seen on different alliances, one is flipped over. */
   function together(sel) {
     const last = sel.map((r) => [...r.list].sort((a, b) => a.at - b.at).filter((e) => e.v.sketch && !window.AutoSketch.isEmpty(e.v.sketch)).slice(-1)[0]), [p, q] = last.map((e) => M.cleanSketch(e.v.sketch).routes.find((r) => r.pts.length));
@@ -231,6 +261,7 @@
     const acts = (e) => `<span class="sh-acts"><button type="button" class="btn ghost sm" data-edit="${e.id}">Edit</button><button type="button" class="btn ghost sm" data-del="${e.id}">Delete</button></span>`;
     dlg.innerHTML = `<div class="sc-dlg"><header><div><b class="sc-num">${t}</b><h3>${esc(r.name) || `Team ${t}`}</h3></div><button type="button" class="icon-btn" data-close aria-label="Close">${IC.x}</button></header>
       ${M.describe(r.s).length ? `<div class="sh-say">${M.describe(r.s).map((x) => `<p>${esc(x)}</p>`).join("")}</div>` : ""}
+      ${ms.length > 1 ? trend(ms, secs) : ""}${ms.length ? averages(ms, secs) : ""}
       ${pics.length ? `<div class="sh-pics">${pics.map((e) => `<figure>${window.AutoSketch.picture(D.year, [e.v.sketch], `Autonomous path, ${e.k === "p" ? "from the pit" : `match ${e.m || ""}`}`)}<figcaption>${e.k === "p" ? "From the pit" : e.m ? `Match ${e.m}` : "Match"}</figcaption></figure>`).join("")}</div>` : ""}
       ${r.pit ? `<details class="sh-entry" open><summary><b>Pit sheet</b>${r.pit.by ? ` by ${esc(r.pit.by)}` : ""}</summary><ul class="sh-facts">${facts(r.pit, "pit") || "<li>Nothing filled in</li>"}</ul>${acts(r.pit)}</details>` : ""}
       ${ms.map((e) => `<details class="sh-entry"><summary><b>${e.m ? `Match ${e.m}` : "Match"}</b> ${M.points(secs, e.v).total} points${e.by ? `, by ${esc(e.by)}` : ""}</summary><ul class="sh-facts">${facts(e, "match") || "<li>Nothing filled in</li>"}</ul>${acts(e)}</details>`).join("")}</div>`;
@@ -238,8 +269,96 @@
   }
   function edit(id) { const e = D.entries.find((x) => x.id === id); if (!e) return; $("[data-dialog]").close(); D.view = e.k === "p" ? "pit" : "match"; D.draft[kindKey(kind())] = { t: e.t, m: e.m || "", a: e.a, v: JSON.parse(JSON.stringify(e.v)), id: e.id }; past = []; active = "auto"; save(); render(); }
 
+  /* ---------------- Pick list ----------------
+     Every scouted team, scored by what we say matters. Weights and marks are kept for each event. */
+  const evKey = () => `${D.year}:${evCode()}`, us = () => window.ScoutData?.team?.() || 27254;
+  const weights = () => ({ ...N.WEIGHTS, ...D.weights[D.year] }), marks = () => (D.marks[evKey()] ||= {});
+  const needSheets = (what) => `<div class="sh-card sh-empty"><h3>${what}</h3><p>Save a few match sheets first, or add another scout's sheets with a code or link.</p><div class="sh-btns"><button type="button" class="btn primary" data-view="match">Open the match sheet</button><button type="button" class="btn" data-view="share">Add sheets</button></div></div>`;
+  /** Teams we could pick. At a connected event that leaves out mistyped numbers. */
+  const pickable = () => { const ev = !allEvents && event(), here = ev && new Set(ev.teams.map((t) => t.n)); return teamRows().filter((r) => r.t !== us() && (r.s.n || r.s.noShow) && (!here || here.has(r.t))); };
+  function viewPicks() {
+    const body = $("[data-body]"), rows = pickable(); if (!rows.length) { body.innerHTML = needSheets("Your pick list builds itself from match sheets"); return; }
+    const w = weights();
+    body.innerHTML = `<div class="sh-card"><h3>What matters to us?</h3><p class="muted">Slide up what you want in an alliance partner. 0 ignores it. The list below reorders itself.</p>
+        <div class="sh-weights">${N.FACTORS.map((q) => `<label><span>${esc(q.label)}<output data-wout="${q.id}">${w[q.id]}</output></span><input type="range" min="0" max="5" step="1" value="${w[q.id]}" data-weight="${q.id}"></label>`).join("")}</div>
+        <div class="sh-btns"><button type="button" class="btn ghost sm" data-wreset>Back to the starting mix</button></div></div>
+      <div data-picks></div>`; paintPicks();
+  }
+  function pickRows() { const m = marks(); return N.rank(pickable(), weights()).map((r) => ({ ...r, mark: m[r.t] || "" })); }
+  function paintPicks() {
+    const box = $("[data-picks]"); if (!box) return; const all = pickRows(), order = (r) => (r.mark === "gone" ? 2 : r.mark === "no" ? 1 : 0), rows = [...all].sort((a, b) => order(a) - order(b)); let place = 0;
+    box.innerHTML = `<div class="sh-bar"><span class="muted">${rows.filter((r) => !order(r)).length} teams still open</span><span class="sh-grow"></span><button type="button" class="btn sm" data-copypicks>Copy the list</button>${Object.keys(marks()).length ? `<button type="button" class="btn ghost sm" data-clearmarks>Clear marks</button>` : ""}</div>
+      <ol class="sh-picks">${rows.map((r) => { const open = !order(r); if (open) place++; return `<li class="sh-card ${r.mark}"><b class="sh-place">${open ? place : r.mark === "gone" ? "Taken" : "No"}</b><div class="sh-pickmain"><button type="button" class="sh-teambtn" data-open="${r.t}"><b>${r.t}</b> <small>${esc(r.name)}</small></button>
+        <p>${r.why.length ? `<span class="sh-good">${esc(r.why.join(", "))}</span>` : r.s.n ? "Nothing stands out yet" : "Hasn't played while we watched"}${r.watch.length ? ` <span class="sh-warn">Watch: ${esc(r.watch.join(", "))}</span>` : ""}</p></div>
+        <span class="sh-score"><b>${Math.round(r.score)}</b><small>of 100</small><span aria-hidden="true"><i style="width:${Math.round(r.score)}%"></i></span></span>
+        <span class="sh-marks" role="group" aria-label="Mark ${r.t}">${[["want", "Want"], ["no", "Avoid"], ["gone", "Taken"]].map(([k, l]) => `<button type="button" data-mark="${k}" data-t="${r.t}" aria-pressed="${r.mark === k}">${l}</button>`).join("")}</span></li>`; }).join("")}</ol>
+      <p class="fine">Each part is scored against the best team you've scouted. Something you haven't seen counts as average. During alliance selection, tap <b>Taken</b> as teams get picked and the next best moves up. The list is a starting point, so talk it over.</p>`;
+  }
+  const picksText = () => { let i = 0; return [`${calc().name} pick list${evCode() ? `, ${event()?.name || evCode()}` : ""}`, ...pickRows().filter((r) => r.mark !== "no" && r.mark !== "gone").map((r) => `${++i}. ${r.t} ${r.name} (${Math.round(r.score)})${r.mark === "want" ? " WANT" : ""}${r.why.length ? `: ${r.why.join(", ")}` : ""}${r.watch.length ? `. Watch: ${r.watch.join(", ")}` : ""}`)].join("\n"); };
+
+  /* ---------------- Match plan ---------------- */
+  const NONE = { n: 0, noShow: 0, trouble: {}, list: [] };
+  function planState() {
+    const list = quals(), mineM = list.filter((m) => m.red.includes(us()) || m.blue.includes(us())), p = (D.plan[evKey()] ||= { m: 0, red: ["", ""], blue: ["", ""] });
+    if (list.length && !list.some((m) => m.n === p.m)) p.m = (mineM.find((m) => m.rs == null) || mineM.at(-1) || list.find((m) => m.rs == null) || list[0]).n;
+    const m = list.find((x) => x.n === p.m); return { p, list, mineM, m, red: (m ? m.red : p.red).map(Number).filter((t) => t > 0), blue: (m ? m.blue : p.blue).map(Number).filter((t) => t > 0) };
+  }
+  function robotFor(t, rows) {
+    const r = rows.find((x) => x.t === t) || { t, s: NONE, list: [], name: teamName(t), opr: event()?.teams.find((x) => x.n === t)?.opr }, mineOwn = t === us() && !r.s.n && D.own[evKey()] > 0;
+    return { ...r, est: mineOwn ? { mean: +D.own[evKey()], sd: 6 + 0.3 * D.own[evKey()], from: "your number" } : N.estimate(r.s, r.opr) };
+  }
+  const planNote = () => { const st = planState(); return `${evKey()}:${st.m ? st.m.n : [...st.red, "v", ...st.blue].join("-")}`; };
+  function viewStrategy() {
+    const st = planState(), body = $("[data-body]");
+    body.innerHTML = `<div class="sh-card sh-planhead"><h3>Plan a match</h3>${st.list.length ? `<label class="sh-in"><span>Match</span><select class="input select" data-planm>${st.list.map((m) => `<option value="${m.n}"${m.n === st.p.m ? " selected" : ""}>Q${m.n}: ${m.red.join(" + ")} v ${m.blue.join(" + ")}${st.mineM.includes(m) ? " (us)" : ""}</option>`).join("")}</select></label>`
+      : `<div class="sh-sides">${["red", "blue"].map((c) => `<fieldset class="${c}"><legend>${c === "red" ? "Red" : "Blue"}</legend>${[0, 1].map((i) => `<label class="sh-in"><span>Team ${i + 1}</span><input class="input" type="number" min="1" max="99999" inputmode="numeric" data-plant="${c}" data-i="${i}" value="${esc(st.p[c][i])}"></label>`).join("")}</fieldset>`).join("")}</div>`}
+      <label class="sh-in sh-own"><span>What we score (if we don't scout ourselves)</span><input class="input" type="number" min="0" max="999" inputmode="decimal" data-own value="${esc(D.own[evKey()] ?? "")}" placeholder="Points a match"></label></div><div data-strategy></div>`; paintStrategy();
+  }
+  function paintStrategy() {
+    const box = $("[data-strategy]"), st = planState(), rows = teamRows(); if (!box) return; if (!st.red.length || !st.blue.length) { box.innerHTML = `<div class="sh-card"><p class="muted">Type at least one team on each side to see the plan.</p></div>`; return; }
+    const red = st.red.map((t) => robotFor(t, rows)), blue = st.blue.map((t) => robotFor(t, rows)), pr = N.predict(red.map((r) => r.est), blue.map((r) => r.est)), side = st.blue.includes(us()) ? "blue" : "red", ours = side === "red" ? red : blue, theirs = side === "red" ? blue : red, win = pr.win == null ? null : side === "red" ? pr.win : 1 - pr.win, pc = Math.round((win ?? 0) * 100), here = st.red.includes(us()) || st.blue.includes(us());
+    const tips = N.plan(ours, theirs, win, us()), paths = ours.filter((r) => sketches(r.list).length);
+    const card = (r) => `<li><button type="button" class="sh-teambtn" data-open="${r.t}" ${r.list.length ? "" : "disabled"}><b>${r.t}</b> <small>${esc(r.name)}${r.t === us() ? " (us)" : ""}</small></button><b class="sh-est">${r.est ? Math.round(r.est.mean) : "?"}</b><small class="sh-from">${r.est ? `from ${r.est.from}` : "no sheets yet"}</small>${r.s.n ? `<span class="sh-parts">Auto ${r1(r.s.auto)} · TeleOp ${r1(r.s.teleop)} · End ${r1(r.s.end)}</span>` : ""}</li>`;
+    box.innerHTML = `<div class="sh-versus">${[["red", "Red", red, pr.red], ["blue", "Blue", blue, pr.blue]].map(([c, l, list, s]) => `<section class="sh-card ${c}"><header><h3>${l}${c === side && here ? " (us)" : ""}</h3><b>${s.unknown === list.length ? "?" : `${s.unknown ? "over " : "about "}${Math.round(s.mean)}`}</b></header><ul>${list.map(card).join("")}</ul></section>`).join("")}</div>
+      <div class="sh-card">${win == null ? `<p><b>Can't guess the winner yet.</b> At least one robot has no sheets${event() ? " and no OPR" : ""}.</p>` : `<p class="sh-win"><b>${here ? "Our" : "Red's"} chance to win: about ${pc}%</b></p><div class="sh-winbar" aria-hidden="true"><i style="width:${pc}%"></i></div>`}
+        <h4>${here ? "Our plan" : "What to know, from red's side"}</h4><dl class="sh-tips">${tips.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>${paths.length === 2 ? together(paths) : ""}</div>
+      <div class="sh-card"><label class="sh-in"><span>Notes for the drive team</span><textarea class="textarea" rows="4" maxlength="1500" data-plannote placeholder="Who starts where, who scores what, and who does endgame first.">${esc(D.notes[planNote()] || "")}</textarea></label><div class="sh-btns"><button type="button" class="btn" data-printplan>${IC.print} Print this plan</button><button type="button" class="btn ghost" data-copyplan>Copy as text</button></div></div>
+      <p class="fine">Scores add up what each robot usually does, so fouls and points robots earn together aren't included. OPR is a guess from alliance scores.</p>`;
+  }
+  /** The plan on screen, in plain lines, for printing or a message. */
+  function planLines() {
+    const st = planState(), rows = teamRows(), box = $("[data-strategy]"), line = (t) => { const r = robotFor(t, rows); return `${t} ${r.name}: ${r.est ? `about ${Math.round(r.est.mean)} points` : "not scouted"}${r.s.n ? ` (auto ${r1(r.s.auto)}, TeleOp ${r1(r.s.teleop)}, end ${r1(r.s.end)})` : ""}`; };
+    return { title: `${st.m ? `Match ${st.m.n}` : "Match"} plan`, red: st.red.map(line), blue: st.blue.map(line), win: $(".sh-win", box)?.textContent || "", tips: $$(".sh-tips > div", box).map((d) => [$("dt", d).textContent, $("dd", d).textContent]), note: D.notes[planNote()] || "" };
+  }
+  function printPlan() {
+    const p = planLines(); document.querySelector(".sh-paper")?.remove(); const el = document.createElement("div"); el.className = "sh-paper plan";
+    el.innerHTML = `<header><b>${esc(p.title)}</b><span>${esc(calc().name)} · Steel Surge 27254</span></header><div class="cols"><section><h4>Red</h4>${p.red.map((x) => `<p>${esc(x)}</p>`).join("")}</section><section><h4>Blue</h4>${p.blue.map((x) => `<p>${esc(x)}</p>`).join("")}</section></div>${p.win ? `<p><b>${esc(p.win)}</b></p>` : ""}<section><h4>Plan</h4>${p.tips.map(([a, b]) => `<p><b>${esc(a)}.</b> ${esc(b)}</p>`).join("")}</section><section><h4>Notes</h4><p class="pre">${esc(p.note)}</p><div class="lines"></div><div class="lines"></div><div class="lines"></div></section><section class="map"><img src="${window.AutoSketch.map(D.year)}" alt=""></section>`;
+    showPaper(el);
+  }
+
+  /* ---------------- Check our data ---------------- */
+  let gapsAll = false;
+  function viewCheck() {
+    const body = $("[data-body]"), ms = quals(), here = D.entries.filter((e) => e.y === D.year && (!evCode() || e.ev === evCode())), ev = event(), teams = ev ? ev.teams.map((t) => t.n) : [...new Set(here.map((e) => e.t))];
+    if (!here.length && !ev) { body.innerHTML = needSheets("Nothing to check yet"); return; }
+    const pr = N.problems(sheetOf("match"), here.filter((e) => e.k === "m"), ms), cov = N.coverage(teams, here, ms, us()), low = cov.filter((c) => !c.ok), pits = cov.filter((c) => !c.pit), done = cov.length - low.length;
+    const by = new Map(); for (const e of here.filter((x) => x.k === "m")) by.set(e.by || "No name", (by.get(e.by || "No name") || 0) + 1);
+    body.innerHTML = `<div class="sh-stats"><div class="sh-card"><b>${done} of ${cov.length}</b><span>teams seen 3 or more times</span></div><div class="sh-card"><b>${cov.length - pits.length} of ${cov.length}</b><span>pits visited</span></div><div class="sh-card"><b>${pr.checked ? `${pr.close} of ${pr.checked}` : "—"}</b><span>${pr.checked ? "alliance scores we counted right" : ms.length ? "alliance scores checked. Scout every robot on one alliance to check it." : "Connect an event to check against real scores"}</span></div></div>
+      <section class="sh-card"><h3>${pr.list.length ? `${pr.list.length} thing${pr.list.length === 1 ? "" : "s"} to look at` : "No mistakes found"}</h3>${pr.list.length ? `<ul class="sh-issues">${pr.list.slice(0, 40).map((q) => `<li><div><b>${esc(q.title)}</b><p>${esc(q.text)}</p></div><span class="sh-acts">${q.ids.map((id) => { const e = D.entries.find((x) => x.id === id); return `<button type="button" class="btn ghost sm" data-edit="${esc(id)}">Open ${e.t}${e.by ? `, ${esc(e.by)}` : ""}</button>`; }).join("")}</span></li>`).join("")}</ul>` : `<p class="muted">We look for team numbers that weren't in the match, scouts who disagree, and totals that don't match the real score.</p>`}</section>
+      <section class="sh-card"><h3>Who to scout next</h3>${low.length ? `<ul class="sh-issues">${(gapsAll ? low : low.slice(0, 10)).map((c) => `<li><div><b>${c.t}</b> ${esc(teamName(c.t))}<p>${c.n ? `Seen ${c.n === 1 ? "once" : "twice"}` : "Not seen yet"}${ms.length ? (c.next ? `, plays next in Q${c.next}` : ", no matches left") : ""}${c.pit ? ", pit visited" : ""}</p></div>${c.pit ? "" : `<button type="button" class="btn ghost sm" data-pitfor="${c.t}" aria-label="Start a pit sheet for ${c.t}">Start a pit sheet</button>`}</li>`).join("")}</ul>${low.length > 10 ? `<button type="button" class="btn ghost sm" data-gapsall>${gapsAll ? "Show fewer" : `Show all ${low.length}`}</button>` : ""}` : `<p><b>Every team has been seen at least three times.</b></p>`}</section>
+      ${by.size ? `<section class="sh-card"><h3>Sheets from each scout</h3><ul class="sh-facts">${[...by].sort((a, b) => b[1] - a[1]).map(([n, c]) => `<li><span>${esc(n)}</span><b>${c}</b></li>`).join("")}</ul></section>` : ""}`;
+  }
+
   /* ---------------- Path planner ---------------- */
-  let planId = "";
+  let planId = "", palId = "";
+  const lib = () => (D.lib === "rr" ? "rr" : "pedro"), LIBS = {
+    pedro: 'A whole autonomous for <a href="https://pedropathing.com/docs/pathing" target="_blank" rel="noopener">Pedro Pathing 3</a>, with its Ivy commands. It won\'t work with Pedro 2. x is to the right and y is away from the audience, from the corner on the audience\'s left. Tune Pedro first, check the directions, and start slowly.',
+    rr: 'A starting point for <a href="https://rr.brott.dev/" target="_blank" rel="noopener">Road Runner 1.0</a>. Inches from the middle of the field: x to the right and y away from the audience. Check that your robot uses the same directions, and start slowly.' };
+  /** A real robot's speed, from the drivetrain saved in Robot calculators: 80% of its top speed, because batteries sag and paths curve. */
+  function botSpeed() {
+    const d = read("ss-robotcalc")?.dt, RM = window.RobotMath; if (!d || !RM) return null;
+    try { const m = RM.motor(d.motor), r = m && RM.drivetrain({ m, ext: RM.gearRatio(d.stages), wheelD: d.wheelD, motors: d.motors, mass: d.mass, mu: d.wheel === "traction" ? 1 : 0.7 }); return r ? { v: Math.round((r.top * 0.8) / 0.0254), a: Math.round(((r.push / d.mass) * 0.5) / 0.0254) } : null; } catch { return null; }
+  }
   function viewPlanner() {
     const body = $("[data-body]"), list = D.plans.filter((p) => p.y === D.year); let p = list.find((x) => x.id === planId) || list[0]; planId = p?.id || "";
     body.innerHTML = `<div class="sh-plan">
@@ -248,20 +367,28 @@
         <div class="sh-card"><h3>Your ${esc(calc().name)} paths</h3><ul class="sh-plans">${list.map((x) => `<li><button type="button" data-openplan="${x.id}" aria-pressed="${x.id === planId}">${esc(x.name)}</button><button type="button" class="icon-btn" data-delplan="${x.id}" aria-label="Delete ${esc(x.name)}">${IC.x}</button></li>`).join("") || `<li class="muted">Nothing saved yet. Draw a path and it saves itself.</li>`}</ul>
           <label class="sh-in"><span>Name</span><input class="input" maxlength="40" data-planname value="${esc(p?.name || "")}" placeholder="e.g. Red left, 4 pieces"></label>
           <div class="sh-btns"><button type="button" class="btn sm" data-newplan>New path</button><button type="button" class="btn sm" data-png>${IC.dl} Picture</button></div></div>
-        <div class="sh-card"><h3>Use it in code</h3><p class="muted">A starting point for <a href="https://rr.brott.dev/" target="_blank" rel="noopener">Road Runner 1.0</a>. Inches from the middle of the field: x to the right and y away from the audience. Check that your robot uses the same directions, and start slowly.</p><pre class="sh-code" tabindex="0" data-code></pre><button type="button" class="btn sm" data-copycode>Copy code</button></div>
+        <div class="sh-card"><h3>Check it against your partner</h3><label class="sh-in"><span>Your partner's path</span><select class="input select" data-partner></select></label><p class="fine">Draw it as another path on this map, or save it as its own path. Both robots start at the same time.</p>${botSpeed() ? `<button type="button" class="btn sm" data-myspeed>Use the drivetrain from Robot calculators</button>` : ""}</div>
+        <div class="sh-card"><h3>Use it in code</h3><div class="sh-seg" role="group" aria-label="Which library">${[["pedro", "Pedro Pathing"], ["rr", "Road Runner"]].map(([k, l]) => `<button type="button" data-lib="${k}" aria-pressed="${k === lib()}">${l}</button>`).join("")}</div><p class="muted" data-libnote></p><pre class="sh-code" tabindex="0" data-code></pre><button type="button" class="btn sm" data-copycode>Copy code</button></div>
       </div></div>`;
     pad?.destroy();
-    const code = () => { $("[data-code]").textContent = M.toRoadRunner(pad.route()) || "// Draw a path to see its code"; };
-    pad = window.AutoSketch.mount($("[data-plan]"), { year: D.year, name: calc().name, data: p?.s, flip: M.extras(D.year).flip, full: true, onChange: (s) => {
+    const PM = window.PathModel, code = () => { const o = { follow: pad.robot().follow, name: $("[data-planname]").value.trim() || "Planned Auto" }; $("[data-code]").textContent = PM[lib() === "rr" ? "roadRunner" : "pedro"](pad.route(), o) || "// Draw a path to see its code"; $("[data-libnote]").innerHTML = LIBS[lib()]; };
+    /** The paths a partner could be driving: others on this map, then other saved ones. */
+    const partners = () => { const s = pad.get().routes, l = s.map((r, i) => ({ v: `r${i}`, l: `Path ${"ABCD"[i]} on this map`, r })).filter((x, i) => i !== pad.current() && x.r.pts.length); for (const q of D.plans) if (q.y === D.year && q.id !== planId && q.s?.routes?.[0]?.pts?.length) l.push({ v: q.id, l: q.name, r: M.cleanSketch(q.s).routes[0] }); return l; };
+    const pals = () => { const sel = $("[data-partner]"), l = partners(); if (!l.some((x) => x.v === palId)) palId = ""; sel.innerHTML = `<option value="">Don't check a partner</option>${l.map((x) => `<option value="${esc(x.v)}"${x.v === palId ? " selected" : ""}>${esc(x.l)}</option>`).join("")}`; const r = l.find((x) => x.v === palId)?.r || null, k = JSON.stringify(r); if (k !== palKey) { palKey = k; pad.setPartner(r); } };
+    let palKey = "null";
+    pad = window.AutoSketch.mount($("[data-plan]"), { year: D.year, name: calc().name, data: p?.s, flip: M.extras(D.year).flip, full: true, robot: D.bot, onRobot: (b) => { D.bot = b; save(); if (pad) code(); }, onChange: (s) => {
       let q = D.plans.find((x) => x.id === planId);
       if (!q) { if (window.AutoSketch.isEmpty(s)) return; q = { id: uid(), y: D.year, name: $("[data-planname]").value.trim() || `Path ${list.length + 1}` }; D.plans.push(q); planId = q.id; q.s = s; save(); $("[data-planname]").value = q.name; $(".sh-plans").innerHTML = D.plans.filter((x) => x.y === D.year).map((x) => `<li><button type="button" data-openplan="${x.id}" aria-pressed="${x.id === planId}">${esc(x.name)}</button><button type="button" class="icon-btn" data-delplan="${x.id}" aria-label="Delete ${esc(x.name)}">${IC.x}</button></li>`).join(""); }
-      q.s = s; save(); code();
+      q.s = s; save(); code(); pals();
     } });
-    $("[data-plan]").addEventListener("click", () => setTimeout(() => pad && $("[data-code]") && code())); code();
+    $("[data-plan]").addEventListener("click", () => setTimeout(() => { if (pad && $("[data-code]")) { code(); pals(); } })); code(); pals(); $("[data-partner]").addEventListener("change", (e) => { palId = e.target.value; pals(); });
+    body.querySelectorAll("[data-lib]").forEach((b) => b.addEventListener("click", () => { D.lib = b.dataset.lib; save(); body.querySelectorAll("[data-lib]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); code(); }));
+    $("[data-myspeed]")?.addEventListener("click", () => { const b = botSpeed(); if (b) { pad.setRobot(b); toast(`Set to ${b.v} in/s, from your drivetrain.`); } });
   }
 
   /* ---------------- Customize ---------------- */
-  let cKind = "match";
+  let cKind = "match"; host.addEventListener("change", (e) => { if (D.view === "custom" && !e.target.closest(".sh-top")) shareSetup(); }); host.addEventListener("click", (e) => { if (D.view === "custom" && e.target.closest("[data-body] button")) shareSetup(); });
+  const shareSetup = () => { if (TR?.host) setTimeout(() => share([`c.${cKind}`])); }; // the host's questions go to everyone in the room
   const cust = () => (D.custom[kindKey(cKind)] ||= {});
   function viewCustom() {
     const body = $("[data-body]"), secs = sheetOf(cKind), c = custom(cKind), on = secs.flatMap((s) => s.fields).filter((q) => q.on).length;
@@ -289,7 +416,7 @@
   async function viewShare() {
     const body = $("[data-body]"), n = mine().length, names = D.names.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 30), sched = quals();
     body.innerHTML = `<div class="sh-share">
-      <section class="sh-card"><h3>Combine your scouts' sheets</h3><p class="muted">Sheets stay on each device. To put them together, show a code and scan it with the camera on your main laptop or tablet. It works without internet once the page has been opened there. Nothing is overwritten unless it's a newer copy of the same sheet.</p>
+      <section class="sh-card"><h3>Combine your scouts' sheets</h3><p class="muted">${TR?.inRoom ? "You're in a team room, so sheets are already shared. Codes are the backup for when there's no internet." : "Sheets stay on each device. A team room (above) shares them live."} To combine them by hand, show a code and scan it with the camera on your main laptop or tablet. It works without internet once the page has been opened there. Nothing is overwritten unless it's a newer copy of the same sheet.</p>
         ${n ? `<div class="sh-seg" role="group" aria-label="Which sheets">${[["last", "Latest sheet"], ["new", "My sheets"], ["all", "Everyone's"]].map(([k, l]) => `<button type="button" data-qr="${k}" aria-pressed="${k === qrOnly}">${l}</button>`).join("")}</div><div class="sh-qr" data-qrbox></div>` : `<p><b>No ${esc(calc().name)} sheets on this device yet.</b></p>`}
         <div class="sh-btns"><button type="button" class="btn" data-link ${n ? "" : "disabled"}>${IC.link} Copy a link</button><button type="button" class="btn" data-csv ${n ? "" : "disabled"}>${IC.dl} Spreadsheet (CSV)</button><button type="button" class="btn" data-backup ${D.entries.length ? "" : "disabled"}>${IC.dl} Backup file</button><button type="button" class="btn ghost" data-pickfile>Open a backup</button><input type="file" accept="application/json,.json" data-restore hidden></div></section>
       <section class="sh-card"><h3>Who scouts what</h3><p class="muted">Type your scouts' first names. It shares the matches evenly, gives breaks, and skips our own robot.</p>
@@ -310,7 +437,7 @@
   }
   const download = (name, text, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
   function addShared(o, from) {
-    const r = M.merge(D.entries, o?.e); D.entries = r.entries; let years = (Array.isArray(o?.e) ? o.e : []).map((e) => +e?.y).filter((y) => SEASONS.some((s) => s.year === y));
+    const had = new Set(D.entries.map((e) => e.id)), r = M.merge(D.entries, o?.e); D.entries = r.entries.map((e) => { const g = !had.has(e.id) && gone()[e.id]; if (!g) return e; delete D.gone[e.id]; return { ...e, at: Math.max(e.at, g[0] + 1) }; }); share(D.entries.map((e) => e.id)); let years = (Array.isArray(o?.e) ? o.e : []).map((e) => +e?.y).filter((y) => SEASONS.some((s) => s.year === y));
     let setups = 0; for (const [k, c] of Object.entries(o?.c && typeof o.c === "object" ? o.c : {})) { const m = /^(20\d\d):(match|pit)$/.exec(k); if (!m || !SEASONS.some((s) => s.year === +m[1])) continue; if (D.custom[k] && Object.keys(D.custom[k]).length && !confirm(`Replace your ${label(+m[1])} ${m[2]} sheet setup with the one you opened?`)) continue; D.custom[k] = M.cleanCustom(c); setups++; years.push(+m[1]); }
     if (years.length) D.year = years[years.length - 1]; D.view = setups && !r.added && !r.updated ? "match" : "results"; save();
     const ev = (Array.isArray(o?.e) ? o.e : []).at?.(-1)?.ev; if (ev && !D.ev[D.year] && /^[\w -]{1,40}$/.test(ev)) D.ev[D.year] = ev; save();
@@ -328,13 +455,16 @@
     const sk = secs.some((s) => s.fields.some((q) => q.on && q.type === "sketch"));
     p.innerHTML = `<header><b>${esc(calc().name)} ${k === "pit" ? "pit" : "match"} sheet</b><span>${label(D.year)} · Steel Surge 27254</span></header><div class="ids">${(k === "match" ? ["Match", "Team", "Alliance", "Scout"] : ["Team", "Event", "Scout"]).map((x) => `<span>${x}</span>`).join("")}</div>
       <div class="cols">${sk ? `<section class="map"><h4>Draw the autonomous path</h4><img src="${window.AutoSketch.map(D.year)}" alt=""></section>` : ""}${secs.map((s) => `<section><h4>${esc(s.label)}</h4>${shown(s).map((q) => `<div class="q ${q.type}"><span>${esc(q.label)}${q.pts ? ` <em>${q.pts} pt${q.pts === 1 ? "" : "s"}</em>` : ""}</span>${box(q)}</div>`).join("")}</section>`).join("")}</div>`;
+    showPaper(p);
+  }
+  function showPaper(p) {
     document.body.append(p); document.documentElement.classList.add("sh-printing");
     const done = () => { document.documentElement.classList.remove("sh-printing"); p.remove(); removeEventListener("afterprint", done); }; addEventListener("afterprint", done);
     const img = p.querySelector("img"), go = () => { window.print(); setTimeout(() => { if (p.isConnected && !matchMedia("print").matches) done(); }, 60000); }; if (img && !img.complete) { img.onload = img.onerror = go; } else go();
   }
 
   /* ---------------- Frame ---------------- */
-  const VIEWS = { match: ["Match sheet", viewForm], pit: ["Pit sheet", viewForm], results: ["Results", viewResults], planner: ["Path planner", viewPlanner], custom: ["Customize", viewCustom], share: ["Share and print", viewShare] };
+  const VIEWS = { match: ["Match sheet", viewForm], pit: ["Pit sheet", viewForm], results: ["Results", viewResults], picks: ["Pick list", viewPicks], plan: ["Match plan", viewStrategy], check: ["Check our data", viewCheck], planner: ["Path planner", viewPlanner], custom: ["Customize", viewCustom], share: ["Share and print", viewShare] };
   function render() {
     if (!VIEWS[D.view]) D.view = "match"; pad?.destroy(); pad = null; const ev = event(), code = evCode(), last = read("ss-scout")?.last;
     host.innerHTML = `
@@ -382,7 +512,14 @@
     if (d.open) return openTeam(+d.open);
     if ("close" in d) return dlg.close();
     if (d.edit) return edit(d.edit);
-    if (d.del) { const x = D.entries.find((y) => y.id === d.del); if (x && confirm("Delete this sheet? This can't be undone.")) { D.entries = D.entries.filter((y) => y !== x); save(); openTeam(x.t); viewResults(); } return; }
+    if (d.del) { const x = D.entries.find((y) => y.id === d.del); if (x && confirm("Delete this sheet? This can't be undone.")) { D.entries = D.entries.filter((y) => y !== x); forget(x); save(); openTeam(x.t); VIEWS[D.view][1](); } return; }
+    if (d.mark) { const m = marks(); if (m[d.t] === d.mark) delete m[d.t]; else m[d.t] = d.mark; save(); paintPicks(); return $(`[data-mark="${d.mark}"][data-t="${d.t}"]`)?.focus({ preventScroll: true }); }
+    if ("clearmarks" in d) { if (confirm("Clear every Want, Avoid and Taken mark for this event?")) { delete D.marks[evKey()]; save(); paintPicks(); } return; }
+    if ("wreset" in d) { delete D.weights[D.year]; save(); viewPicks(); return $("[data-wreset]")?.focus(); }
+    if ("copypicks" in d || "copyplan" in d) { let text; if ("copypicks" in d) text = picksText(); else { const p = planLines(); text = [p.title, "", "Red", ...p.red, "", "Blue", ...p.blue, "", p.win, ...p.tips.map(([a, c]) => `${a}: ${c}`), ...(p.note ? ["", "Notes", p.note] : [])].join("\n"); } try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into a message or your notes."); } catch { prompt("Copy this:", text); } return; }
+    if ("printplan" in d) return printPlan();
+    if ("gapsall" in d) { gapsAll = !gapsAll; viewCheck(); return $("[data-gapsall]")?.focus(); }
+    if (d.pitfor) { const k = `${D.year}:pit`, old = D.draft[k]; if (old && Object.keys(old.v || {}).length && old.t !== +d.pitfor && !confirm(`Your unsaved pit sheet${old.t ? ` for ${old.t}` : ""} will be cleared. Go on?`)) return; if (!old || old.t !== +d.pitfor) D.draft[k] = { ...blank(), t: +d.pitfor }; return go("pit"); }
     if ("allev" in d) { allEvents = true; return viewResults(); }
     if ("csv" in d) { for (const [k, s] of [["m", "match"], ["p", "pit"]]) { const l = mine(k).sort((a, c) => a.m - c.m || a.t - c.t); if (l.length) download(`${calc().name.toLowerCase().replace(/\W+/g, "-")}-${s}-sheets.csv`, "﻿" + M.csv(sheetOf(s), l), "text/csv"); } return; }
     if ("link" in d) { const url = await packUrl({ e: mine() }); if (url.length > 60000) return toast("That's too many sheets for a link. Use a backup file instead."); try { await navigator.clipboard.writeText(url); toast("Link copied. Open it on the other device to add these sheets."); } catch { prompt("Copy this link:", url); } return; }
@@ -390,7 +527,7 @@
     if (d.qr) { qrOnly = d.qr; $$("[data-qr]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); qrs = await makeQrs(); qrAt = 0; return paintQr(); }
     if (d.qrnext) { qrAt += +d.qrnext; return paintQr(); }
     if (d.print) return printSheet(d.print);
-    if ("wipeall" in d) { if (confirm(`Delete every ${calc().name} sheet on this device? This can't be undone.`)) { D.entries = D.entries.filter((x) => x.y !== D.year); save(); viewShare(); } return; }
+    if ("wipeall" in d) { if (TR?.inRoom) return toast("Leave the team room first. While you're in it, the sheets would come straight back."); if (confirm(`Delete every ${calc().name} sheet on this device? This can't be undone.`)) { D.entries = D.entries.filter((x) => x.y !== D.year); save(); viewShare(); } return; }
     if (d.ckind) { cKind = d.ckind; return viewCustom(); }
     if (d.level) { const c = cust(); c.level = d.level; delete c.off; save(); viewCustom(); return $(`[data-level="${d.level}"]`)?.focus(); }
     const sec = b.closest("[data-csec]")?.dataset.csec, cf = b.closest("[data-cf]")?.dataset.cf;
@@ -408,17 +545,22 @@
     const t = e.target, d = t.dataset; if (t.closest(".as")) return;
     if (d.m) { const x = draft(); x[d.m] = d.m === "a" ? t.value : t.value === "" ? "" : Math.floor(+t.value) || ""; if (d.m === "m" && quals().length && !x.id) { fillFromMatch(); $('[data-m="t"]').value = x.t; } save(); $(".sh-team").className = `sh-team ${x.a}`; return updateMeta(); }
     if ("text" in d) { const id = t.closest("[data-f]").dataset.f, dr = draft(); if (t.value === "") delete dr.v[id]; else dr.v[id] = t.type === "number" ? +t.value : t.value; return save(); }
-    if ("by" in d) { D.by = t.value.trim(); return save(); }
+    if ("by" in d) { D.by = t.value.trim(); if (D.by) TR?.me({ name: D.by }); return save(); }
+    if (d.weight) { (D.weights[D.year] ||= {})[d.weight] = +t.value; $(`[data-wout="${d.weight}"]`).textContent = t.value; save(); return paintPicks(); }
+    if (d.plant) { planState().p[d.plant][+d.i] = Math.floor(+t.value) || ""; save(); return paintStrategy(); }
+    if ("own" in d) { if (+t.value > 0) D.own[evKey()] = +t.value; else delete D.own[evKey()]; save(); return paintStrategy(); }
+    if ("plannote" in d) { const k = planNote(); if (t.value.trim()) D.notes[k] = t.value; else delete D.notes[k]; return save(); }
     if ("planname" in d) { const p = D.plans.find((x) => x.id === planId); if (p) { p.name = t.value.trim() || "Path"; save(); const b = $(`[data-openplan="${planId}"]`); if (b) b.textContent = p.name; } return; }
     if ("clabel" in d) { const c = cust(), id = t.closest("[data-cf]").dataset.cf; (c.label ||= {})[id] = t.value.trim(); if (!c.label[id]) delete c.label[id]; return save(); }
   });
   host.addEventListener("change", async (e) => {
     const t = e.target, d = t.dataset; if (t.closest(".as")) return;
     if ("year" in d) { if (clock) stopClock(); D.year = +t.value; past = []; cmp.clear(); active = "auto"; evCache = null; save(); syncUrl(); render(); return $("[data-year]")?.focus(); }
-    if ("seat" in d) { D.seat = t.value; if (!draft().id) fillFromMatch(); save(); $('[data-m="t"]').value = draft().t; $(".sh-team").className = `sh-team ${draft().a}`; return updateMeta(); }
+    if ("seat" in d) { D.seat = t.value; TR?.me({ seat: D.seat }); if (!draft().id) fillFromMatch(); save(); $('[data-m="t"]').value = draft().t; $(".sh-team").className = `sh-team ${draft().a}`; return updateMeta(); }
     if (d.cmp) { if (t.checked && cmp.size >= 4) { t.checked = false; return toast("Compare up to four teams at a time."); } t.checked ? cmp.add(+d.cmp) : cmp.delete(+d.cmp); return paintCompare(teamRows()); }
     if ("allevC" in d) { allEvents = t.checked; return viewResults(); }
     if ("con" in d) { const c = cust(), id = t.closest("[data-cf]").dataset.cf; (c.off ||= {})[id] = !t.checked; save(); viewCustom(); return $(`[data-cf="${CSS.escape(id)}"] [data-con]`)?.focus(); }
+    if ("planm" in d) { planState().p.m = +t.value; save(); return paintStrategy(); }
     if ("names" in d) { D.names = t.value; save(); return viewShare(); }
     if (t.name === "type" && t.closest("[data-addf]")) { const f = t.form, pickable = t.value === "choice" || t.value === "multi"; f.opts.hidden = !pickable; f.opts.required = pickable; f.pts.hidden = !(t.value === "count" || t.value === "toggle"); return; }
     if ("restore" in d) { const f = t.files[0]; if (!f) return; try { if (f.size > 2e7) throw 0; const o = JSON.parse(await f.text()); if (!Array.isArray(o?.e)) throw 0; addShared(o, "the backup"); render(); } catch { toast("That file isn't a scouting sheet backup."); } }
@@ -462,6 +604,9 @@
   addEventListener("hashchange", () => { if (/^#(sheets-add=|planner)/.test(location.hash)) start(); });
   if (!host.closest("[hidden]")) start();
   window.ScoutSheets = {
+    where: () => ({ y: D.year, ev: evCode(), name: event()?.name || evCode(), by: D.by }),
+    /** Switches to a season and event. True if the event's teams could be loaded. */
+    async go(y, ev) { if (!SEASONS.some((s) => s.year === y)) return false; if (D.year === y && evCode() === ev && (!ev || event())) return !!ev; D.year = y; if (ev) D.ev[y] = ev; else delete D.ev[y]; evCache = null; save(); if (ev) await connect(ev, true); if (started) render(); return !!event(); },
     /** A team's own-scouting summary at an event, or null. */
     summary(season, code, t) { const list = D.entries.filter((e) => e.y === season && e.t === t && e.k === "m" && e.ev === code); if (!list.length) return null; const s = M.summary(sheetOf("match", season), list); return { ...s, words: M.describe(s), sketch: sketches(D.entries.filter((e) => e.y === season && e.t === t && e.ev === code)).slice(-1)[0] || null }; },
   };

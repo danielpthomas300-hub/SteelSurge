@@ -11,6 +11,8 @@
   const ARROW = { U: "↑", D: "↓", L: "←", R: "→" };
 
   const game = new Game({ id: "odometry", width: W, height: H, pausable: false });
+  game.modes = [["classic", "Classic", "Drive the same route the robot drove."], ["return", "Return Trip", "The robot drives out. You drive it home: the same route, backwards."]];
+  const BACK = { U: "D", D: "U", L: "R", R: "L" };
 
   game.padHelp = "D-pad enters steps, X replays the path.";
   game.bestHud = null;
@@ -21,6 +23,7 @@
 
   function newRun() {
     s = {
+      ret: game.mode === "return", want: [], from: [0, 0],
       len: pick([2, 3, 3, 4, 5]), strikes: 0, maxStrikes: pick([5, 4, 3, 2, 1]), replays: 0, maxReplays: pick([Infinity, 2, 1, 0, 0]),
       stepT: pick([0.8, 0.62, 0.48, 0.38, 0.3]), score: 0, best: 0, round: 0, phase: "idle", path: [], start: [0, 0], at: [0, 0], i: 0, t: 0,
       bot: { x: 0, y: 0, fx: 0, fy: 0, k: 1, dir: "R" }, trail: [], wrongAt: null, wrongT: 0, banner: "", bannerT: 0, over: false,
@@ -52,7 +55,9 @@
   function nextRound(grow = true) {
     if (grow) s.len++;
     s.round++; const r = makeRoute(Math.min(s.len, 24));
-    s.path = r.path; s.start = r.start; s.at = r.start.slice(); s.i = 0; s.t = -0.6; s.trail = [r.start.slice()]; s.replays = 0;
+    s.path = r.path; s.start = r.start;
+    const end = r.path.reduce(([x, y], d) => [x + DIRS[d][0], y + DIRS[d][1]], r.start);
+    s.want = s.ret ? r.path.map((d) => BACK[d]).reverse() : r.path; s.from = s.ret ? end : r.start; s.at = r.start.slice(); s.i = 0; s.t = -0.6; s.trail = [r.start.slice()]; s.replays = 0;
     place(...r.start); s.phase = "show";
     game.setHud("route", String(s.path.length)); game.setHud("strikes", `${s.strikes}/${s.maxStrikes}`); game.setHud("score", String(s.score));
     game.setMessage(`Watch carefully: a ${s.path.length}-step route.`);
@@ -67,7 +72,7 @@
 
   function input(d) {
     if (!s || s.over || s.phase !== "input" || !game.running) return;
-    const want = s.path[s.i];
+    const want = s.want[s.i];
     if (d === want) {
       const [dx, dy] = DIRS[d]; s.at = [s.at[0] + dx, s.at[1] + dy]; s.i++; s.trail.push(s.at.slice());
       moveBot(s.at[0], s.at[1], d); Sound.tone({ f: 440 + s.i * 30, f2: 560 + s.i * 30, dur: 0.07, type: "triangle", vol: 0.08 });
@@ -88,7 +93,7 @@
     s.banner = `${len}-STEP ROUTE`; s.bannerT = 1.2;
     const [cx, cy] = center(...s.at);
     game.particles.burst(cx, cy, { n: 30, color: C.ok, speed: 260, life: 0.7, gravity: 0 }); Sound.win();
-    if (len >= 5) game.trophy("od-5"); if (len >= 10) game.trophy("od-10"); if (len >= 15) game.trophy("od-15"); if (level() === 4 && len >= 8) game.trophy("od-extreme");
+    if (len >= 5) game.trophy("od-5"); if (len >= 10) game.trophy("od-10"); if (len >= 15) game.trophy("od-15"); if (level() === 4 && len >= 8) game.trophy("od-extreme"); if (s.ret && len >= 7) game.trophy("od-mode");
     game.setMessage("Route complete! The next one is a step longer.");
     setTimeout(() => { if (s && !s.over) nextRound(true); }, 1100);
   }
@@ -98,7 +103,7 @@
     const rec = game.submitBest(s.best, `${s.best} steps`);
     setTimeout(() => Sound.gameOver(), 350);
     setTimeout(() => game.showOverlay(`<span class="kicker">Out of strikes</span><h2>${s.best >= 12 ? "Perfect recall!" : s.best >= 8 ? "Sharp memory" : "Keep practicing"}</h2>
-      <div class="big-score">${s.best}</div><p>longest route remembered · ${s.score} correct steps · ${window.Arcade.levelName()}</p>
+      <div class="big-score">${s.best}</div><p>longest route remembered · ${s.score} correct step${s.score === 1 ? "" : "s"} · ${window.Arcade.levelName()}</p>
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Play again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin }), 700);
   }
@@ -118,8 +123,8 @@
           moveBot(s.at[0], s.at[1], d); Sound.tone({ f: 620, dur: 0.05, type: "sine", vol: 0.06 });
         } else {
           // Route shown: send the robot back to the start, then it's your turn
-          s.phase = "input"; s.at = s.start.slice(); s.i = 0; s.trail = [s.start.slice()]; place(...s.start);
-          game.setMessage(`Your turn: drive the ${s.path.length}-step route.${s.maxReplays > 0 ? " Press Q to watch it again." : ""}`);
+          s.phase = "input"; s.at = s.from.slice(); s.i = 0; s.trail = [s.from.slice()]; place(...s.from);
+          game.setMessage(`Your turn: ${s.ret ? `drive the ${s.path.length} steps back to the start` : `drive the ${s.path.length}-step route`}.${s.maxReplays > 0 ? " Press Q to watch it again." : ""}`);
           Sound.tone({ f: 880, dur: 0.08, type: "triangle", vol: 0.08, delay: 0.02 });
         }
       }
@@ -139,7 +144,7 @@
     // start pad
     const [sx, sy] = center(...s.start);
     ctx.strokeStyle = C.ok; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); roundRect(ctx, sx - TILE / 2 + 8, sy - TILE / 2 + 8, TILE - 16, TILE - 16, 10); ctx.stroke(); ctx.setLineDash([]);
-    ctx.font = '600 10px "JetBrains Mono", monospace'; ctx.textAlign = "center"; ctx.fillStyle = C.ok; ctx.fillText("START", sx, sy + TILE / 2 - 12);
+    ctx.font = '600 10px "JetBrains Mono", monospace'; ctx.textAlign = "center"; ctx.fillStyle = C.ok; ctx.fillText(s.ret ? "HOME" : "START", sx, sy + TILE / 2 - 12);
     // Super Easy: faint markers along the whole route while you drive
     if (level() === 0 && s.phase === "input") {
       let [x, y] = s.start; ctx.fillStyle = "rgba(132,205,255,0.16)";

@@ -123,12 +123,21 @@
       P("Find a team or event", "ftc.html#explore", "FTC", "team finder event finder search nearby"),
       P("Rules and manuals", "ftc.html#rules", "FTC", "game manual rules penalties"),
       P("Score calculator", "calculator.html", "Match tools", "points score add up match"),
+      P("Match timer", "calculator.html#timer", "Match tools", "clock stopwatch practice log cycle time countdown buzzer driver"),
+      P("Team room", "calculator.html#sheets", "Match tools", "share sync live scouting phones together code join"),
+      P("Scrimmage scoreboard", "calculator.html#timer", "Match tools", "practice match score red blue standings scoreboard referee"),
+      P("Event day", "calculator.html#day", "Match tools", "next match schedule competition tournament pre-match checklist pit queue partners opponents"),
       P("Event scouting", "calculator.html#scout", "Match tools", "rankings opr predict alliance picks event"),
-      P("Scouting sheets", "calculator.html#sheets", "Match tools", "scout robots notes qr csv export"),
-      P("Path planner", "calculator.html#planner", "Match tools", "autonomous sketch draw route field"),
+      P("Scouting sheets", "calculator.html#sheets", "Match tools", "scout robots notes qr csv export pick list match plan strategy alliance partner"),
+      P("Path planner", "calculator.html#planner", "Match tools", "autonomous sketch draw route field pedro pathing road runner collision partner"),
       P("Portfolio check", "calculator.html#portfolio", "Match tools", "engineering portfolio judging awards inspire"),
       P("Robot calculators", "calculator.html#robot", "Match tools", "motor gear ratio rpm speed torque encoder mecanum arm lift"),
       P("Shooter calculator", "calculator.html#robot-shooter", "Match tools", "flywheel launcher shoot launch rpm velocity distance"),
+      P("Motor finder", "calculator.html#robot-motor", "Match tools", "which motor choose pick gear ratio arm lift drive"),
+      P("Servo calculator", "calculator.html#robot-servo", "Match tools", "torque claw wrist goBILDA"),
+      P("Battery calculator", "calculator.html#robot-battery", "Match tools", "current amps fuse power mah brownout"),
+      P("Belt, chain and gear spacing", "calculator.html#robot-belts", "Match tools", "center distance shafts sprocket pulley teeth"),
+      P("Autonomous timer", "calculator.html#robot-auto", "Match tools", "auto 30 seconds steps time"),
       P("Code Lab", "codelab.html", "Page", "java programming learn debug drills autonomous code"),
       P("Media and videos", "media.html", "Page", "photos youtube videos merch shirt stickers"),
       P("Arcade", "arcade.html", "Page", "games play weekly challenge leaderboard online multiplayer"),
@@ -796,20 +805,20 @@
   /* ---------------- Arcade metadata (shared with arcade + home) ---------------- */
   const GAMES = [
     { id: "overclock", title: "Overclock", genre: "Action · Reflex", blurb: "Hold to boost through the factory, but every second at full power builds heat. Push too hard and you'll stall out.", learn: "Motors heat up and lose power when pushed hard, so drivers manage them.", controls: "Hold Space / tap & hold" },
-    { id: "gridlock", title: "Gridlock", genre: "Puzzle · 40 levels", blurb: "Every robot moves at once. Slide them all onto their charging pads with as few moves as you can.", learn: "Planning moves ahead, like path planning for autonomous.", controls: "Arrow keys / swipe" },
-    { id: "echo", title: "Echo", genre: "Puzzle · Time loop", blurb: "Your last run comes back as a ghost robot. Team up with your past self to hold down plates and open doors.", learn: "Timing two robots together, like coordinating with an alliance partner.", controls: "Arrows / on-screen pad" },
-    { id: "pitcrew", title: "Pit Crew", genre: "Arcade · Reflex", blurb: "Robots roll into the pit between matches with broken parts. Grab the right tool fast, because the line never stops.", learn: "Fast, calm repairs between matches in the pit.", controls: "Keys 1–4 / tap tools" },
-    { id: "autonomous", title: "Autonomous", genre: "Puzzle · 18 levels", blurb: "Program a 30-second autonomous routine with command blocks, then watch your robot run it. Score every sample.", learn: "Writing an autonomous routine step by step, then testing it.", controls: "Click blocks / tap" },
-    { id: "signal", title: "Signal Lost", genre: "Stealth · Endless", blurb: "Lost in a dark factory. Ping to see the walls, but every ping wakes the security drones.", learn: "Sensors only show part of the world. Robots work with what they can sense.", controls: "Arrows + Space / touch" },
-    { id: "flywheel", title: "Flywheel", genre: "Arcade · Aim", blurb: "Tune the hood angle and flywheel speed, then launch pollen into a moving hive. Mind the wind.", learn: "Launcher tuning: angle and wheel speed decide where a shot lands.", controls: "Arrows + Space / sliders" },
-    { id: "mecanum", title: "Mecanum Rush", genre: "Racing · 8 courses", blurb: "Drive, strafe, and spin a mecanum robot through the gates. Race your own ghost for gold.", learn: "How mecanum wheels drive, strafe, and turn at the same time.", controls: "WASD + arrows / touch" },
-    { id: "wireup", title: "Wire Up", genre: "Puzzle · Endless", blurb: "Rotate wire tiles until the battery powers every motor. Endless circuits, from 4×4 to 11×11.", learn: "Wiring a robot: every motor needs a complete path to the battery.", controls: "Click / tap tiles" },
-    { id: "stackup", title: "Stack Up", genre: "Timing · Endless", blurb: "Drop game pieces from a sweeping linear slide. Overhangs get trimmed, so every drop counts. How high can you build?", learn: "Linear slides and timing a drop at the right height.", controls: "Space / tap" },
-    { id: "balance", title: "Balance", genre: "Physics · Survival", blurb: "Keep a balancing platform level while game pieces rain down. Collect them before they slide off the ends.", learn: "Center of gravity: a robot tips when weight shifts too far.", controls: "Arrows / drag" },
-    { id: "odometry", title: "Odometry", genre: "Memory · Endless", blurb: "Watch the robot drive a route, then drive it from memory. Every route you finish gets one step longer.", learn: "Odometry: tracking where the robot is from how far it has moved.", controls: "Arrows / swipe" },
-    { id: "mergelab", title: "Merge Lab", genre: "Puzzle · Merge", added: "2026-12-03", blurb: "Slide robot parts together. Two screws make a bracket, two brackets make channel, all the way up to a whole robot. Surge Bolts upgrade anything.", learn: "How a robot comes together, from single parts to subsystems.", controls: "Arrows / swipe" },
-    { id: "surgedash", title: "Surge Dash", genre: "Runner · Endless", added: "2026-12-03", blurb: "Race across the field, jump crates, duck under trusses, and grab batteries before the charge runs out.", learn: "Battery management: a robot slows down and stops when its battery runs low.", controls: "Space + ↓ / tap" },
-    { id: "kilovolt", title: "Kilovolt", genre: "Trivia · Daily", blurb: "Name real FTC teams, old game elements, awards, and robot parts that fit each prompt. Famous answers are a Spark; deep cuts are a Full Surge. New prompts every day.", learn: "FTC history: teams, past games, awards, and parts.", controls: "Type answers" },
+    { id: "gridlock", title: "Gridlock", genre: "Puzzle · 40 levels", blurb: "Every robot moves at once. Slide them all onto their charging pads with as few moves as you can. There's a new daily board every day.", learn: "Planning moves ahead, like path planning for autonomous.", controls: "Arrow keys / swipe" },
+    { id: "echo", title: "Echo", genre: "Puzzle · 18 levels", blurb: "Your last run comes back as a ghost robot. Team up with your past self to hold down plates and open doors.", learn: "Timing two robots together, like coordinating with an alliance partner.", controls: "Arrows / on-screen pad" },
+    { id: "pitcrew", title: "Pit Crew", genre: "Arcade · Reflex", blurb: "Robots roll into the pit between matches with broken parts. Grab the right tool fast, because the line never stops. Checklist makes you fix things in order.", learn: "Fast, calm repairs between matches in the pit.", controls: "Keys 1–4 / tap tools" },
+    { id: "autonomous", title: "Autonomous", genre: "Puzzle · 30 levels", blurb: "Program a 30-second autonomous routine with command blocks, then watch your robot run it. Score every sample.", learn: "Writing an autonomous routine step by step, then testing it.", controls: "Click blocks / tap" },
+    { id: "signal", title: "Signal Lost", genre: "Stealth · Endless", blurb: "Lost in a dark factory. Ping to see the walls, but every ping wakes the security drones. Low Battery makes every ping count.", learn: "Sensors only show part of the world. Robots work with what they can sense.", controls: "Arrows + Space / touch" },
+    { id: "flywheel", title: "Flywheel", genre: "Arcade · Aim", blurb: "Tune the hood angle and flywheel speed, then launch pollen into a moving hive. Mind the wind, or go all out in Quick Fire.", learn: "Launcher tuning: angle and wheel speed decide where a shot lands.", controls: "Arrows + Space / sliders" },
+    { id: "mecanum", title: "Mecanum Rush", genre: "Racing · 12 courses", blurb: "Drive, strafe, and spin a mecanum robot through the gates. Race your own ghost for gold.", learn: "How mecanum wheels drive, strafe, and turn at the same time.", controls: "WASD + arrows / touch" },
+    { id: "wireup", title: "Wire Up", genre: "Puzzle · Endless", blurb: "Rotate wire tiles until the battery powers every motor. Endless circuits, from 4×4 to 11×11, plus a new daily one.", learn: "Wiring a robot: every motor needs a complete path to the battery.", controls: "Click / tap tiles" },
+    { id: "stackup", title: "Stack Up", genre: "Timing · Endless", blurb: "Drop game pieces from a sweeping linear slide. Overhangs get trimmed, so every drop counts. How high can you build? Or race the clock in Blitz.", learn: "Linear slides and timing a drop at the right height.", controls: "Space / tap" },
+    { id: "balance", title: "Balance", genre: "Physics · Survival", blurb: "Keep a balancing platform level while game pieces rain down. Collect them before they slide off the ends, or haul them in Delivery.", learn: "Center of gravity: a robot tips when weight shifts too far.", controls: "Arrows / drag" },
+    { id: "odometry", title: "Odometry", genre: "Memory · Endless", blurb: "Watch the robot drive a route, then drive it from memory. Every route you finish gets one step longer. Return Trip makes you drive it home backwards.", learn: "Odometry: tracking where the robot is from how far it has moved.", controls: "Arrows / swipe" },
+    { id: "mergelab", title: "Merge Lab", genre: "Puzzle · Merge", added: "2026-12-03", blurb: "Slide robot parts together. Two screws make a bracket, two brackets make channel, all the way up to a whole robot. Surge Bolts upgrade anything. Work Orders has you ship parts on a deadline.", learn: "How a robot comes together, from single parts to subsystems.", controls: "Arrows / swipe" },
+    { id: "surgedash", title: "Surge Dash", genre: "Runner · Endless", added: "2026-12-03", blurb: "Race across the field, jump crates, duck under trusses, and grab batteries before the charge runs out. Sprint gives you 60 seconds flat out.", learn: "Battery management: a robot slows down and stops when its battery runs low.", controls: "Space + ↓ / tap" },
+    { id: "kilovolt", title: "Kilovolt", genre: "Trivia · Daily", blurb: "Name FTC teams, robot parts, countries, animals, inventors, and more, from over 240 lists. Six ways to play, including List Rush, a tap-only mode, and one for friends sharing a device. Famous answers are a Spark; deep cuts are a Full Surge.", learn: "FTC teams and games, plus science, math, geography, nature, history, and more.", controls: "Type answers" },
   ];
   const bestFor = (id) => store.get(`ss-arcade-${id}`, null);
 
@@ -1063,16 +1072,19 @@
   function initOffline() {
     if (!("serviceWorker" in navigator) || location.protocol === "file:" || PAGE === "editor") return;
     navigator.serviceWorker.register(url("sw.js")).catch(() => {});
-    addEventListener("offline", () => toast("You're offline. Pages you've opened, scouting, and the calculator still work."));
+    addEventListener("offline", () => toast("You're offline. The arcade, scouting, and calculators still work."));
     addEventListener("online", () => toast("Back online"));
   }
 
   /* ---------------- Boot ---------------- */
+  // Sections under the page header stay invisible (but keep their space) until the page has
+  // drawn its content, so nothing visibly jumps while data loads. The head script sets this.
+  const showPage = () => document.documentElement.classList.remove("ss-pending");
   async function boot() {
     let c;
     try { c = await loadContent(); }
     catch (err) {
-      console.error(err);
+      console.error(err); showPage();
       const m = $("main");
       if (m) m.insertAdjacentHTML("afterbegin", `<div class="wrap" style="padding:40px 0"><div class="empty-state">${ICON.alert}<p>Content couldn't load. If you opened this file directly, run it from a web server (see README).</p></div></div>`);
       return;
@@ -1080,11 +1092,13 @@
     window.SS.content = c;
     applyLook(c);
     if (!controls(c).searchEngines) document.head.insertAdjacentHTML("beforeend", '<meta name="robots" content="noindex, nofollow">');
-    if (maintenanceOn(c)) { renderMaintenance(c); renderPreviewPill(); document.dispatchEvent(new CustomEvent("ss:ready", { detail: c })); return; }
+    if (maintenanceOn(c)) { showPage(); renderMaintenance(c); renderPreviewPill(); document.dispatchEvent(new CustomEvent("ss:ready", { detail: c })); return; }
     renderHeader(c); renderFooter(c); renderBanner(c); renderPreviewPill(); renderMaintenancePill(c); initOverdrive();
     const sw = pageSwitch();
-    if (sw && !controls(c)[sw]) { renderClosed(sw); initReveal(); loadSteelAI(); document.dispatchEvent(new CustomEvent("ss:ready", { detail: c })); return; }
+    if (sw && !controls(c)[sw]) { showPage(); renderClosed(sw); initReveal(); loadSteelAI(); document.dispatchEvent(new CustomEvent("ss:ready", { detail: c })); return; }
     $$("[data-team-name]").forEach((el) => (el.textContent = c.team.name));
+    // Waiting on live data (FTCScout, videos) should never keep the page hidden for long
+    const showSoon = setTimeout(showPage, 700);
     try { await pages[PAGE]?.(c); }
     catch (err) {
       console.error(`[Steel Surge] ${PAGE} page error`, err);
@@ -1094,6 +1108,7 @@
       if (!tried && err instanceof TypeError) { location.replace(`${location.pathname}?fresh=${Date.now()}${location.hash}`); return; }
     }
     try { if (sessionStorage.getItem("ss-fresh") === location.pathname && !params.has("fresh")) sessionStorage.removeItem("ss-fresh"); } catch {}
+    clearTimeout(showSoon); showPage();
     if (PAGE === "404") suggestFor404(c);
     applySwitches(c);
     initReveal();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Tests for the site's newer features (run on every push by the Site check workflow):
-     Kilovolt answer matching and prompt lists   assets/js/arcade/kilovolt-match.js, kilovolt-facts.js
+     Kilovolt answer matching and prompt lists   assets/js/arcade/kilovolt-match.js, kilovolt-facts.js, kilovolt-more.js
      Scouting predictions and rank projection    assets/js/scout-model.js
      Calendar files and Google links             assets/js/ics.js
      Portfolio check scoring                     assets/js/portfolio-rules.js
@@ -17,6 +17,7 @@ const ROOT = path.join(__dirname, "..");
 global.window = global.window || {};
 const KM = require(path.join(ROOT, "assets/js/arcade/kilovolt-match.js"));
 require(path.join(ROOT, "assets/js/arcade/kilovolt-facts.js")); // sets window.KilovoltFacts
+require(path.join(ROOT, "assets/js/arcade/kilovolt-more.js")); // adds more lists, and window.KilovoltOdd
 const SM = require(path.join(ROOT, "assets/js/scout-model.js"));
 const CAL = require(path.join(ROOT, "assets/js/ics.js"));
 const PR = require(path.join(ROOT, "assets/js/portfolio-rules.js"));
@@ -29,12 +30,13 @@ const near = (a, b, tol, msg = "") => { if (Math.abs(a - b) > tol) throw new Err
 
 /* ---------------- Kilovolt ---------------- */
 const FACTS = window.KilovoltFacts;
-const itemsOf = (id) => { const f = FACTS.find((x) => x.id === id); const seen = new Set(); return f.items.split("|").map((n) => n.trim()).filter(Boolean).map((name, rank) => ({ name, rank, keys: KM.answerKeys(name).filter((k) => !seen.has(k) && seen.add(k)) })).filter((it) => it.keys.length); };
+const READ = new Map(); // each list is read once: there are thousands of answers to check
+const itemsOf = (id) => { if (!READ.has(id)) READ.set(id, KM.readList(FACTS.find((x) => x.id === id).items)); return READ.get(id); };
 const answer = (id, raw) => { const r = KM.matchList(itemsOf(id), raw); return !r ? "none" : r.ambiguous ? "ambiguous" : `${r.item.name}${r.fuzzy ? " (typo)" : ""}`; };
 
 test("Kilovolt: every prompt has a unique id, a type, and text", () => {
   const ids = new Set();
-  for (const f of FACTS) { ok(!ids.has(f.id), `duplicate id ${f.id}`); ids.add(f.id); ok(["game", "ftc"].includes(f.type), `${f.id} has type ${f.type}`); ok(/^Name /.test(f.text), `${f.id} text should start with "Name"`); }
+  for (const f of FACTS) { ok(!ids.has(f.id), `duplicate id ${f.id}`); ids.add(f.id); ok(["game", "ftc", "stem", "gen"].includes(f.type), `${f.id} has type ${f.type}`); ok(f.type !== "stem" || ["build", "science", "math", "people"].includes(f.topic), `${f.id} needs a topic`); ok(f.type !== "gen" || ["world", "nature", "culture", "past", "everyday"].includes(f.topic), `${f.id} needs a topic`); ok(/^Name /.test(f.text), `${f.id} text should start with "Name"`); }
 });
 test("Kilovolt: every prompt has at least 3 distinct answers", () => {
   for (const f of FACTS) { const n = itemsOf(f.id).length; ok(n >= 3, `${f.id} has only ${n} usable answers`); }
@@ -49,6 +51,22 @@ test("Kilovolt: exact answers, capitals, plurals, and 'the' are accepted", () =>
 test("Kilovolt: short forms count (tank, omni, color, net)", () => {
   eq(answer("f-drive", "tank"), "Tank drive"); eq(answer("f-drive", "omni"), "Omni wheel");
   eq(answer("f-elec", "color"), "Color sensor"); eq(answer("g-2024", "net"), "Net zone");
+});
+test("Kilovolt: other names, last names, and C++ and C# count", () => {
+  eq(answer("b-tools", "allen wrench"), "Hex key"); eq(answer("p-people", "Einstein"), "Albert Einstein"); eq(answer("p-people", "schrodinger"), "Erwin Schrödinger"); eq(answer("b-engineer", "electrical engineering"), "Electrical");
+  eq(["C", "c++", "C#", "c sharp"].map((x) => answer("m-langs", x)), ["C", "C++", "C#", "C#"]); eq(itemsOf("s-elements").length, 118); eq(itemsOf("s-planets").length, 8);
+});
+test("Kilovolt: every answer on every list is accepted as itself", () => { for (const f of FACTS) for (const it of itemsOf(f.id)) eq(answer(f.id, it.name), it.name); });
+test("Kilovolt: lists that should be complete are", () => {
+  for (const [id, n] of Object.entries({ "w-states": 50, "w-statecaps": 50, "w-parks": 63, "w-continents": 7, "w-africa": 54, "w-samerica": 12, "w-canada": 13, "h-presidents": 45, "h-colonies": 13, "h-wonders": 7, "c-nfl": 32, "c-nba": 30, "c-mlb": 30, "c-nhl": 32, "s-constell": 88, "s-dwarf": 5, "s-noble": 7, "m-greek": 24, "n-senses": 5 })) eq(itemsOf(id).length, n, `${id}:`);
+  const world = itemsOf("w-countries"); for (const id of ["w-africa", "w-europe", "w-asia", "w-samerica", "w-landlocked"]) for (const it of itemsOf(id)) ok(world.some((x) => x.name === it.name), `${it.name} (${id}) isn't on the list of countries`);
+});
+test("Kilovolt: Short Circuit only uses real lists, and hand-picked odd ones are never right answers", () => {
+  for (const [id, src] of Object.entries(window.KilovoltOdd)) {
+    const keys = new Set(itemsOf(id).flatMap((it) => it.keys)), free = (list) => list.filter((it) => !it.keys.some((x) => keys.has(x)));
+    if (src[0] === "=") { const odd = KM.readList(src.slice(1)), left = free(odd); ok(id.startsWith("g-") ? left.length >= 10 : left.length === odd.length, `${id}: an odd one is on the list`); }
+    else for (const from of src.split(" ")) ok(free(itemsOf(from)).length >= 3, `${id}: too few odd ones from ${from}`);
+  }
 });
 test("Kilovolt: one typo is forgiven from 4 letters, swapped letters count as one", () => {
   eq(answer("g-2022", "cnoe"), "Cone (typo)"); eq(answer("f-drive", "tnak"), "Tank drive (typo)");
@@ -354,6 +372,38 @@ test("Team: the subteam quiz is complete and balanced", () => {
     ok(troph.includes(`Play all ${n} arcade games`), `trophies.js should say "Play all ${n} arcade games"`);
     ok(new RegExp(`${n[0].toUpperCase() + n.slice(1)} original`).test(build), `build_pages.py should say "${n[0].toUpperCase() + n.slice(1)} original"`);
   });
+  test("Arcade: every extra way to play has a name, an explanation, a trophy, and a line on the page", () => {
+    let n = 0;
+    for (const g of games) {
+      const m = read(`assets/js/arcade/${g}.js`).match(/game\.modes = (\[\[.*\]\]);/); if (!m) continue; n++;
+      const list = JSON.parse(m[1]); eq(list[0][0], "classic", `${g}: the first mode:`);
+      for (const [id, name, text] of list) { ok(/^[a-z]+$/.test(id) && name && text.length > 20, `${g}: mode "${id}" needs a name and an explanation`); if (id !== "classic") ok(read(`arcade/${g}.html`).includes(`<b>${name}</b>`), `${g}: the page doesn't explain ${name}`); }
+      const src = read(`assets/js/arcade/${g}.js`), id = (src.match(/trophy\("([a-z]+-mode)"\)/) || [])[1]; ok(id && troph.includes(`["${id}", "${g}"`), `${g} needs a trophy ending in -mode`);
+    }
+    ok(n >= 9, `only ${n} games have a second way to play`);
+  });
+  test("Arcade: level counts match on the page, the card, and in the game", () => {
+    const had = global.window; delete global.window; const echo = require(path.join(ROOT, "assets/js/arcade/echo.js")).LEVELS.length; global.window = had;
+    const auto = (read("assets/js/arcade/autonomous-levels.js").match(/\[".*?",".*?",\d+,[01],".*?"\]/g) || []).length;
+    for (const [g, n, unit] of [["echo", echo, "levels"], ["autonomous", auto, "levels"], ["gridlock", 40, "levels"], ["mecanum", courses().COURSES.length, "courses"]]) { ok(site.includes(`${n} ${unit}`), `${g}: site.js should say ${n} ${unit}`); ok(read(`arcade/${g}.html`).includes(`>1/${n}<`), `${g}: the page should start at 1/${n}`); }
+  });
+  /** Loads just the course list from mecanum.js. */
+  function courses() { const had = global.window; global.window = { MECANUM_TEST: true, Arcade: { COLORS: {}, store: {} } }; const f = path.join(ROOT, "assets/js/arcade/mecanum.js"); delete require.cache[f]; require(f); const out = global.window.MECANUM_TEST; global.window = had; return out; }
+  test("Mecanum Rush: every course can be driven through every gate without touching a cone", () => {
+    const { COURSES, crossed, ROBOT, CONE_R } = courses(), G = 10, min = ROBOT * 0.55 + CONE_R + 1, lo = 40 + ROBOT / 2;
+    COURSES.forEach((c, n) => {
+      const free = (x, y) => x >= lo && y >= lo && x <= 960 - lo && y <= 600 - lo && c.cones.every(([a, b]) => Math.hypot(x - a, y - b) > min);
+      let at = [Math.round(c.start[0] / G) * G, Math.round(c.start[1] / G) * G], total = 0, straight = 0, prev = c.start; ok(free(...at), `${c.name}: the robot starts on a cone`);
+      if (n >= 8) c.gates.forEach(([x, y, a, w], i) => ok(a ? y - w / 2 >= 40 && y + w / 2 <= 560 : x - w / 2 >= 40 && x + w / 2 <= 920, `${c.name}: gate ${i + 1} sticks out of the field`));
+      c.gates.forEach((g, gi) => { // shortest way from here through the next gate
+        const dist = new Map([[at.join(), 0]]), q = [[0, at]]; let hit = null;
+        while (q.length && !hit) { let bi = 0; for (let i = 1; i < q.length; i++) if (q[i][0] < q[bi][0]) bi = i; const [d, [x, y]] = q.splice(bi, 1)[0]; if (d > dist.get(`${x},${y}`)) continue;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = x + dx * G, ny = y + dy * G, nd = d + Math.hypot(dx, dy) * G; if (!free(nx, ny)) continue; if (crossed(x, y, nx + 0.01, ny + 0.013, g)) { hit = [nd, [nx, ny]]; break; } const k = `${nx},${ny}`; if (!(dist.get(k) <= nd)) { dist.set(k, nd); q.push([nd, [nx, ny]]); } } }
+        ok(hit, `Course ${n + 1} (${c.name}): no clean way through gate ${gi + 1}`); total += hit[0]; at = hit[1]; straight += Math.hypot(g[0] - prev[0], g[1] - prev[1]); prev = g;
+      });
+      ok(total / 300 < c.medals.gold * 0.95, `Course ${n + 1} (${c.name}): gold (${c.medals.gold}s) is too fast; the shortest clean route takes ${(total / 300).toFixed(1)}s at full speed`);
+    });
+  });
   test("Arcade: every game explains its game-controller buttons", () => {
     for (const g of games) ok(/game\.padHelp = "[^"]{8,}"/.test(read(`assets/js/arcade/${g}.js`)), `${g}.js should set game.padHelp (shown on the page and when a controller connects)`);
   });
@@ -436,6 +486,41 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
   });
 }
 
+/* ---------------- Match math: the score calculator and the match timer ---------------- */
+{
+  const MM = require(path.join(ROOT, "assets/js/match-model.js")); global.window ||= {}; require(path.join(ROOT, "assets/js/calc-data.js")); const all = window.CALC_SEASONS;
+  test("Match: scores add up, and fouls go to the right alliance", () => {
+    const s = all.find((x) => x.year === 2026), v = MM.blank(s); eq(MM.score(s, v).total, 0); v.leave = [true, true]; v.tTip = 4; eq(MM.score(s, v).total, 86); eq(MM.score(s, v, { minor: 1 }, { major: 2 }).total, 126); eq(MM.score(s, v, { minor: 1 }).given, 5); eq(MM.score(s, v).rps.map((r) => r.met), [false, true, false]);
+    const old = all.find((x) => x.fouls.mode === "deduct"); eq(MM.score(old, MM.blank(old), { major: 3 }).total, 0, "never below zero");
+  });
+  test("Match: every suggested way really gets there, and one less doesn't", () => {
+    for (const s of all) for (const goal of [10, 47, 120]) for (const w of MM.reach(s, MM.blank(s), goal)) { ok(MM.score(s, MM.add(MM.blank(s), w.it, w.n)).total >= goal, `${s.name}: ${w.it.label}`); if (w.n > 1) ok(MM.score(s, MM.add(MM.blank(s), w.it, w.n - 1)).total < goal, `${s.name}: ${w.it.label} asks for too many`); }
+    for (const s of all) for (const r of s.rp || []) { const p = MM.rpPath(s, MM.blank(s), r); ok(p?.length, `${s.name}: no way found to the ${r.label}`); let v = MM.blank(s); for (const w of p) v = MM.add(v, w.it, w.n); ok(MM.score(s, v).rps.find((x) => x.label === r.label).met, `${s.name}: ${r.label}`); eq(MM.rpPath(s, v, r), []); }
+  });
+  test("Practice log: averages, bests, and weeks", () => {
+    const run = (d, n, avg, o = {}) => ({ at: new Date(2026, 9, d, 18).getTime(), full: true, n, avg, best: avg - 1, ...o }), P = MM.practice([run(5, 4, 12), run(7, 6, 10, { score: 80 }), run(11, 5, 11), run(12, 8, 8, { score: 100 }), run(12, 2, 3, { full: false })]); // Oct 5, 2026 is a Monday, and the 11th a Sunday
+    eq([P.runs, P.early, P.most, P.fastest, P.top], [4, 1, 8, 7, 100]); eq(P.weeks.map((w) => [w.runs, w.n, w.avg, w.score]), [[3, 5, 11, 80], [1, 8, 8, 100]]); eq(P.days.length, 4); const none = MM.practice([]); eq([none.runs, none.n, none.most, none.weeks], [0, null, null, []]);
+  });
+  test("Event day: finds the next match and where the day is up to", () => {
+    const D = require(path.join(ROOT, "assets/js/scout-model.js")), T = (h, m = 0) => new Date(2026, 10, 14, h, m).getTime(), iso = (h, m) => new Date(T(h, m)).toISOString();
+    const ev = { start: "2026-11-14", end: "2026-11-14", matches: [{ n: 1, red: [1, 2], blue: [3, 4], rs: 50, bs: 40, time: iso(10) }, { n: 3, red: [5, 6], blue: [1, 7], rs: null, bs: null, time: iso(11) }, { n: 4, red: [5, 6], blue: [2, 7], rs: null, bs: null, time: iso(11, 10) }, { n: 6, red: [1, 6], blue: [3, 7], rs: null, bs: null, time: iso(11, 25) }] };
+    const d = D.day(ev, 1, T(10, 30)); eq([d.state, d.next.n, d.later.length, d.later[0].gap, d.total], ["next", 3, 1, 25, 3]); eq([d.played[0].r, d.played[0].us, d.played[0].them], ["W", 50, 40]); eq(D.day(ev, 4, T(12)).state, "done"); eq(D.day(ev, 9, T(9)).state, "waiting");
+    eq(D.day(ev, 1, new Date(2026, 10, 15, 9).getTime()).state, "over"); const b = D.day({ ...ev, matches: [] }, 1, new Date(2026, 10, 11, 9).getTime()); eq([b.state, b.days], ["before", 3]);
+    eq([D.until(iso(11), T(10, 59)), D.until(iso(11), T(10, 15)), D.until(iso(12, 5), T(10)), D.until(iso(11), T(9)), D.until(iso(11), T(11, 5)), D.until(iso(9), T(11))], ["in 1 minute", "in 45 minutes", "in 2 h 5 min", "in 2 h", "scheduled for now", "should have been played"]);
+  });
+  test("Match timer: follows the official clock", () => {
+    const p = MM.plan("full", { endgame: 60, year: 2026 }), show = (t) => MM.clock(MM.at(p, t).match); eq(p.total, 158); eq([0, 30, 34, 38, 98, 138, 158].map(show), ["2:30", "2:00", "2:00", "2:00", "1:00", "0:20", "0:00"]); eq(p.cues.filter((c) => ["teleop", "chime", "warn", "end"].includes(c.id)).map((c) => show(c.at)), ["2:00", "1:00", "0:20", "0:00"]);
+    eq(MM.plan("auto").total, 30); eq(MM.plan("teleop", { endgame: 20, year: 2025 }).total, 120); eq(MM.plan("end", { endgame: 60, year: 2026 }).total, 60); ok(MM.at(p, 158).over);
+    const MV = require(path.join(ROOT, "assets/js/match-voice.js")), SM = require(path.join(ROOT, "assets/js/sheet-model.js"));
+    for (const s of all) for (const mode of Object.keys(MM.MODES)) {
+      ok(["tele", "end"].every((k) => MV.SEASONS[s.year]?.[k]), `${s.name} has no voice lines`); const pl = MM.plan(mode, { endgame: SM.extras(s.year).endgame, year: s.year }), l = MV.lines(pl, s.year); ok(l[0].at >= -MV.lead(s.year, "announcer") && l.at(-1).at < pl.total, `${s.name} ${mode}: a line is outside the match`);
+      l.forEach((x, i) => { const n = l[i + 1], need = Math.max(0.9, x.text.length / 17); ok(!n || n.at - x.at >= need - 0.01, `${s.name} ${mode}: "${x.text}" is cut off by "${n?.text}"`); }); eq(MV.best([{ name: "Microsoft David", lang: "en-US" }, { name: "Microsoft Hazel", lang: "en-GB" }, { name: "Microsoft Aria Online (Natural)", lang: "en-US" }]).name, "Microsoft Aria Online (Natural)"); eq(MV.best([]), null); ok(MV.lines(pl, s.year, "official").every((x) => x.official)); eq(MV.lines(pl, s.year, "off"), []);
+    }
+    for (const v of Object.keys(MV.SPEAKERS).filter((x) => x !== "device")) for (const t of MV.script((y) => Object.keys(MM.MODES).map((m) => MM.plan(m, { endgame: SM.extras(y).endgame, year: y })))) ok(require("fs").existsSync(path.join(ROOT, `assets/audio/${v}/${MV.clip(t)}.mp3`)), `"${t}" isn't recorded by ${v}. Run tools/record_voice.py.`);
+    const c = MM.cycles([10, 20, 50, 58, 70], p); eq([c.n, c.avg, c.best, c.worst], [5, 10, 8, 12], "the wait between autonomous and TeleOp isn't a cycle"); eq(c.parts.map((x) => x.n), [2, 3, 0]); eq(MM.cycles([], p).avg, null);
+  });
+}
+
 /* ---------------- Online play ---------------- */
 {
   const ON = require(path.join(ROOT, "assets/js/arcade/online.js")), make = (o = {}) => { const log = []; const r = new ON.Room({ out: (id, m) => log.push([id, m]), now: () => 0, ...o }); return [r, log]; };
@@ -457,6 +542,17 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
     const [r, log] = make(), a = r.add({ s: "A" }, "aaaaaaaaaa"), b = r.add({ s: "Bo" }, "bbbbbbbbbb"); b.wins = 2; r.drop(b.id); eq(r.add({ s: "Bo" }, "bbbbbbbbbb").wins, 2); eq(r.add({ s: "Cy" }, "").wins, 0);
     r.got(a.id, { t: "me", who: { s: "Ann", f: [1, 1, 1, 1, 1, 1, 1] } }); eq([a.s, a.f[0]], ["Ann", 1]); ok(!log.some(([, m]) => JSON.stringify(m).includes("bbbbbbbbbb")), "keys stay secret");
   });
+  test("Online: a dropped connection mid-match keeps your place and score for a while", () => {
+    const [r, log] = make(), a = r.add({ s: "A" }, "aaaaaaaaaa"), b = r.add({ s: "Bo" }, "bbbbbbbbbb"); eq(r.away(b.id), 0, "nothing to keep in the lobby");
+    r.start(); r.got(b.id, { t: "s", round: 1, v: 40 }); let k = r.away(b.id); ok(k > 0); ok(ON.cleanView(r.view()).players[1].away); r.got(a.id, { t: "fin", round: 1, v: 10 }); eq(r.phase, "play", "waits for them");
+    ok(r.back(b.id)); r.expire(b.id, k); eq([r.players.length, b.v, b.away], [2, 40, 0], "an old timer can't remove someone who came back"); r.got(b.id, { t: "fin", round: 1, v: 50 }); eq([r.phase, b.wins], ["results", 1]);
+    r.start(); k = r.away(b.id); r.got(a.id, { t: "fin", round: 2, v: 5 }); r.expire(b.id, k); eq([r.phase, r.players.length, a.wins], ["results", 1, 1], "gone for good");
+    const c = r.add({ s: "Cy" }, "cccccccccc"); r.start({ ids: [] }); eq(r.away(c.id), 0, "question games drop straight away"); ok(!log.some(([, m]) => JSON.stringify(m).includes("bbbbbbbbbb")));
+  });
+  test("Online: players can say they're ready, and starting clears it", () => {
+    const [r] = make(); r.add({}); const b = r.add({}); r.got(b.id, { t: "rdy", on: true }); eq(r.view().players.map((p) => p.ready), [false, true]); r.start(); eq(b.ready, false); r.got(b.id, { t: "rdy", on: true }); eq(b.ready, false, "not during a match");
+  });
+  test("Online: a flood of messages from one player is ignored", () => { let t = 0; const l = ON.limiter(() => t); let n = 0; for (let i = 0; i < 500; i++) if (l()) n++; eq(n, 60); t = 1000; n = 0; for (let i = 0; i < 500; i++) if (l()) n++; eq(n, 20); });
   test("Online: reactions are from the list and can't be spammed", () => { let t = 1000; const [r, log] = make({ now: () => t }), a = r.add({}); r.add({}); const n = () => log.filter(([, m]) => m.t === "re").length; r.got(a.id, { t: "re", k: 999 }); r.got(a.id, { t: "re", k: 1 }); eq(n(), 2); ok(log.every(([, m]) => m.t !== "re" || m.k < ON.REACT.length)); t += 700; r.got(a.id, { t: "re", k: 1 }); eq(n(), 4); });
   test("Online: highest score wins, late joiners wait, and leavers don't hold up the match", () => {
     const [r, log] = make(), a = r.add({ n: [0, 0] }); ok(!r.start(), "needs two players"); const b = r.add({ n: [1, 1] }), c = r.add({ n: [2, 2] }); ok(r.start()); eq(log.filter(([, m]) => m.t === "start").length, 3);
@@ -475,6 +571,103 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
   });
 }
 
+/* ---------------- Robot calculators: finder, servo, battery, belts, auto ---------------- */
+{
+  const RM = require(path.join(ROOT, "assets/js/robot-math.js")), near = (a, b, e = 1e-6) => ok(Math.abs(a - b) <= e, `${a} should be ${b}`);
+  test("Servo: torque, time and range", () => {
+    const s = { kgcm: 10, sec60: 0.2, stallA: 2, range: 300 }, r = RM.servo({ s, length: 0.1, loadKg: 0.5, turn: 90 });
+    near(r.share, 0.5); near(r.sec, 0.6); near(r.step, 0.3); eq(r.verdict, "ok"); // 0.5 kg at 10 cm = 5 kg·cm
+    const g = RM.servo({ s, ext: 4, length: 0.1, loadKg: 0.5, turn: 90 }); near(g.share, 0.125); near(g.reach, 75); eq(g.enough, false);
+    eq(RM.servo({ s, length: 0.1, loadKg: 1 }).verdict, "stall"); eq(RM.servo({ s, length: 0 }), null);
+  });
+  test("Battery: current and matches per charge", () => {
+    const m = { stallA: 10, freeA: 0 }, r = RM.power([{ m, n: 2, load: 0.5, on: 0.5 }], { mah: 3000, fuse: 20, extraA: 0 });
+    near(r.amps, 10); near(r.stall, 20); near(r.avg, 5); near(r.mah, 5 * 150 / 3.6); near(r.over, 0.5); near(r.matches, 2400 / r.mah);
+  });
+  test("Belts and gears: shaft spacing", () => {
+    near(RM.belt({ pitch: 0.005, a: 20, b: 20, n: 100 }).c, 0.2); near(RM.belt({ pitch: 0.005, a: 20, b: 20, n: 100 }).mesh, 10);
+    const b = RM.belt({ pitch: 0.005, a: 16, b: 48, n: 120 }); near(RM.beltTeeth({ pitch: 0.005, a: 16, b: 48, c: b.c }), 120, 1e-6); ok(b.mesh < 8 && b.wrap < 180);
+    eq(RM.belt({ pitch: 0.005, a: 20, b: 60, n: 45 }), null); near(RM.gearGap(0.0008, 20, 40), 0.024);
+  });
+  test("Auto timer: moves speed up and slow down", () => {
+    near(RM.profile(2, 1, 1).t, 3); near(RM.profile(0.25, 1, 1).t, 1); near(RM.profile(0.25, 1, 1).peak, 0.5); eq(RM.profile(1, 0, 1).t, Infinity);
+    const r = RM.autoTime([{ type: "drive", v: 2 }, { type: "wait", v: 1.5 }, { type: "turn", v: 0 }], { v: 1, a: 1, w: 180, wa: 360, settle: 0.5 }); near(r.total, 5); near(r.steps[1].from, 3.5);
+  });
+  test("Motor finder: suggestions meet the goal", () => {
+    const a = RM.find("arm", { length: 0.35, loadKg: 0.4, armKg: 0.4, motors: 1, deg: 90, sec: 0.8 }); ok(a.length > 2);
+    for (const o of a.filter((x) => x.ok)) ok(o.sec <= 0.8 && o.r.share <= 0.5, o.m.name);
+    ok(RM.find("drive", { speed: 1.6, wheelD: 0.096, motors: 4, mass: 14, mu: 0.7 }).every((o) => Math.abs(o.r.top - 1.6) <= 0.33)); eq(RM.find("arm", { length: 1, loadKg: 500, armKg: 0, motors: 1, deg: 90, sec: 1 }).length, 0);
+    ok(RM.find("lift", { spoolD: 0.038, massKg: 3, motors: 1, height: 0.7, sec: 1 }, "REV").every((o) => o.m.brand === "REV"));
+  });
+}
+
+/* ---------------- Scouting: pick list, match plan, checks ---------------- */
+{
+  const N = require(path.join(ROOT, "assets/js/sheet-insight.js")), M = require(path.join(ROOT, "assets/js/sheet-model.js")), near = (a, b, e = 1e-6) => ok(Math.abs(a - b) <= e, `${a} should be ${b}`);
+  const secs = [{ id: "auto", fields: [{ id: "x", type: "count", pts: 5 }] }, { id: "teleop", fields: [{ id: "y", type: "count", pts: 1 }] }, { id: "end", fields: [] }];
+  const E = (id, t, m, a, x, y, more = {}) => ({ id, k: "m", t, m, a, by: id, v: { x, y, ...more } }), S = (l) => M.summary(secs, l);
+  test("Pick list: follows the weights, and unseen isn't punished", () => {
+    const rows = [{ t: 1, s: S([E("a", 1, 1, "red", 4, 5), E("b", 1, 2, "red", 4, 5)]) }, { t: 2, s: S([E("c", 2, 1, "red", 1, 40), E("d", 2, 2, "red", 1, 40)]) }], zero = Object.fromEntries(N.FACTORS.map((f) => [f.id, 0]));
+    eq(N.rank(rows, { ...zero, auto: 5 })[0].t, 1); eq(N.rank(rows, { ...zero, teleop: 5 })[0].t, 2); ok(N.rank(rows).every((r) => r.score >= 0 && r.score <= 100)); ok(N.rank(rows, zero).every((r) => r.score === 0));
+    near(N.rank(rows, { ...zero, driver: 5 })[0].score, 50); ok(N.rank(rows)[0].watch.some((w) => /only 2 sheets/.test(w)));
+  });
+  test("Match plan: sheets and OPR blend, and the better side is favored", () => {
+    near(N.estimate(S([E("a", 1, 1, "red", 2, 0), E("b", 1, 2, "red", 2, 0)]), 30).mean, 20); near(N.estimate(null, 30).mean, 30); eq(N.estimate(null, null), null);
+    const e = (mean) => ({ mean, sd: 10 }); near(N.predict([e(20)], [e(20)]).win, 0.5, 1e-6); ok(N.predict([e(50)], [e(20)]).win > 0.95); eq(N.predict([e(50)], [null]).win, null);
+    const p = N.plan([{ t: 7, s: S([]) }, { t: 1, s: S([E("a", 1, 1, "red", 2, 0, { trouble: ["Disconnected"] })]) }], [{ t: 2, s: S([E("c", 2, 1, "blue", 0, 30)]) }, { t: 3, s: S([]) }], 0.2, 7).map((x) => x[0]);
+    for (const w of ["They're favored", "1 is with us", "Check on 1 first", "Watch 2", "We haven't watched everyone"]) ok(p.includes(w), w);
+  });
+  test("Scouting checks: typos, wrong side, disagreements and totals", () => {
+    const ms = [{ n: 1, red: [1, 2], blue: [3, 4], rs: 60, bs: 40 }, { n: 2, red: [1, 3], blue: [2, 4], rs: null, bs: null }];
+    const good = [E("a", 1, 1, "red", 4, 10), E("b", 2, 1, "red", 4, 10)], r = N.problems(secs, good, ms); eq(r.list.length, 0); eq(r.checked, 1); eq(r.close, 1);
+    const bad = N.problems(secs, [...good, E("c", 9, 1, "red", 0, 1), E("d", 3, 1, "red", 0, 1), E("e", 1, 1, "red", 0, 2)], ms).list.map((x) => x.kind); for (const k of ["team", "side", "twins"]) ok(bad.includes(k), k);
+    eq(N.problems(secs, good, [{ ...ms[0], rs: 100 }]).list[0].kind, "total");
+    const c = N.coverage([1, 2, 3, 4], good, ms, 4); eq(c.length, 3); eq(c[0].t, 3); eq(c[0].next, 2); ok(c.every((x) => !x.ok));
+  });
+}
+
 /* ---------------- Report ---------------- */
+
+/* ---------- Team room, scrimmages, and path checks ---------- */
+{
+  const RM = require(path.join(ROOT, "assets/js/room-model.js")), PM = require(path.join(ROOT, "assets/js/path-model.js")), MM = require(path.join(ROOT, "assets/js/match-model.js")), CW = {}; new Function("window", fs.readFileSync(path.join(ROOT, "assets/js/calc-data.js"), "utf8"))(CW); const SEASONS = CW.CALC_SEASONS;
+  /** Devices in one room, with messages passed by hand. Each has notes, like Event scouting. */
+  const team = () => {
+    const mail = [], dev = {}, log = [];
+    const add = (id, host) => { const d = (dev[id] ||= { notes: {}, picks: {}, led: new RM.Ledger() }), flat = () => RM.Notes.flat(d.notes, d.picks);
+      const store = { have: () => d.led.have(), get: (k) => d.led.get(k, flat()), put: (l) => l.filter((q) => { const v = RM.Notes.clean(q.k, q.x); if (v === undefined || !d.led.wants(q.k, q.at, v)) return false; RM.Notes.set(d.notes, d.picks, q.k, v); d.led.took(q.k, q.at, v); q.x = v; return true; }) };
+      d.room = new RM.Room({ host, id, name: id, scope: { y: 2026, ev: "X" }, stores: { notes: store }, now: () => 1e6, send: (p, m) => mail.push([host ? p : "host", id, JSON.stringify(m)]), ended: (w) => log.push([id, w]) }); d.save = (at) => d.room.changed("notes", d.led.scan(flat(), at)); return d; };
+    const run = () => { while (mail.length) { const [to, from, m] = mail.shift(); (to === "host" ? dev.host : dev[to]).room.hear(from, JSON.parse(m)); } };
+    return { add, run, dev, log, mail };
+  };
+  test("Team room: devices that were apart end up the same, whatever order they join in", () => {
+    const t = team(), h = t.add("host", true), a = t.add("a"), b = t.add("b"); h.notes[1] = { text: "h", rel: 2 }; h.led.scan(RM.Notes.flat(h.notes), 5); a.notes[1] = { rel: 5 }; a.notes[2] = { matches: [{ m: 1, text: "x", at: 7 }] }; a.led.scan(RM.Notes.flat(a.notes), 9);
+    a.room.hello(); t.run(); b.room.hello(); t.run(); const same = () => { const f = (d) => JSON.stringify(Object.entries(RM.Notes.flat(d.notes, d.picks)).sort()); eq(f(a), f(h)); eq(f(b), f(h)); }; same(); eq(h.notes[1], { text: "h", rel: 5 });
+    b.notes[1].text = ""; b.picks[9] = "picked"; b.save(20); t.run(); same(); ok(!h.notes[1].text && h.picks[9] === "picked", "clearing a note and crossing off a team should reach everyone"); eq(h.room.list().length, 3);
+  });
+  test("Team room: the newest change wins, and an old one can't undo it", () => { const t = team(), h = t.add("host", true), a = t.add("a"); a.room.hello(); t.run(); h.notes[1] = { rel: 4 }; h.save(50); t.run(); a.room.hear(null, { t: "put", k: "notes", x: [{ k: "1.rel", at: 10, x: 1 }] }); eq(a.notes[1].rel, 4); });
+  test("Team room: broken or odd messages change nothing", () => {
+    const t = team(), h = t.add("host", true), a = t.add("a"); a.room.hello(); t.run(); const was = JSON.stringify(h.notes);
+    for (const m of [null, 5, {}, { t: "put" }, { t: "put", k: "notes", x: 4 }, { t: "put", k: "__proto__", x: [] }, { t: "put", k: "notes", x: [{ k: "__proto__", at: 5, x: 1 }, { k: "1.evil", at: 5, x: "x" }, { k: "1.rel", at: 1e15, x: 3 }, { k: "1.rel", at: "x" }] }, { t: "want", k: "notes", w: "x" }, { t: "have", k: "notes", h: 4 }, { t: "me" }, { t: "bye" }]) { h.room.hear("a", m); a.room.hear(null, m?.t === "bye" ? null : m); } eq(JSON.stringify(h.notes), was);
+    h.room.hear("stranger", { t: "put", k: "notes", x: [{ k: "1.rel", at: 5, x: 3 }] }); eq(JSON.stringify(h.notes), was); eq(RM.cleanName("  <b>Ana</b>  \n Lee "), "bAnab Lee");
+  });
+  test("Team room: robots are shared out, people can be removed, and closing tells everyone", () => { const t = team(), h = t.add("host", true); for (const n of ["a", "b", "c", "d", "e"]) { t.add(n); t.dev[n].room.hello(); } t.run(); eq(h.room.share(["host"]), 5); t.run(); eq(["a", "b", "c", "d", "e"].map((n) => t.dev[n].room.seat), ["red1", "red2", "blue1", "blue2", ""]); h.room.kick("a"); t.run(); eq(h.room.list().length, 5); h.room.end(); t.run(); eq(t.log.map(([n, w]) => n + w).sort().join(), "aremoved,bended,cended,dended,eended"); });
+  test("Team room: long messages are cut up and put back together", () => { const j = RM.Pieces.joiner(), big = { t: "put", x: "é\"\\".repeat(20000) }, parts = RM.Pieces.cut(big, 1); ok(parts.length > 10 && parts.every((p) => JSON.stringify(p).length < 8000), "pieces must fit in one message"); let out = null; for (const p of parts) out = j(p) || out; eq(out, big); eq(j({ t: "#", id: 9, i: 3, n: 5, s: "x" }), null); });
+  test("Team room: two people's different notes are both kept", () => { eq(RM.both("claw", "lift"), "claw\nlift"); eq(RM.both("claw\nlift", "lift"), "claw\nlift"); eq(RM.both("", "lift"), "lift"); });
+  test("Scrimmage: winner, ranking points, standings, and only sensible taps", () => {
+    for (const sn of SEASONS) { const s = { v: { red: MM.blank(sn), blue: MM.blank(sn) }, f: { red: { minor: 0, major: 0 }, blue: { minor: 0, major: 0 } } }, it = MM.items(sn).find((x) => x.type === "count"); eq(MM.result(sn, s).win, "tie"); ok(MM.tapIn(sn, s, { a: "red", id: it.id, d: 3 })); const r = MM.result(sn, s); eq(r.win, "red"); ok(r.red.rp >= 2 && r.red.total === Math.min(3, it.max) * it.pts, `${sn.name}: red has ${r.red.total}`); ok(!MM.tapIn(sn, s, { a: "green", id: it.id, d: 1 }) && !MM.tapIn(sn, s, { a: "red", id: "nope", d: 1 }) && !MM.tapIn(sn, s, { a: "blue", id: it.id, d: -1 }) && !MM.tapIn(sn, s, null) && !MM.tapIn(sn, s, { a: "red", id: it.id, d: "x" })); }
+    const g = (red, blue, win, a, b) => ({ teams: { red, blue }, win, red: { total: a, rp: win === "red" ? 3 : 0 }, blue: { total: b, rp: win === "blue" ? 3 : 0 } }), t = MM.standings([g(["A", "B"], ["C", ""], "red", 50, 20), g(["C", "a "], ["B", "D"], "blue", 10, 90)]); eq(t.map((x) => x.name), ["D", "B", "A", "C"]); eq([t[1].n, t[1].w, t[1].avg, t[2].w, t[2].l], [2, 2, 70, 1, 1]);
+  });
+  const W = {}; new Function("window", fs.readFileSync(path.join(ROOT, "assets/js/field-solids.js"), "utf8"))(W); const FS_ = W.FIELD_SOLIDS;
+  test("Path planner: every season knows what's solid on its field", () => { for (const sn of SEASONS) { const F = PM.field(FS_[sn.year]); ok(F, `${sn.year} is missing: run node tools/make_fields.mjs ${sn.year}`); ok(F.parts.length, `${sn.year} has nothing solid`); eq(FS_[sn.year].map.split(" ").reduce((a, s) => a + (parseInt(/^(\d*)[.A-Z]/.exec(s)[1], 10) || 1), 0), 5776); } });
+  test("Path planner: driving time counts speeding up, slowing down, corners, and stops", () => { const v = { v: 40, a: 50 }, D = PM.drive({ h: 0, pts: [[-50, 0], [50, 0]] }, v); near(D.t, 100 / 40 + 40 / 50, 0.1); near(D.at(D.t / 2).x, 0, 1); ok(D.at(99).done); near(PM.drive({ h: 0, pts: [[-50, 0], [0, 0, "S", 2], [50, 0]] }, v).t, D.t + 2 + 0.8, 0.1); ok(PM.drive({ h: 0, pts: [[-50, 0], [0, 0], [0, 50]] }, v).t > D.t + 0.4, "a sharp corner should cost time"); });
+  test("Path planner: finds the wall, the field, the partner, and running out of time", () => {
+    const k = (pts, bot, o) => PM.problems({ h: 90, pts }, bot, { solids: FS_[2026], ...o }).map((x) => x.kind + (x.what ? `:${x.what}` : "")); eq(k([[-50, -60], [-50, 0]]), []); ok(k([[-50, -60], [-66, 60]]).includes("wall:the wall")); ok(k([[-50, 0], [0, 0]]).includes("field:HIVE frame")); eq(k([[-50, -60], [-50, 0]], {}, { partner: { h: 0, pts: [[-50, -10], [-50, -9]] } }), ["partner:your partner"]); eq(k([[-50, -60], [-50, 0]], { v: 5, a: 10 }, { limit: 5 }), ["late"]);
+    const tall = PM.problems({ h: 0, pts: [[-55, 0], [55, 0]] }, { h: 18 }, { solids: FS_[2023] }), low = PM.problems({ h: 0, pts: [[-55, 0], [55, 0]] }, { h: 10 }, { solids: FS_[2023] }); ok(tall.length >= low.length);
+  });
+  test("Path planner: turned rectangles touch only when they really do", () => { const c = (x, y, h) => PM.corners({ x, y, h }, 18, 18); ok(PM.touch(c(0, 0, 0), c(17, 0, 0)) && !PM.touch(c(0, 0, 0), c(19, 0, 0)) && PM.touch(c(0, 0, 0), c(20, 0, 45)) && !PM.touch(c(0, 0, 45), c(19, 19, 45))); });
+  test("Path planner: Pedro Pathing and Road Runner code", () => { const r = { h: 90, pts: [[-40, -62], [-40, -10], [0, -10, "S", 1.5], [-40, -10, "S", 0], [40, -10, "E", 0]] }, j = PM.pedro(r, { name: '4 piece "best" auto' }); for (const w of ["poses.of(32, 10, 90); // start", "public class Auto4PieceBestAuto extends", "line(p0, p1)", "Path toScore2()", "waitMs(1500)", ".constant(p0)", "follow(follower, toPark())"]) ok(j.includes(w), `missing ${w}`); eq((j.match(/\{/g) || []).length, (j.match(/\}/g) || []).length); eq((j.match(/\(/g) || []).length, (j.match(/\)/g) || []).length); ok(PM.pedro(r, { follow: true }).includes(".tangent()")); ok(/strafeToLinearHeading/.test(PM.roadRunner(r, { follow: true }))); eq(PM.pedro({ h: 0, pts: [[0, 0]] }), ""); });
+}
+
 console.log(failures.length ? `\nFeature tests: ${passed} passed, ${failures.length} failed\n\n  ✗ ${failures.join("\n  ✗ ")}\n` : `Feature tests: ${passed} passed, 0 failed.`);
 process.exit(failures.length ? 1 : 0);

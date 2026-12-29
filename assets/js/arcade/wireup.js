@@ -5,7 +5,7 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const { Game, Sound, COLORS: C, roundRect, clamp, store, Settings } = window.Arcade;
+  const { Game, Sound, COLORS: C, roundRect, clamp, store, Settings, seeded } = window.Arcade;
   const W = 760, H = 760;
   const N = 1, E = 2, S = 4, Wd = 8, DIRS = [[N, 0, -1, S], [E, 1, 0, Wd], [S, 0, 1, N], [Wd, -1, 0, E]];
   const rot = (m) => ((m << 1) | (m >> 3)) & 15;
@@ -51,7 +51,7 @@
     let tiles;
     do { tiles = solution.map((m) => { let r = m; const k = (rnd() * 4) | 0; for (let i = 0; i < k; i++) r = rot(r); return r; }); } while (isSolved(tiles, n, d.wrap, center));
     const par = solution.reduce((a, m, i) => { let r = tiles[i], k = 0; while (r !== m && k < 4) { r = rot(r); k++; } const opts = [k, (4 - k) % 4]; if (m === (N | S) || m === (E | Wd)) opts.push(k % 2); if (m === 15) opts.push(0); return a + Math.min(...opts); }, 0);
-    return { n, wrap: d.wrap, diff: diffKey, tiles, center, angle: tiles.map(() => 0), moves: 0, par, done: false, powered: [], leaves: solution.map((m) => [N, E, S, Wd].filter((q) => m & q).length === 1) };
+    return { n, wrap: d.wrap, diff: diffKey, tiles, solution, center, angle: tiles.map(() => 0), moves: 0, par, done: false, powered: [], leaves: solution.map((m) => [N, E, S, Wd].filter((q) => m & q).length === 1) };
   }
 
   function powerMap(tiles, n, wrap, center) {
@@ -69,6 +69,11 @@
   }
   function isSolved(tiles, n, wrap, center) { return powerMap(tiles, n, wrap, center).every(Boolean); }
 
+  /** Today's circuit: the same 7×7 board for everyone, whatever the difficulty setting. */
+  function dailyBoard() {
+    b = generate("medium", seeded(game.dailySeed())); b.daily = true; if (cur >= 0) cur = b.center; b.powered = powerMap(b.tiles, b.n, b.wrap, b.center);
+    game.setHud("moves", "0"); game.setHud("size", "Daily"); game.setMessage(`Today's circuit. Everyone gets this one. Fewest possible turns: ${b.par}.`); game.start();
+  }
   function newBoard(diffKey = prog.diff) {
     if (game.race) diffKey = game.race.diff; else { prog.diff = diffKey; store.set("ss-wireup", prog); } // a room's board size isn't saved as yours
     b = generate(diffKey, game.race?.rng); if (cur >= 0) cur = b.center; b.powered = powerMap(b.tiles, b.n, b.wrap, b.center); game.racePuzzle();
@@ -97,9 +102,11 @@
     Sound.win(); game.shake(3);
     const g = geo();
     b.leaves.forEach((leaf, i) => { if (leaf) { const [cx, cy] = cellXY(g, i); game.particles.burst(cx, cy, { n: 10, color: C.surge, speed: 160, life: 0.6, gravity: 0 }); } });
+    const day = b.daily ? game.dailyDone() : null, done = b;
     if (game.race) { game.raceSolved(b.moves <= b.par ? 50 : Math.max(0, 50 - (b.moves - b.par) * 5)); game.raceNext(() => newBoard()); return; }
     setTimeout(() => {
-      game.showOverlay(`<span class="kicker">Circuit complete</span><h2>It's alive!</h2><p>${b.moves} turns${b.moves <= b.par ? " · as few as possible!" : ` · fewest possible was ${b.par}`}</p><p>${prog.solved} circuit${prog.solved === 1 ? "" : "s"} powered so far.</p>
+      if (b !== done) return;
+      game.showOverlay(`<span class="kicker">${day ? "Daily circuit complete" : "Circuit complete"}</span><h2>It's alive!</h2><p>${b.moves} turns${b.moves <= b.par ? " · as few as possible!" : ` · fewest possible was ${b.par}`}</p><p>${prog.solved} circuit${prog.solved === 1 ? "" : "s"} powered so far.</p>${day ? `<p>Daily streak: <b>${day.streak} day${day.streak === 1 ? "" : "s"}</b>. A new circuit comes out tomorrow.</p>` : ""}
         <div class="overlay-actions"><button class="btn primary" data-primary>Next circuit</button></div>`, { onPrimary: () => newBoard(prog.diff) });
     }, 900);
   }
@@ -166,12 +173,18 @@
     pick.querySelectorAll("[data-diff]").forEach((btn) => btn.addEventListener("click", () => { if (game.race) return; Sound.select(); game.hideOverlay(); setDiff(btn.dataset.diff); newBoard(btn.dataset.diff); }));
   }
   renderDiff();
+  game.board = () => b; // for the browser tests
   /** Online match: everyone wires the same boards (from the room's seed) at the room's size. */
   game.onlineAbout = "A race: everyone gets the same circuits in the same order. Each one finished scores 100 points, plus extra for speed and few moves. Most points when time runs out wins.";
   game.begin = (seed) => { if (seed == null) return newBoard(); game.startRace(seed); game.race.diff = Settings.difficulty in DIFF ? Settings.difficulty : "medium"; game.setHud("solved", "0"); newBoard(); };
 
   game.setHudBest(prog.solved ? String(prog.solved) : "—"); game.setHud("solved", String(prog.solved));
+  game.intro = () => {
+  const day = game.daily();
   game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Wire Up</h2>
     <p>Every robot needs good wiring. Tap tiles to rotate them until the battery powers every motor on the board. Every circuit has a solution.</p>
-    <div class="overlay-actions"><button class="btn primary" data-primary>Start wiring</button></div>`, { onPrimary: () => newBoard(prog.diff) });
+    <div class="overlay-actions"><button class="btn primary" data-primary>Start wiring</button><button class="btn" data-daily>${day.done ? "Daily circuit ✓" : "Daily circuit"}${day.streak ? ` · ${day.streak}-day streak` : ""}</button></div>`, { onPrimary: () => newBoard(prog.diff) });
+  game.overlay.querySelector("[data-daily]")?.addEventListener("click", () => { Sound.select(); dailyBoard(); });
+  };
+  game.intro();
 })();

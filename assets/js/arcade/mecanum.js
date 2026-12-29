@@ -24,6 +24,14 @@
       cones: [[480, 300], [410, 250], [550, 250], [410, 350], [550, 350], [630, 190], [330, 190], [630, 410], [330, 410], [780, 300], [180, 300]] },
     { name: "Grand Prix", start: [90, 300, 0], gates: [[220, 140, 0, 90], [420, 90, 90, 80], [610, 190, 45, 90], [820, 120, 0, 90], [860, 320, 0, 90], [700, 470, 90, 90], [480, 520, 90, 80], [270, 450, -45, 90], [120, 300, 0, 130]],
       cones: [[320, 150], [520, 150], [720, 190], [760, 300], [600, 410], [380, 480], [200, 370], [480, 300], [330, 290], [650, 300], [890, 470], [70, 140]] },
+    { name: "Slalom", start: [80, 480, 0], gates: [[230, 300, 0, 90], [360, 170, 90, 80], [480, 300, 0, 80], [600, 430, 90, 80], [720, 300, 0, 80], [865, 160, 0, 100]],
+      cones: [[295, 300], [420, 300], [540, 300], [660, 300], [230, 130], [480, 480], [720, 130], [170, 420], [800, 330], [360, 420], [600, 180]] },
+    { name: "Crossroads", start: [90, 300, 0], gates: [[380, 300, 90, 80], [480, 180, 0, 80], [670, 110, 90, 80], [820, 300, 0, 90], [580, 300, 90, 80], [480, 420, 0, 80], [260, 500, 90, 80], [120, 420, 0, 100]],
+      cones: [[415, 235], [545, 235], [415, 365], [545, 365], [240, 230], [240, 390], [700, 230], [700, 380], [330, 110], [600, 500], [890, 420]] },
+    { name: "Switchback", start: [80, 90, 0], gates: [[400, 90, 90, 80], [860, 180, 0, 90], [480, 230, 90, 80], [100, 300, 0, 90], [480, 370, 90, 80], [860, 440, 0, 90], [560, 520, 90, 80], [90, 505, 90, 100]],
+      cones: [[250, 160], [400, 160], [560, 160], [720, 160], [250, 300], [400, 300], [560, 300], [720, 300], [250, 445], [400, 445], [560, 445], [720, 445]] },
+    { name: "Championship", start: [480, 540, 0], gates: [[480, 430, 0, 80], [300, 340, 90, 70], [140, 200, 0, 80], [300, 90, 90, 70], [480, 210, 0, 80], [660, 340, 90, 70], [830, 200, 0, 80], [660, 90, 90, 70], [480, 210, 0, 80], [480, 430, 0, 80], [800, 505, 90, 100]],
+      cones: [[480, 320], [400, 270], [560, 270], [400, 400], [560, 400], [220, 270], [740, 270], [220, 150], [740, 150], [480, 90], [300, 200], [660, 200], [640, 500], [320, 500]] },
   ];
   COURSES.forEach((c) => {
     let len = 0, [px, py] = c.start;
@@ -32,6 +40,15 @@
     c.medals = { gold: +(est * 1.45 + 0.8).toFixed(1), silver: +(est * 1.8 + 1.5).toFixed(1), bronze: +(est * 2.4 + 2.5).toFixed(1) };
   });
 
+  function crossed(ax, ay, bx, by, g) {
+    const [gx, gy, ang, gw] = g, a = ang * Math.PI / 180, ux = Math.cos(a) * gw / 2, uy = Math.sin(a) * gw / 2;
+    const x1 = gx - ux, y1 = gy - uy, x2 = gx + ux, y2 = gy + uy;
+    const d = (bx - ax) * (y2 - y1) - (by - ay) * (x2 - x1); if (Math.abs(d) < 1e-9) return false;
+    const t = ((x1 - ax) * (y2 - y1) - (y1 - ay) * (x2 - x1)) / d, u = ((x1 - ax) * (by - ay) - (y1 - ay) * (bx - ax)) / d;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+  }
+
+  if (window.MECANUM_TEST) return (window.MECANUM_TEST = { COURSES, crossed, ROBOT, CONE_R }); // the feature tests check that every course can be driven cleanly
   const game = new Game({ id: "mecanum", width: W, height: H });
 
   game.padHelp = "Left stick strafes, right stick turns (just like a real FTC gamepad). X switches drive mode, Y restarts.";
@@ -55,13 +72,6 @@
   }
 
   function medalFor(t, c) { return t <= c.medals.gold ? "gold" : t <= c.medals.silver ? "silver" : t <= c.medals.bronze ? "bronze" : null; }
-  function crossed(ax, ay, bx, by, g) {
-    const [gx, gy, ang, gw] = g, a = ang * Math.PI / 180, ux = Math.cos(a) * gw / 2, uy = Math.sin(a) * gw / 2;
-    const x1 = gx - ux, y1 = gy - uy, x2 = gx + ux, y2 = gy + uy;
-    const d = (bx - ax) * (y2 - y1) - (by - ay) * (x2 - x1); if (Math.abs(d) < 1e-9) return false;
-    const t = ((x1 - ax) * (y2 - y1) - (y1 - ay) * (x2 - x1)) / d, u = ((x1 - ax) * (by - ay) - (y1 - ay) * (bx - ax)) / d;
-    return t >= 0 && t <= 1 && u >= 0 && u <= 1;
-  }
 
   function finish() {
     s.done = true; const c = COURSES[ci], time = s.t + s.penalty, medal = medalFor(time, c);
@@ -93,7 +103,7 @@
     if (game.race) return game.setMessage("Courses come in order during a match.");
     const btns = COURSES.map((c, i) => { const b = prog.best[i]; return `<button class="level-btn${b ? " done" : ""}${i === ci ? " current" : ""}" data-course="${i}" style="aspect-ratio:auto;padding:12px 6px" aria-label="${c.name}">${i + 1}<small>${b ? (b.medal ? b.medal.toUpperCase() : `${b.time.toFixed(1)}s`) : c.name}</small></button>`; }).join("");
     game.stop();
-    game.showOverlay(`<span class="kicker">Mecanum Rush</span><h2>Choose a course</h2><div class="level-grid" style="grid-template-columns:repeat(3,1fr)">${btns}</div>
+    game.showOverlay(`<span class="kicker">Mecanum Rush</span><h2>Choose a course</h2><div class="level-grid" style="grid-template-columns:repeat(auto-fit,minmax(104px,1fr))">${btns}</div>
       <div class="overlay-actions"><button class="btn primary" data-primary>Drive course ${ci + 1}</button><button class="btn" data-mode>Mode: ${prog.mode === "field" ? "Field-centric" : "Robot-centric"}</button></div>`, { onPrimary: () => load(ci) });
     game.overlay.querySelectorAll("[data-course]").forEach((b) => b.addEventListener("click", () => { Sound.select(); load(+b.dataset.course); }));
     game.overlay.querySelector("[data-mode]").addEventListener("click", (e) => { toggleMode(); e.currentTarget.textContent = `Mode: ${prog.mode === "field" ? "Field-centric" : "Robot-centric"}`; });

@@ -485,6 +485,33 @@ export function renderMap(year, size = 900) {
   return out;
 }
 
+/** What a robot could run into, on a 76 × 76 grid of 2 in. squares (used by tools/make_fields.mjs for the path planner).
+    Each square holds the lowest solid thing between 1.5 and 18 in. above the floor: which part it is, and how high its
+    bottom is. Loose game pieces are left out, because robots push them or pick them up. */
+const LOOSE = /^(.* GARDEN|Foam tiles|Field perimeter|.* alliance area|ARTIFACTS|CONES|SIGNALS|SAMPLES|FREIGHT|PIXEL STACKS|STARTER STACKS|Stone supply|QUARRY|GLYPH PIT|RELICS|JEWELS|NECTAR supply|WOBBLE GOALS|SPIKE MARKS|SAMPLE FIELDS|BALANCING STONES|SAFE ZONES|Start lines)/;
+export function solids(year) {
+  const scene = new THREE.Scene(), b = new Builder(scene); SEASONS[year](b); scene.updateMatrixWorld(true);
+  const parts = b.parts.filter((p) => !LOOSE.test(p.userData.name)), names = parts.map((p) => p.userData.name), grid = [], ray = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), boxes = parts.map((p) => new THREE.Box3().setFromObject(p));
+  for (const p of parts) p.traverse((o) => { if (o.material) for (const m of [o.material].flat()) m.side = THREE.DoubleSide; });
+  const n = new THREE.Vector3();
+  for (let r = 0; r < 76; r++) for (let c = 0; c < 76; c++) {
+    let best = 99, part = -1;
+    parts.forEach((p, i) => {
+      const q = boxes[i], x0 = -76 + c * 2, z0 = -76 + r * 2; if (q.max.y < 1.6 || q.max.x < x0 || q.min.x > x0 + 2 || q.max.z < z0 || q.min.z > z0 + 2) return; let low = 99;
+      for (const dx of [0.25, 0.75, 1.25, 1.75]) for (const dz of [0.25, 0.75, 1.25, 1.75]) {
+        ray.set(new THREE.Vector3(x0 + dx, 1.5, z0 + dz), up); const seen = new Set();
+        for (const h of ray.intersectObject(p, true)) { if (!h.face || seen.has(h.object)) continue; seen.add(h.object); n.copy(h.face.normal).transformDirection(h.object.matrixWorld); low = Math.min(low, h.object.geometry.type !== "ShapeGeometry" && h.object.geometry.type !== "PlaneGeometry" && n.y > 0.01 ? 1.5 : h.distance + 1.5); } // leaving a shape first means the ray began inside it
+      }
+      if (low <= 18 && low < best) { best = low; part = i; }
+    });
+    grid.push(part < 0 ? "" : `${part.toString(36)}${Math.min(35, Math.round(best)).toString(36)}`);
+  }
+  const used = [...new Set(grid.filter(Boolean).map((g) => parseInt(g[0], 36)))].sort((a, b2) => a - b2), out = []; let run = 0, was = null;
+  const flush = () => { if (run) out.push(`${run > 1 ? run : ""}${was || "."}`); };
+  for (const g of grid.map((v) => (v ? `${String.fromCharCode(65 + used.indexOf(parseInt(v[0], 36)))}${v[1]}` : ""))) { if (g === was) run++; else { flush(); was = g; run = 1; } } flush();
+  return { parts: used.map((i) => names[i]), map: out.join(" ") };
+}
+
 /* ---------------- Viewer ---------------- */
 export async function mountField(container, year) {
   const build = SEASONS[year];

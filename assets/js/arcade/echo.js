@@ -32,6 +32,25 @@
       map: ["##############", "#S...A.y.B..E#", "#.############", "#a.......b####", "##############"], solution: "DD|DDRRRRRRRR|RRRRRWWWRRRRRR" },
     { name: "Crossing Guards", T: 20, echoes: 2, hint: "Four gates in a row. Each echo has to be in the right place at the right moment.",
       map: ["###############", "#S..A.y.B.x..E#", "#.#############", "#a.........b###", "###############"], solution: "DDWU|DDRRRRRRRRRR|RRRRRRRWWWWWRRRRRR" },
+    // Night shift (levels 10–18), found by tools/echo_levels.js
+    { name: "Two Floors", T: 15, echoes: 2, hint: "One plate is upstairs and one is downstairs. Send an echo to each.",
+      map: ["#############", "###a..S.....#", "#########.###", "#EAB..b...###", "#############"], solution: "LLL|RRRDDLLL|RRRDDLLLLLLLL" },
+    { name: "The Long Way", T: 17, echoes: 2, hint: "One door is upstairs and one is downstairs. Someone has to take the long way round.",
+      map: ["###############", "##......aB...E#", "#####S#########", "##.....A....b##", "##.#########.##", "##...........##", "###############"], solution: "URRR|WWDRRRRRRR|WWWWWWURRRRRRRR" },
+    { name: "Shoulder to Shoulder", T: 12, echoes: 2, hint: "The plates sit side by side. The doors don't.",
+      map: ["#############", "###...cBA.###", "#########.###", "###E.Cba...S#", "#############"], solution: "LLLLL|LLUULLL|WWLLLLLLLL" },
+    { name: "Upstairs, Downstairs", T: 14, echoes: 2, hint: "A barrier splits the floors. Watch which plate closes it.",
+      map: ["###############", "###S.a.....Ac.#", "######z########", "##......bBC.E##", "###############"], solution: "RR|RRRRRRRRR|WRRRDDRRRRRR" },
+    { name: "Climb Out", T: 14, echoes: 2, hint: "Three floors. Look at which plate each echo ends on.",
+      map: ["###########", "##....BE###", "####A######", "###..x..###", "######..###", "##.S...ba##", "###########"], solution: "RRRR|RRRRWR|RRRUULLUURRR" },
+    { name: "Solo Shift", T: 16, echoes: 1, hint: "One echo, two plates. It has to do two jobs.",
+      map: ["###########", "###......##", "####.######", "#...a..S###", "#######.###", "##E.BA...b#", "###########"], solution: "LLLWRRRDDRR|WDDLLWWWWWWLLL" },
+    { name: "Pass the Baton", T: 18, echoes: 2, hint: "An echo can hold a door for another echo, then move on.",
+      map: ["###############", "#EAC....B....b#", "############S##", "#.c.a......x.##", "###############"], solution: "UR|DLLLLLLLLLLWRR|WWWULLLLLLLLLWLL" },
+    { name: "Split Second", T: 14, echoes: 2, hint: "The B door and its barrier are never open together. Get between them.",
+      map: ["#############", "##...a.A.BCE#", "####.########", "###c..Sy.b###", "#############"], solution: "LLUURWLDDL|RRR|LLUURRRWRRRR" },
+    { name: "Grand Finale", T: 18, echoes: 2, hint: "Four gates, two echoes. Work backwards from the exit.",
+      map: ["###########", "##EB..b.###", "#######.###", "#...A.zC###", "#####c#####", "###.a....S#", "###########"], solution: "LLLLLWRU|WLLLLUURRUUL|WLLLLUURRUULLLLL" },
   ];
   const DIRS = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0], W: [0, 0] };
 

@@ -5,7 +5,7 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const { Game, Sound, COLORS: C, drawBot, roundRect, clamp, ease, store, onSwipe } = window.Arcade;
+  const { Game, Sound, COLORS: C, drawBot, roundRect, clamp, ease, store, onSwipe, seeded } = window.Arcade;
   const W = 800, H = 800;
 
   // [walls rows "/"-separated, robot starts "x,y,...", pads "x,y,..." (same order), par]
@@ -76,7 +76,7 @@
   const hintLimit = () => window.Arcade.pick([Infinity, Infinity, 3, 1, 0]);
   const moveLimit = () => { const extra = window.Arcade.pick([0, 0, 0, 8, 3]); return extra ? L.par + extra : 0; };
   let hintsUsed = 0;
-  game.onDifficulty = () => { if (L && game.running && !won) load(li); };
+  game.onDifficulty = () => { if (L && game.running && !won) again(); };
   const saveProg = () => {
     store.set("ss-gridlock-progress", prog);
     const cleared = Object.keys(prog.stars).length, total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
@@ -85,24 +85,52 @@
   };
   const unlockedUpTo = () => { let i = 0; while (prog.stars[i] != null && i < LEVELS.length - 1) i++; return i; };
 
+  let extra = null; // "daily" or "random" when the board isn't one of the numbered levels
   let L, li, pos, history, anim, queued, won, dockedPrev, bump;
 
   function load(i) {
-    li = clamp(i, 0, LEVELS.length - 1); L = LEVELS[li]; hintsUsed = 0;
+    extra = null; li = clamp(i, 0, LEVELS.length - 1); setUp(LEVELS[li]);
+  }
+  /** Starts the same board over, whichever kind it is. */
+  const again = () => (extra ? setUp(L) : load(li));
+  function setUp(board) {
+    L = board; hintsUsed = 0;
     pos = L.robots.map((p) => p.slice()); history = []; anim = null; queued = null; won = false; bump = pos.map(() => 0);
     dockedPrev = pos.map(() => false);
-    if (!game.race) { prog.last = li; saveProg(); } game.racePuzzle();
-    game.setHud("level", `${li + 1}/${LEVELS.length}`); game.setHud("par", String(L.par)); updateMoves();
+    if (!game.race && !extra) { prog.last = li; saveProg(); } game.racePuzzle();
+    game.setHud("level", extra ? (extra === "daily" ? "Daily" : "Random") : `${li + 1}/${LEVELS.length}`); game.setHud("par", String(L.par)); updateMoves();
     const lim = moveLimit();
-    game.setMessage(lim ? `${window.Arcade.levelName()}: dock every robot within ${lim} moves${window.Arcade.level() === 4 ? " (no hints or undo)" : ""}. Par is ${L.par}.` : HINTS[li] || `Dock every robot in ${L.par} moves for 3 stars.`);
+    game.setMessage(lim ? `${window.Arcade.levelName()}: dock every robot within ${lim} moves${window.Arcade.level() === 4 ? " (no hints or undo)" : ""}. Par is ${L.par}.` : (!extra && HINTS[li]) || `${extra === "daily" ? "Today's board. Everyone gets this one. " : ""}Dock every robot in ${L.par} moves for 3 stars.`);
     game.start();
     if (window.Arcade.level() === 0) setTimeout(() => !won && hint(true), 400);
   }
   const updateMoves = () => { const lim = L ? moveLimit() : 0; game.setHud("moves", lim ? `${history.length}/${lim}` : String(history.length)); };
 
-  function slide(from, d) {
+  /** Makes a random board that can be solved in lo to hi moves. par is the true minimum, found by trying every position. */
+  function makeBoard(rnd, [size, robots, lo, hi, density]) {
+    let best = null;
+    for (let tries = 0; tries < 400; tries++) {
+      const walls = Array.from({ length: size }, () => Array.from({ length: size }, () => (rnd() < density ? "#" : ".")).join(""));
+      const floor = []; walls.forEach((r, y) => [...r].forEach((c, x) => { if (c === ".") floor.push([x, y]); }));
+      if (floor.length < size * size * 0.6) continue;
+      const start = []; while (start.length < robots) start.push(floor.splice(Math.floor(rnd() * floor.length), 1)[0]);
+      const b = { walls, w: size, h: size, robots: start }, key = (p) => p.join("|"), seen = new Set([key(start)]); let frontier = [start], d = 0, pick = null;
+      while (frontier.length && d < hi && seen.size < 9000) {
+        d++; const next = []; for (const p of frontier) for (const dir of "UDLR") { const n = slide(p, dir, b), k = key(n); if (!seen.has(k)) { seen.add(k); next.push(n); } }
+        const ok = next.filter((p) => p.every((q, i) => q[0] !== start[i][0] || q[1] !== start[i][1])); if (ok.length) pick = { ...b, pads: ok[Math.floor(rnd() * ok.length)], par: d };
+        frontier = next;
+      }
+      if (pick && (!best || pick.par > best.par)) best = pick;
+      if (best && best.par >= lo) return best;
+    }
+    return best;
+  }
+  const DAILY = [7, 2, 7, 9, 0.18], RANDOM = [[5, 1, 3, 4, 0.14], [6, 2, 4, 5, 0.16], [7, 2, 6, 8, 0.18], [7, 3, 7, 9, 0.17], [8, 3, 9, 12, 0.18]];
+  function playExtra(kind) { extra = kind; setUp(kind === "daily" ? makeBoard(seeded(game.dailySeed()), DAILY) : makeBoard(Math.random, window.Arcade.pick(RANDOM))); }
+
+  function slide(from, d, L_ = L) {
     const [dx, dy] = DIRS[d], p = from.map((q) => q.slice());
-    const blocked = (x, y, self) => x < 0 || y < 0 || x >= L.w || y >= L.h || L.walls[y][x] === "#" || p.some((q, j) => j !== self && q[0] === x && q[1] === y);
+    const blocked = (x, y, self) => x < 0 || y < 0 || x >= L_.w || y >= L_.h || L_.walls[y][x] === "#" || p.some((q, j) => j !== self && q[0] === x && q[1] === y);
     let moved = true;
     while (moved) { moved = false; for (let i = 0; i < p.length; i++) { const nx = p[i][0] + dx, ny = p[i][1] + dy; if (!blocked(nx, ny, i)) { p[i][0] = nx; p[i][1] = ny; moved = true; } } }
     return p;
@@ -146,9 +174,9 @@
   function outOfMoves() {
     won = true; queued = null; Sound.gameOver();
     if (game.race) { game.setMessage("Out of moves. Starting this level over."); game.raceNext(() => load(li), 1200); return; }
-    game.showOverlay(`<span class="kicker">Level ${li + 1} · ${window.Arcade.levelName()}</span><h2>Out of moves</h2>
+    game.showOverlay(`<span class="kicker">${extra ? (extra === "daily" ? "Daily board" : "Random board") : `Level ${li + 1}`} · ${window.Arcade.levelName()}</span><h2>Out of moves</h2>
       <p>You used all ${moveLimit()} moves. Par for this level is ${L.par}. Plan the route, then try again.</p>
-      <div class="overlay-actions"><button class="btn primary" data-primary>Try again</button></div>`, { onPrimary: () => load(li) });
+      <div class="overlay-actions"><button class="btn primary" data-primary>Try again</button></div>`, { onPrimary: again });
   }
 
   function undo() {
@@ -157,13 +185,27 @@
     anim = null; queued = null; pos = history.pop(); updateMoves(); Sound.rewind();
     dockedPrev = pos.map((q, i) => q[0] === L.pads[i][0] && q[1] === L.pads[i][1]);
   }
-  function restart() { if (!L) return; Sound.select(); load(li); }
+  function restart() { if (!L) return; Sound.select(); again(); }
 
   function starsFor(moves) { return moves <= L.par ? 3 : moves <= L.par + 3 ? 2 : 1; }
   const STAR = (on) => `<svg viewBox="0 0 24 24" fill="currentColor" class="${on ? "on" : ""}"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>`;
 
+  function winExtra() {
+    const moves = history.length, stars = starsFor(moves), kind = extra, geo = layout(), day = kind === "daily" ? game.dailyDone() : null;
+    if (!day) { prog.random = (prog.random || 0) + 1; saveProg(); if (prog.random >= 10) game.trophy("gl-random"); }
+    Sound.win(); game.shake(3); pos.forEach((q, i) => { const [cx, cy] = cellCenter(geo, q[0], q[1]); game.particles.burst(cx, cy, { n: 30, color: ROBOT_COLORS[i], speed: 320, life: 0.9, size: 4 }); });
+    setTimeout(() => {
+      if (extra !== kind || !won) return;
+      game.showOverlay(`<span class="kicker">${day ? "Daily board" : "Random board"}</span><h2>${stars === 3 ? "Perfect!" : "Docked!"}</h2><div class="stars">${STAR(true)}${STAR(stars >= 2)}${STAR(stars >= 3)}</div>
+        <p>${moves} move${moves === 1 ? "" : "s"} · par ${L.par}${stars < 3 ? ` — can you do it in ${L.par}?` : ""}</p>${day ? `<p>Daily streak: <b>${day.streak} day${day.streak === 1 ? "" : "s"}</b>. A new board comes out tomorrow.</p>` : `<p>${prog.random} random board${prog.random === 1 ? "" : "s"} solved so far.</p>`}
+        <div class="overlay-actions"><button class="btn primary" data-primary>${day ? "Play a random board" : "Next random board"}</button><button class="btn" data-act-retry>Retry</button></div>`, { onPrimary: () => playExtra("random") });
+      game.overlay.querySelector("[data-act-retry]").addEventListener("click", () => { Sound.select(); again(); });
+    }, 650);
+  }
+
   function win() {
     won = true;
+    if (extra) return winExtra();
     const moves = history.length, stars = starsFor(moves), prev = prog.stars[li] || 0;
     prog.stars[li] = Math.max(prev, stars); saveProg();
     game.trophy("gl-first");
@@ -322,19 +364,20 @@
 
   /** Online match: everyone plays the same levels in order, starting further in on harder settings. */
   game.onlineAbout = "A race: everyone gets the same levels in the same order. Each one finished scores 100 points, plus extra for speed and few moves. Most points when time runs out wins.";
-  game.begin = (seed) => { if (seed == null) return load(li); game.startRace(seed); load(window.Arcade.pick([0, 0, 4, 10, 20])); };
+  game.begin = (seed) => { if (seed == null) return again(); game.startRace(seed); load(window.Arcade.pick([0, 0, 4, 10, 20])); };
 
   saveProg();
   L = LEVELS[prog.last || 0]; li = prog.last || 0; pos = L.robots.map((p) => p.slice()); bump = pos.map(() => 0); dockedPrev = pos.map(() => false); history = [];
   game.setHud("level", `${li + 1}/${LEVELS.length}`); game.setHud("par", String(L.par)); updateMoves();
   game.intro = () => {
-  const isNew = !Object.keys(prog.stars).length;
+  const isNew = !Object.keys(prog.stars).length, day = game.daily();
   game.showOverlay(`
     <span class="kicker">Steel Surge Arcade</span>
     <h2>Gridlock</h2>
     <p>Every robot moves at the same time and slides until it hits something. Get each robot onto the charging pad of its color.</p>
     <div class="keys"><span class="kbd">←</span><span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">→</span><span style="color:#8594a7;font-size:13px;align-self:center">or swipe</span><span class="kbd">Z</span><span style="color:#8594a7;font-size:13px;align-self:center">undo</span></div>
-    <div class="overlay-actions"><button class="btn primary" data-primary>${isNew ? "Start" : `Continue · level ${li + 1}`}</button>${isNew ? "" : '<button class="btn" data-act-levels>Levels</button>'}</div>`, { onPrimary: () => load(li) });
+    <div class="overlay-actions"><button class="btn primary" data-primary>${isNew ? "Start" : `Continue · level ${li + 1}`}</button>${isNew ? "" : '<button class="btn" data-act-levels>Levels</button>'}<button class="btn" data-daily>${day.done ? "Daily board ✓" : "Daily board"}${day.streak ? ` · ${day.streak}-day streak` : ""}</button><button class="btn" data-random>Random board</button></div>`, { onPrimary: () => load(li) });
+  for (const k of ["daily", "random"]) game.overlay.querySelector(`[data-${k}]`)?.addEventListener("click", () => { Sound.select(); playExtra(k); });
   game.overlay.querySelector("[data-act-levels]")?.addEventListener("click", () => { Sound.select(); showLevels(); });
   };
   game.intro();

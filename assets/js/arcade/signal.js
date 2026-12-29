@@ -8,6 +8,7 @@
   const W = 960, H = 540, TS = 46, LIGHT = 1.9, PING_MAX = 7.5, PING_SPEED = 15, PING_COOLDOWN = 1.1, REVEAL_TIME = 3.2;
 
   const game = new Game({ id: "signal", width: W, height: H });
+  game.modes = [["classic", "Classic", "Ping as often as you like."], ["lowbatt", "Low Battery", "Only 4 pings per floor. Each data core you grab gives you 1 more. You get an extra decoy."]];
 
   game.padHelp = "A pings, X drops a decoy.";
   game.difficultyNote = "Higher levels add more drones, and they move faster.";
@@ -62,13 +63,13 @@
     s.maze = m; s.reveal = Array.from({ length: m.th }, () => Array(m.tw).fill(-99)); s.seen = Array.from({ length: m.th }, () => Array(m.tw).fill(false));
     s.px = 1.5; s.py = 1.5; s.exit = exit; s.cores = cores.map(([x, y]) => ({ x, y, got: false })); s.got = 0;
     s.drones = spots.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5, path: [], mode: "patrol", prev: null, revealT: -99, searchT: 0, speedK: (1 + f * 0.06) * D }));
-    s.ping = null; s.cool = 0; s.floorT = 0; s.decoys = 2; s.decoy = null; s.pings = 0; game.setHud("decoys", "2");
+    s.ping = null; s.cool = 0; s.floorT = 0; s.decoys = s.low ? 3 : 2; s.decoy = null; s.pings = 0; s.charge = 4; game.setHud("decoys", String(s.decoys));
     game.setHud("floor", String(f)); updateCores();
     game.setMessage(f === 1 ? "Press Space (or Ping) to light up the walls. Find 3 data cores, then the exit." : `Floor ${f}: ${droneCount} drone${droneCount > 1 ? "s" : ""} on patrol.`);
   }
   const updateCores = () => game.setHud("cores", `${s.got}/3`);
 
-  function newRun() { s = { floor: 1, score: 0, t: 0, dead: false }; newFloor(); game.setHud("score", "0"); }
+  function newRun() { s = { low: game.mode === "lowbatt", floor: 1, score: 0, t: 0, dead: false }; newFloor(); game.setHud("score", "0"); }
 
   /* ---------------- Update ---------------- */
   const wall = (x, y) => s.maze.g[Math.floor(y)]?.[Math.floor(x)] !== 0;
@@ -82,6 +83,7 @@
 
   function ping() {
     if (!game.running || game.paused || !s || s.dead || s.cool > 0) return;
+    if (s.low) { if (s.charge <= 0) { Sound.error(); s.cool = 0.4; game.setMessage("No pings left on this floor. Grab a data core to get one."); return; } s.charge--; }
     s.ping = { x: s.px, y: s.py, t: 0, hit: new Set() }; s.cool = PING_COOLDOWN; s.pings = (s.pings || 0) + 1; game.trophy("sl-ping");
     Sound.tone({ f: 1400, f2: 700, dur: 0.5, type: "sine", vol: 0.14 }); Sound.tone({ f: 700, f2: 350, dur: 0.6, type: "sine", vol: 0.06, delay: 0.08 });
     // Drones within earshot come to investigate.
@@ -140,7 +142,7 @@
     }
     // cores + exit
     for (const c of s.cores) if (!c.got && Math.hypot(c.x + 0.5 - s.px, c.y + 0.5 - s.py) < 0.6) {
-      c.got = true; s.got++; s.score += 100; Sound.pickup(); updateCores();
+      c.got = true; s.got++; s.score += 100; if (s.low) s.charge++; Sound.pickup(); updateCores();
       const [sx, sy] = toScreen(c.x + 0.5, c.y + 0.5); game.particles.burst(sx, sy, { n: 24, color: C.amber, speed: 220, life: 0.7, gravity: 0 }); game.floaters.add("+100 CORE", sx, sy - 16, C.amber, 18);
       if (s.got === 3) { game.setMessage("All cores collected. The exit is unlocked. Get out!"); Sound.tone({ f: 523, f2: 1046, dur: 0.4, type: "triangle", vol: 0.12 }); }
     }
@@ -148,7 +150,7 @@
       const bonus = 300 + s.floor * 50 + Math.max(0, Math.round(120 - s.floorT) * 2);
       s.score += bonus; Sound.win(); game.floaters.add(`FLOOR CLEAR +${bonus}`, W / 2, H / 2 - 40, C.ok, 26); game.shake(4);
       if ((s.pings || 0) <= 3) game.trophy("sl-quiet");
-      s.floor++; game.trophy("sl-floor"); if (s.floor >= 5) game.trophy("sl-5"); if (s.floor >= 3 && window.Arcade.level() === 4) game.trophy("sl-extreme"); newFloor();
+      s.floor++; if (s.low && s.floor >= 3) game.trophy("sl-mode"); game.trophy("sl-floor"); if (s.floor >= 5) game.trophy("sl-5"); if (s.floor >= 3 && window.Arcade.level() === 4) game.trophy("sl-extreme"); newFloor();
     }
     game.setHud("score", s.score.toLocaleString());
   };
@@ -236,6 +238,10 @@
     game.particles.draw(ctx); game.floaters.draw(ctx);
     // vignette
     const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.7); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.6)"); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    if (s.low) { // ping battery
+      ctx.fillStyle = "rgba(7,10,14,.8)"; roundRect(ctx, 14, 14, 66 + Math.max(4, s.charge) * 16, 30, 9); ctx.fill(); ctx.font = '600 12px "JetBrains Mono", monospace'; ctx.textAlign = "left"; ctx.fillStyle = s.charge ? C.muted : C.danger; ctx.fillText("PINGS", 24, 34);
+      for (let i = 0; i < Math.max(4, s.charge); i++) { ctx.fillStyle = i < s.charge ? C.surge : "#1a2431"; roundRect(ctx, 72 + i * 16, 21, 11, 16, 3); ctx.fill(); }
+    }
   };
 
   /* ---------------- Input ---------------- */

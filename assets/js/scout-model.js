@@ -120,6 +120,21 @@
     }).sort((a, b) => Math.round(b.avg * 100) - Math.round(a.avg * 100) || b.mean - a.mean); // within a percent counts as a tie: then the stronger alliance
   }
 
-  const ScoutModel = { rng, consistency, swing, alliance, winChance, project, draft, firstPicks };
+  /** One team's day at an event. now: a time in ms.
+      state: "before" (hasn't started), "waiting" (no schedule yet), "next" (a match is coming), "done" (all played), "over" (the event has ended). */
+  function day(ev, team, now) {
+    const mine = ev.matches.filter((m) => m.red.includes(team) || m.blue.includes(team)), played = mine.filter((m) => m.rs != null && m.bs != null), left = mine.filter((m) => !(m.rs != null && m.bs != null));
+    const at = (d, h) => new Date(`${d}T${h}`).getTime(), start = ev.start ? at(ev.start, "00:00:00") : null, end = ev.end || ev.start ? at(ev.end || ev.start, "23:59:59") : null, over = end != null && now > end;
+    const state = over ? "over" : left.length ? "next" : mine.length ? "done" : start != null && now < start ? "before" : "waiting";
+    const result = (m) => { const us = m.red.includes(team) ? m.rs : m.bs, them = m.red.includes(team) ? m.bs : m.rs; return { us, them, r: us > them ? "W" : us < them ? "L" : "T" }; };
+    const gap = (m) => { const i = left.indexOf(m), a = i > 0 ? left[i - 1].time : null; return a && m.time ? Math.round((new Date(m.time) - new Date(a)) / 60000) : null; };
+    return { state, days: start != null ? Math.ceil((start - now) / 864e5) : null, next: over ? null : left[0] || null, later: over ? [] : left.slice(1).map((m) => ({ m, gap: gap(m) })), played: played.map((m) => ({ m, ...result(m) })), total: mine.length };
+  }
+  /** Minutes until a match, in words. */
+  function until(time, now) {
+    const n = Math.round((new Date(time) - now) / 60000); if (n <= -90) return "should have been played"; if (n <= 0) return "scheduled for now"; if (n < 60) return `in ${n} minute${n === 1 ? "" : "s"}`;
+    if (n < 1440) { const h = Math.floor(n / 60), m = n % 60; return `in ${h} h${m ? ` ${m} min` : ""}`; } const d = Math.round(n / 1440); return `in ${d} day${d === 1 ? "" : "s"}`;
+  }
+  const ScoutModel = { day, until, rng, consistency, swing, alliance, winChance, project, draft, firstPicks };
   if (typeof module === "object" && module.exports) module.exports = ScoutModel; else root.ScoutModel = ScoutModel;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -66,7 +66,7 @@
   /* ================================================================ Read-only code view */
   function codeView(code, { clickable = false } = {}) {
     const lines = code.split("\n");
-    return `<div class="cl-view${clickable ? " clickable" : ""}" role="${clickable ? "listbox" : "presentation"}"${clickable ? ' aria-label="Click the line with the problem"' : ""}>${lines.map((l, i) => {
+    return `<div class="cl-view${clickable ? " clickable" : ""}" ${clickable ? 'role="listbox" aria-label="Click the line with the problem"' : 'role="group" aria-label="Code" tabindex="0"'}>${lines.map((l, i) => {
       const inner = `<span class="ln" aria-hidden="true">${i + 1}</span><span class="lc">${highlight(l) || " "}</span>`;
       return clickable && l.trim() ? `<button type="button" class="cl-line" role="option" data-line="${i + 1}" aria-label="Line ${i + 1}: ${esc(l.trim())}">${inner}</button>` : `<div class="cl-line">${inner}</div>`;
     }).join("")}</div>`;

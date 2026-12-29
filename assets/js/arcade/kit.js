@@ -324,7 +324,7 @@
     return "#" + f(parseInt(m[1], 16)) + f(parseInt(m[2], 16)) + f(parseInt(m[3], 16));
   }
   function roundRect(ctx, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    r = Math.max(0, Math.min(r, w / 2, h / 2)); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
 
   /** Full screen, with a fallback that fills the window where real full screen isn't allowed (iPhone, embedded browsers). */
@@ -376,7 +376,8 @@
       this.stage.style.marginInline = "auto";
       this.shakeAmt = 0; this.time = 0; this.running = false; this.paused = false; this.acc = 0; this.last = 0;
       this.keys = new Set(); this.particles = new Particles(); this.floaters = new Floaters();
-      this._resize = this._resize.bind(this); this._frame = this._frame.bind(this);
+      this._resize = this._resize.bind(this); window.Arcade.current = this; // for the browser tests
+      this._frame = this._frame.bind(this);
       new ResizeObserver(this._resize).observe(this.stage); this._resize();
       this._wireHud(); this._wireKeys();
       document.addEventListener("visibilitychange", () => { if (document.hidden) { Sound.stopLoops(); if (this.running && !this.paused && this.pausable !== false) this.pause(); } });
@@ -396,6 +397,7 @@
       });
       addEventListener("gamepadconnected",(e) => { if (!this._padToast) { this._padToast = 1; window.SS?.toast?.(`Controller connected. ${this.padHelp || "D-pad or left stick moves, A is the main button, Start pauses."}`); } });
       setTimeout(() => window.ArcadeOnline?.attach(this));
+      if (window.IntersectionObserver) new IntersectionObserver((l) => { this._offscreen = !l[l.length - 1].isIntersecting; }).observe(this.stage);
       requestAnimationFrame(this._frame);
     }
     /** Reads the first connected gamepad and turns its buttons into key presses for the game. */
@@ -483,6 +485,9 @@
     _frame(t) {
       requestAnimationFrame(this._frame);
       this._pollPad();
+      // Behind a menu or a pause card nothing needs 60 pictures a second, and a game scrolled out of
+      // sight needs none. This keeps phones cool and saves their battery.
+      const live = this.running && !this.paused; if (!live && this.last && (this._offscreen || (this.overlayOpen() && t - this.last < 45))) return;
       const dt =Math.min(0.05, (t - (this.last || t)) / 1000); this.last = t;
       if (this.running && !this.paused) {
         this.acc += dt; const step = 1 / 120;
@@ -510,8 +515,9 @@
         ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Settings.contrast ? 0.35 : 0.55;
         ctx.imageSmoothingEnabled = true; ctx.drawImage(b, 0, 0, W, H);
         // Watch frame time: switch bloom off on devices that can't keep up
-        this._ft = (this._ft ?? 1 / 60) * 0.95 + dt * 0.05;
-        if (dt > 0 && this._ft > 1 / 34 && performance.now() - (this._t0 ??= performance.now()) > 4000) this._slow = true;
+        const live = this.running && !this.paused; // menus are drawn slowly on purpose
+        if (live) this._ft = (this._ft ?? 1 / 60) * 0.95 + dt * 0.05;
+        if (dt > 0 && live && this._ft > 1 / 34 && performance.now() - (this._t0 ??= performance.now()) > 4000) this._slow = true;
       }
       // Vignette (cached per canvas size)
       if (!Settings.contrast) {
@@ -538,6 +544,7 @@
       if (btn && onPrimary) { btn.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); onPrimary(); }); if (focus) setTimeout(() => btn.focus({ preventScroll: true }), 50); }
       if (isMenu) { this._menu = [html, { onPrimary, primarySelector }]; this._wireMenu(); this._addOnline(); }
       else if (!online) this._addMenuBtn(html);
+      if (this.modeName && $(".big-score", this.overlay)) $(".kicker", this.overlay)?.append(` · ${this.modeName}`);
       this._addShare(); this._addGap();
       const stars = (html.match(/class="stars"[\s\S]*?<\/div>/)?.[0].match(/class="on"/g) || []).length;
       for (let i = 0; i < stars; i++) setTimeout(() => Sound.star(i), 260 + i * 200);
@@ -582,7 +589,7 @@
       if (!big || !actions || $("[data-share]", this.overlay)) return;
       const title = document.querySelector(".game-title h1")?.textContent?.trim() || document.title.split(" · ")[0];
       const pageUrl = location.href.split(/[?#]/)[0];
-      const text = `I scored ${big.textContent.trim()} in ${title} on the Steel Surge Arcade (${levelName()}). Can you beat it?`;
+      const text = `I scored ${big.textContent.trim()} in ${title}${this.modeName ? ` (${this.modeName})` : ""} on the Steel Surge Arcade (${levelName()}). Can you beat it?`;
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn"; btn.dataset.share = ""; btn.textContent = "Share score";
       btn.addEventListener("click", async (e) => {
         e.stopPropagation(); Sound.blip();
@@ -604,14 +611,15 @@
       const SS = window.SS || {}, earned = store.get("ss-trophies", {}), list = (SS.TROPHIES || []).filter((t) => t.group === this.id);
       const got = list.filter((t) => earned[t.id]).length, plays = store.get("ss-arcade-plays", {})[this.id] || 0, best = this.best(), next = list.find((t) => !earned[t.id] && !t.hidden);
       const cup = (tier) => (SS.trophyCup ? SS.trophyCup(tier, 22) : "");
-      const lv = level(), wk = window.SS?.weekly?.(); const lastRun = store.get("ss-arcade-last", {})[this.id]?.label;
+      const lv = level(), wk = window.SS?.weekly?.(); const lastRun = store.get("ss-arcade-last", {})[this.bestKey]?.label;
       const wkSec = wk && wk.id === this.id ? `<section class="menu-sec menu-weekly${wk.done ? " done" : ""}"><h3>Weekly challenge</h3><p data-weekly>${wk.done ? "Completed this week. Nice work!" : `${wk.text(lv)} in one run on ${LEVELS[lv].label}.`}</p></section>` : "";
-      return `${wkSec}
+      const ways = this.modes ? `<section class="menu-sec menu-ways"><h3>Ways to play</h3><div role="radiogroup" aria-label="Ways to play">${this.modes.map(([m, name, text]) => `<button type="button" role="radio" aria-checked="${m === this.mode}" data-mode-pick="${m}"><b>${name}</b><small>${text}</small></button>`).join("")}</div></section>` : "";
+      return `${wkSec}${ways}
         <section class="menu-sec"><h3>Difficulty</h3>
           <div class="menu-diff" role="radiogroup" aria-label="Difficulty">${LEVELS.map((l, i) => `<button type="button" role="radio" aria-checked="${i === lv}" data-level="${l.key}" class="lv-${i}">${l.label}</button>`).join("")}</div>
           <p class="menu-note">${this.difficultyNote || "Higher levels are faster and less forgiving."}</p></section>
-        <section class="menu-sec"><h3>Your record</h3>
-          ${plays || best ? `<div class="menu-record"><div><span>Best</span><b>${best ? best.label : "—"}</b></div>${lastRun ? `<div><span>Last run</span><b>${lastRun}</b></div>` : ""}<div><span>Plays</span><b>${plays.toLocaleString()}</b></div></div>` : '<p class="menu-note">Your best score shows up here after your first game.</p>'}</section>
+        <section class="menu-sec" data-record><h3>Your record</h3>
+          ${plays || best ? `<div class="menu-record"><div><span>Best${this.modeName ? ` · ${this.modeName}` : ""}</span><b>${best ? best.label : "—"}</b></div>${lastRun ? `<div><span>Last run</span><b>${lastRun}</b></div>` : ""}<div><span>Plays</span><b>${plays.toLocaleString()}</b></div></div>` : `<p class="menu-note">Your best ${this.modeName ? `${this.modeName} ` : ""}score shows up here after your first game.</p>`}</section>
         ${list.length ? `<details class="menu-sec menu-tro"><summary><span class="menu-tro-h"><b>Trophies</b> ${got} of ${list.length}</span><span class="menu-bar" aria-hidden="true"><i style="width:${(got / list.length) * 100}%"></i></span><span class="menu-next">${next ? `Next: ${next.desc}` : got === list.length ? "You have them all!" : "Only hidden ones left."}</span></summary><ul class="menu-trophies">${list.map((t) => {
           const have = !!earned[t.id], secret = t.hidden && !have;
           return `<li class="${have ? "have" : ""}">${cup(t.tier)}<span><b>${secret ? "Hidden trophy" : t.name}</b><small>${secret ? "Keep playing to find it." : t.desc}</small></span></li>`; }).join("")}</ul></details>` : ""}
@@ -624,6 +632,11 @@
         this._syncBadge?.(); this.onDifficulty?.();
         const wk = window.SS?.weekly?.(), wp = o.querySelector("[data-weekly]"); if (wk && wp && !wk.done) wp.textContent = `${wk.text(level())} in one run on ${levelName()}.`;
         o.querySelectorAll(".menu-diff [data-level]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+      }));
+      o.querySelectorAll("[data-mode-pick]").forEach((b) => b.addEventListener("click", (e) => {
+        e.stopPropagation(); this.mode = b.dataset.modePick; Sound.blip();
+        const t = document.createElement("template"); t.innerHTML = this._menuSide(); const old = o.querySelector("[data-record]"), now = t.content.querySelector("[data-record]"); if (old && now) old.replaceWith(now);
+        o.querySelectorAll("[data-mode-pick]").forEach((x) => x.setAttribute("aria-checked", String(x === b))); this._fitOverlay();
       }));
       o.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => this._fitOverlay()));
       o.querySelector("[data-menu-settings]")?.addEventListener("click", (e) => { e.stopPropagation(); this.openSettings(); });
@@ -648,17 +661,29 @@
     }
     start() {
       if (!this.running) { this._passed = false; const p = store.get("ss-arcade-plays", {}); p[this.id] = (p[this.id] || 0) + 1; store.set("ss-arcade-plays", p); if (!this.puzzle) setTimeout(() => Sound.go(), 60); }
+      if (!this.running) this._toView();
       this.running = true; this.paused = false; this.hideOverlay(); this._setPauseBtn(); window.SS?.track?.("play", this.id);
     }
+    /** The menu can be much taller than the game (phones), so starting from further down would leave the game off the screen. Scrolls it back. */
+    _toView() {
+      const hud = $(".hud", this.root), fix = () => {
+        const st = this.stage.getBoundingClientRect(); let top = st.top; if (top >= 70) return;
+        const h = hud?.getBoundingClientRect().top ?? top; if (st.bottom - h < innerHeight - 90) top = h; // show the score boxes too when they fit
+        scrollBy({ top: top - 84, behavior: "instant" });
+      };
+      this._view?.abort(); const ctl = (this._view = new AbortController()), stop = () => ctl.abort(), opt = { signal: ctl.signal, passive: true };
+      // Check again once the menu has faded out and any gliding scroll has stopped, unless the player scrolls.
+      fix(); addEventListener("scrollend", fix, opt); addEventListener("wheel", stop, opt); addEventListener("touchmove", stop, opt);
+      const again = (n) => setTimeout(() => requestAnimationFrame(() => { if (ctl.signal.aborted) return; fix(); if (n) again(n - 1); else stop(); }), 260); again(2);
+    }
     /** Awards a site trophy (see assets/js/trophies.js). */
-    trophy(id) { window.SS?.trophy?.(id); }
+    trophy(id) { if (this.mode === "classic" || id.endsWith("-mode")) window.SS?.trophy?.(id); }
     stop() { this.running = false; this._setPauseBtn(); Sound.stopLoops(); }
     /* ---- Puzzle race (online matches in puzzle games): everyone gets the same puzzles, in the same order,
        and each one solved is worth 100 points plus up to 50 for speed and whatever bonus the game adds. ---- */
     /** Starts a race. seed comes from the room, so random puzzles come out the same on every screen. */
     startRace(seed) {
-      let s = (seed >>> 0) || 1; const rng = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-      this.race = { pts: 0, n: 0, rng, t0: performance.now() };
+      this.race = { pts: 0, n: 0, rng: seeded(seed), t0: performance.now() };
     }
     /** Call when a new puzzle appears, so the speed bonus counts from there. */
     racePuzzle() { if (this.race) this.race.t0 = performance.now(); }
@@ -710,16 +735,41 @@
       }));
     }
 
-    best() { return store.get(`ss-arcade-${this.id}`, null); }
+    /* ---- Ways to play: a game can offer more than its classic rules. Set game.modes = [[id, name, what it is], ...] right after
+       new Game(), with "classic" first. game.mode is the one picked. Each mode keeps its own best score.
+       Online matches and the weekly challenge always use classic, and classic trophies only count there (a mode's own end in -mode). ---- */
+    get mode() { if (!this.modes || this.online?.active?.()) return "classic"; const m = store.get("ss-arcade-modes", {})[this.id]; return this.modes.some((x) => x[0] === m) ? m : "classic"; }
+    set mode(m) { const all = store.get("ss-arcade-modes", {}); all[this.id] = m; store.set("ss-arcade-modes", all); this.setHudBest(this.best()?.label ?? "—"); }
+    get modeName() { return this.mode === "classic" ? "" : this.modes.find((x) => x[0] === this.mode)[1]; }
+    get bestKey() { return this.id + (this.mode === "classic" ? "" : `--${this.mode}`); }
+    /** The clock for timed modes, drawn at the top of the game. */
+    drawClock(ctx, left, x, y = 18) {
+      const low = left <= 10, t = Math.max(0, Math.ceil(left));
+      ctx.save(); ctx.fillStyle = "rgba(7,10,14,.8)"; roundRect(ctx, x - 52, y, 104, 40, 12); ctx.fill(); ctx.strokeStyle = low ? COLORS.danger : COLORS.line; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = '700 22px "JetBrains Mono", monospace'; ctx.textAlign = "center"; ctx.fillStyle = low ? COLORS.danger : COLORS.text; ctx.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`, x, y + 28); ctx.restore();
+    }
+    /** Takes dt off a timed mode's clock (s.left), with a tick for each of the last five seconds. True when time is up. */
+    runClock(s, dt) { const a = Math.ceil(s.left); s.left -= dt; if (Math.ceil(s.left) !== a && s.left > 0 && s.left < 5) Sound.tick(); return s.left <= 0; }
+
+    /* ---- Daily puzzle: the same board for everyone each day, with a streak. ---- */
+    dailySeed() { let h = 2166136261; for (const c of `${this.id} ${dayKey(0)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+    daily() { const d = store.get("ss-arcade-daily", {})[this.id] || {}, done = d.last === dayKey(0); return { done, streak: done || d.last === dayKey(-1) ? d.streak || 0 : 0, days: d.days || 0 }; }
+    dailyDone() {
+      const now = this.daily(); if (now.done) return now;
+      const all = store.get("ss-arcade-daily", {}); all[this.id] = { last: dayKey(0), streak: now.streak + 1, days: now.days + 1 }; store.set("ss-arcade-daily", all);
+      if (now.streak + 1 >= 3) this.trophy("daily-3"); return this.daily();
+    }
+
+    best() { return store.get(`ss-arcade-${this.bestKey}`, null); }
     /** Saves if better. `better(a,b)` returns true when a beats b. Returns true on new record. */
     submitBest(value, label, better = (a, b) => a > b) {
       this.online?.best(value);
-      try { window.SS?.weeklySubmit?.(this.id, value, level()); } catch {}
-      const last = store.get("ss-arcade-last", {}); last[this.id] = { label, at: Date.now() }; store.set("ss-arcade-last", last);
+      if (this.mode === "classic") try { window.SS?.weeklySubmit?.(this.id, value, level()); } catch {}
+      const last = store.get("ss-arcade-last", {}); last[this.bestKey] = { label, at: Date.now() }; store.set("ss-arcade-last", last);
       if (!(value > 0)) return false; // a score of 0 isn't a personal best
       const prev = this.best();
       if (!prev || better(value, prev.value)) {
-        store.set(`ss-arcade-${this.id}`, { value, label, at: Date.now() }); this.setHudBest(label);
+        store.set(`ss-arcade-${this.bestKey}`, { value, label, at: Date.now() }); this.setHudBest(label);
         Sound._recordUntil = performance.now() + 2500; setTimeout(() => Sound.record(), 700); // fanfare instead of the game-over sting
         return true;
       }
@@ -740,6 +790,11 @@
     }
   }
 
+  /** Random numbers that come out the same every time for the same seed. */
+  function seeded(seed) { let s = (seed >>> 0) || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  /** A day as YYYY-MM-DD in local time. 0 is today, -1 is yesterday. */
+  function dayKey(off) { const d = new Date(); d.setDate(d.getDate() + off); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
   /* ---------------- Touch helpers ---------------- */
   function onSwipe(el, cb, { min = 24 } = {}) {
     let sx = 0, sy = 0, id = null;
@@ -752,5 +807,5 @@
     });
   }
 
-  window.Arcade = { Game, Sound, Particles, Floaters, COLORS, drawBot, roundRect, shade, clamp, lerp, ease, rand, store, onSwipe, reducedMotion, Settings, diff, level, levelName, pick, LEVELS };
+  window.Arcade = { Game, Sound, Particles, Floaters, COLORS, drawBot, roundRect, shade, clamp, lerp, ease, rand, store, onSwipe, reducedMotion, Settings, diff, level, levelName, pick, LEVELS, seeded };
 })();

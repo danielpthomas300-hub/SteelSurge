@@ -15,7 +15,7 @@
      logo's power ring. Colors follow the site's accent (Appearance). Move the mouse for sparks;
      click for a shockwave. */
   function heroCanvas(canvas) {
-    const ctx = canvas.getContext("2d"), hero = canvas.parentElement;
+    const hero = canvas.parentElement; let ctx = canvas.getContext("2d");
     let w = 0, h = 0, dpr = 1, raf = 0, visible = true, C = null, last = performance.now(), time = 0;
     let fx = 0, fy = 0, fr = 0, hy = 0, sparks = [], pulses = [], bolts = [], ripples = [], nextBolt = 2, nextPulse = 0.4;
     const hexRgb = (hex) => { const m = /^#?([\da-f]{6})$/i.exec(String(hex).trim()); if (!m) return [59, 168, 255]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -25,13 +25,22 @@
       C = { surge: hexRgb(g("--surge")), surge2: hexRgb(g("--surge-2")), amber: hexRgb(g("--amber")), light: document.documentElement.dataset.theme === "light" };
     };
     const layout = () => {
-      dpr = Math.min(2, devicePixelRatio || 1);
+      dpr = Math.min(innerWidth < 700 ? 1.5 : 2, devicePixelRatio || 1); bg = null;
       w = canvas.clientWidth; h = canvas.clientHeight;
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const em = hero.querySelector(".hero-emblem"), r = canvas.getBoundingClientRect();
       if (em && getComputedStyle(em).position === "absolute") { const e = em.getBoundingClientRect(); fx = e.left - r.left + e.width / 2; fy = e.top - r.top + e.height / 2; fr = e.width * 0.5; hy = Math.min(h - 90, fy + fr * 0.8); }
       else { fx = w * 0.5; fy = h * 0.2; fr = 0; hy = h * 0.6; }
     };
+    // The glow and the lanes only change with the size or theme, so they're drawn once and reused
+    let bg = null;
+    function drawBackdrop() {
+      if (!bg) {
+        bg = document.createElement("canvas"); bg.width = canvas.width; bg.height = canvas.height;
+        const main = ctx; ctx = bg.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawGlow(); drawLanes(); ctx = main;
+      }
+      if (bg.width && bg.height) ctx.drawImage(bg, 0, 0, w, h);
+    }
     const z2y = (z) => hy + (h - hy) / (1 + z * 0.55);        // depth → screen y (z = 0 at the bottom edge)
     const LANES = 16, laneX = (i, y) => fx + (i * (w / LANES) * 1.35) * ((y - hy) / (h - hy));
     const intensity = () => (document.documentElement.classList.contains("overdrive") ? 2.4 : 1);
@@ -43,14 +52,21 @@
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       if (fr) { g = ctx.createRadialGradient(fx, fy, fr * 0.4, fx, fy, fr * 1.25); g.addColorStop(0, rgba(C.surge2, C.light ? 0.10 : 0.16)); g.addColorStop(1, rgba(C.surge2, 0)); ctx.fillStyle = g; ctx.fillRect(fx - fr * 1.3, fy - fr * 1.3, fr * 2.6, fr * 2.6); }
     }
-    function drawFloor() {
-      const base = C.light ? 0.42 : 0.62;
+    const floorBase = () => (C.light ? 0.42 : 0.62);
+    function drawLanes() {
+      const base = floorBase();
       ctx.lineWidth = 1;
       // Lanes running into the distance
       for (let i = -LANES; i <= LANES; i++) {
         const g = ctx.createLinearGradient(0, hy, 0, h); g.addColorStop(0, rgba(C.surge, 0)); g.addColorStop(1, rgba(C.surge, base * (i % 3 === 0 ? 1 : 0.55)));
         ctx.strokeStyle = g; ctx.beginPath(); ctx.moveTo(fx, hy); ctx.lineTo(laneX(i, h), h); ctx.stroke();
       }
+      // Horizon line
+      const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, rgba(C.surge, 0)); g.addColorStop(fx / w, rgba(C.surge2, C.light ? 0.55 : 0.8)); g.addColorStop(1, rgba(C.surge, 0));
+      ctx.strokeStyle = g; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(w, hy); ctx.stroke();
+    }
+    function drawFloor() {
+      const base = floorBase(); ctx.lineWidth = 1;
       // Tile seams rolling toward the viewer
       const off = (time * 0.42) % 1;
       for (let k = 0; k < 22; k++) {
@@ -58,9 +74,6 @@
         ctx.strokeStyle = rgba(C.surge, base * (k % 3 === 0 ? 1.15 : 0.7) / (1 + z * 0.22));
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       }
-      // Horizon line
-      const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, rgba(C.surge, 0)); g.addColorStop(fx / w, rgba(C.surge2, C.light ? 0.55 : 0.8)); g.addColorStop(1, rgba(C.surge, 0));
-      ctx.strokeStyle = g; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(w, hy); ctx.stroke();
     }
     function spawnPulse() { pulses.push({ lane: Math.round((Math.random() * 2 - 1) * LANES * 0.8), p: 0, speed: 0.22 + Math.random() * 0.2, amber: Math.random() < 0.15 }); }
     function drawPulses(dt) {
@@ -121,23 +134,24 @@
     const calm = () => document.documentElement.classList.contains("a11y-calm");
     function frame(now) {
       if (calm()) { staticFrame(); return; } // visitor turned on "reduce motion"
+      if (visible) raf = requestAnimationFrame(frame);
+      if (now - last < 30) return; // about 30 pictures a second: looks the same here, and uses half the battery
       const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
       const k = intensity();
       ctx.clearRect(0, 0, w, h);
-      drawGlow(); drawFloor();
+      drawBackdrop(); drawFloor();
       if ((nextPulse -= dt * k) <= 0) { spawnPulse(); nextPulse = 0.35 + Math.random() * 0.7; }
       drawPulses(dt);
       if (sparks.length < (w < 700 ? 22 : 48) * k && Math.random() < 0.5) spawnSpark();
       drawSparks(dt); drawRipples(dt);
       if ((nextBolt -= dt * k) <= 0) { spawnBolt(); if (Math.random() < 0.4) spawnBolt(); nextBolt = 2.2 + Math.random() * 3.5; }
       drawBolts(dt);
-      if (visible) raf = requestAnimationFrame(frame);
     }
     readColors(); layout();
     const relayout = () => { layout(); if (reducedMotion || document.documentElement.classList.contains("a11y-calm")) staticFrame(); };
     addEventListener("resize", relayout);
-    addEventListener("ss:theme", () => requestAnimationFrame(() => { readColors(); if (reducedMotion) staticFrame(); }));
-    function staticFrame() { ctx.clearRect(0, 0, w, h); drawGlow(); drawFloor(); }
+    addEventListener("ss:theme", () => requestAnimationFrame(() => { readColors(); bg = null; if (reducedMotion) staticFrame(); }));
+    function staticFrame() { ctx.clearRect(0, 0, w, h); drawBackdrop(); drawFloor(); }
     if (reducedMotion) { staticFrame(); return; }
     // Logo tilt and sparks follow the pointer; a click sends a shockwave
     const stage = hero.querySelector(".emblem-stage");
@@ -156,8 +170,9 @@
     });
     const resume = () => { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); };
     addEventListener("ss:a11y", () => { if (!calm() && visible) resume(); });
-    new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) resume(); }).observe(canvas);
-    document.addEventListener("visibilitychange", () => { visible = !document.hidden; if (visible) resume(); });
+    let onScreen = true; const see = () => { visible = onScreen && !document.hidden; if (visible) resume(); };
+    new IntersectionObserver((l) => { onScreen = l[l.length - 1].isIntersecting; see(); }).observe(canvas);
+    document.addEventListener("visibilitychange", see);
     // The logo settles in after its entrance animation, so measure again once it has
     setTimeout(relayout, 1000);
     for (let i = 0; i < 30; i++) { spawnSpark(); sparks[sparks.length - 1].life = Math.random() * 2; }
