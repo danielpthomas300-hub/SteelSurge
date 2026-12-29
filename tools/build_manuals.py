@@ -62,6 +62,9 @@ def pages_of(pdf):
     txt = subprocess.run(["pdftotext", "-enc", "UTF-8", pdf, "-"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
     # Some versions of pdftotext (GitHub's, for one) put a heading's number and name on separate lines: "10.6.1", "", "YELLOW and RED CARDS"
     txt = re.sub(r"(?m)^(\f?\d{1,2}(?:\.\d{1,2}){1,3}|\f\d{1,2})[ \t]*\r?\n(?:[ \t]*\r?\n)?(?=[A-Z][^.\n]{2,80}$)", r"\1 ", txt)
+    # It can also put the end of a table between them: "6.3.3", "", "A. evidence of...", "B. lessons...", "", "Connect Award".
+    # Move the number down to the next short line that stands alone, but never past another numbered line or page
+    txt = re.sub(r"(?m)^(\d{1,2}(?:\.\d{1,2}){1,3})[ \t]*\n\s*?\n(A\. (?:(?!\d{1,2}\.\d)[^\n\f]*\n){1,14}?\n)(?=[A-Z](?!\. )[^.,:;\n\f]{2,80}\n[ \t]*\n)", r"\2\1 ", txt.replace("\r\n", "\n"))
     pages = [[clean(l) for l in p.split("\n")] for p in txt.split("\f")]
     # Running headers/footers repeat on many pages: drop any line (digits ignored) seen on a quarter of them
     norm = lambda l: re.sub(r"\d+", "#", l)
