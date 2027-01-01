@@ -8,9 +8,9 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const MJ = window.MiniJava, SIM = window.RobotSim, DATA = window.CODELAB, TEACH = window.CODELAB_LESSONS;
+  const MJ = window.MiniJava, SIM = window.RobotSim, DATA = window.CODELAB, TEACH = window.CODELAB_LESSONS, EXTRA = window.CODELAB_EXTRAS;
   const host = document.getElementById("codelab");
-  if (!host || !MJ || !SIM || !DATA || !TEACH) return;
+  if (!host || !MJ || !SIM || !DATA || !TEACH || !EXTRA) return;
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1042,7 +1042,7 @@
   /** One numbered step of a lesson: words, a picture, code with notes, and a tip. */
   function lessonPart(p, i) {
     const lines = ([a, b]) => (a === b ? `Line ${a}` : `Lines ${a}–${b}`);
-    return `<section class="cl-part"><h3><span class="cl-part-n" aria-hidden="true">${i + 1}</span>${esc(p.h)}</h3>
+    return `<section class="cl-part" data-part="${i}"><h3 tabindex="-1"><span class="cl-part-n" aria-hidden="true">${i + 1}</span>${esc(p.h)}</h3>
       <div class="cl-lesson-body">${p.p}</div>
       ${p.fig ? `<figure class="cl-fig">${TEACH.figures[p.fig]}</figure>` : ""}
       ${p.code ? `<div class="cl-explain">${codeView(p.code)}${p.notes ? `<ol class="cl-notes" aria-label="What each part does">${p.notes.map((n) => `<li><button type="button" aria-pressed="false" data-from="${n[0]}" data-to="${n[1]}"><b>${lines(n)}</b><span>${n[2]}</span></button></li>`).join("")}</ol>` : ""}</div>` : ""}
@@ -1057,7 +1057,9 @@
     return `${bits.length ? `The robot ended up ${bits.join(" and ")}` : ""}${turned}${bits.length || turned ? "." : "The robot didn't move."}`;
   }
   const miniField = (r) => `<svg class="cl-mini" viewBox="0 0 144 144" role="img" aria-label="${esc(whereItWent(r))}">${[24, 48, 72, 96, 120].map((v) => `<path class="grid" d="M${v} 0V144M0 ${v}H144"/>`).join("")}<rect class="wall" x="1" y="1" width="142" height="142" rx="2"/><rect class="ghost" x="-9" y="-9" width="18" height="18" rx="3" transform="translate(${r.start.x} ${144 - r.start.y})"/><polyline class="path" points=""/><g class="bot"><rect x="-9" y="-9" width="18" height="18" rx="3"/><path d="M-4 -3 0 -8 4 -3Z"/></g></svg>`;
-  let replay = 0;
+  let replay = 0, onNet = null, watch = null, allSaved = false;
+  for (const e of ["online", "offline"]) addEventListener(e, () => { document.documentElement.classList.toggle("is-offline", !navigator.onLine); onNet?.(); });
+  document.documentElement.classList.toggle("is-offline", !navigator.onLine);
   /** Plays a finished run back in the small field and the Driver Station screen, at up to 4 seconds. */
   function playBack(box, r) {
     cancelAnimationFrame(replay);
@@ -1073,7 +1075,8 @@
 
   function renderLearn() {
     const P = panels.learn, L = DATA.LESSONS;
-    state.learnChecks ||= {}; state.learnTry ||= {}; state.learnQuiz ||= {};
+    state.learnChecks ||= {}; state.learnTry ||= {}; state.learnQuiz ||= {}; state.learnMiss ||= {}; state.learnOrder ||= {}; state.learnAt ||= {};
+    let reviewing = false, sideOpen = false;
     let cur = state.cur.learn && L.some((l) => l.id === state.cur.learn) ? state.cur.learn : (L.find((l) => !state.learn[l.id]) || L[0]).id;
     const practiceFor = (lid) => [
       ...DATA.DEBUG.filter((q) => DATA.TOPIC_LESSON[q.topic] === lid).map((q) => ["debug", q.id, `Debug: ${q.title}`]),
@@ -1084,54 +1087,71 @@
     /** A lesson is finished when its questions are answered, or when someone moves on with "Next lesson". */
     const finish = (id) => { if (finished(id)) return false; state.learn[id] = true; save(); updateProgress(); drawSide(); if (L.every((x) => finished(x.id))) trophy("cl-learn-all"); return true; };
     const list = () => { const t = trackOf(L.find((x) => x.id === cur)); return L.filter((x) => trackOf(x) === t); };
-    const go = (id) => { cur = id; draw(); const top = $(".cl-lesson", P); if (top.getBoundingClientRect().top < 0 || innerWidth < 900) top.scrollIntoView({ block: "start", behavior: "auto" }); };
+    const toTop = () => { const top = $(".cl-lesson", P); if (top.getBoundingClientRect().top < 0 || innerWidth < 900) top.scrollIntoView({ block: "start", behavior: "auto" }); };
+    const go = (id) => { cur = id; draw(); toTop(); };
     const nextIn = (track) => { const tl = L.filter((x) => trackOf(x) === track); return (tl.find((x) => !finished(x.id)) || tl[0]).id; };
     function drawSide() {
       const items = list(), track = trackOf(items[0]), tName = TRACKS.find((t) => t[0] === track)[1], groups = [...new Set(items.map((x) => x.group || ""))];
+      const now = L.find((x) => x.id === cur);
+      $(".cl-side", P).classList.toggle("open", sideOpen);
       $(".cl-side", P).innerHTML = `
+            <button type="button" class="cl-side-open" aria-expanded="${sideOpen}"><span><b>${reviewing ? "Mixed review" : `${items.indexOf(now) + 1}. ${esc(now.title)}`}</b><small>${tName}: ${items.filter((x) => finished(x.id)).length} of ${items.length} finished</small></span><i>${sideOpen ? "Close list" : "All lessons"}</i></button>
             <div class="cl-tracks" role="tablist" aria-label="Lesson tracks">${TRACKS.map(([id, name, ico]) => { const tl = L.filter((x) => trackOf(x) === id);
               return `<button type="button" role="tab" aria-selected="${id === track}" data-track="${id}">${ico}<span>${name}</span><small>${tl.filter((x) => finished(x.id)).length}/${tl.length}</small></button>`; }).join("")}</div>
             <div class="cl-side-head"><b>${tName} lessons</b><span>${items.filter((x) => finished(x.id)).length} of ${items.length} finished</span></div>
-            ${groups.map((g) => `${g ? `<p class="cl-group">${esc(g)}</p>` : ""}<ol class="cl-list">${items.filter((x) => (x.group || "") === g).map((x) => `<li><button type="button" data-l="${x.id}" class="${x.id === cur ? "on" : ""} ${finished(x.id) ? "done" : ""}" aria-current="${x.id === cur}"><span class="dot">${finished(x.id) ? ICON.check : items.indexOf(x) + 1}</span><span><b>${esc(x.title)}</b><small>${TEACH.minutes(TEACH.lessons[x.id])} min${finished(x.id) ? " · finished" : ""}</small></span></button></li>`).join("")}</ol>`).join("")}`;
+            ${groups.map((g) => `${g ? `<p class="cl-group">${esc(g)}</p>` : ""}<ol class="cl-list">${items.filter((x) => (x.group || "") === g).map((x) => `<li><button type="button" data-l="${x.id}" class="${x.id === cur && !reviewing ? "on" : ""} ${finished(x.id) ? "done" : ""}" aria-current="${x.id === cur && !reviewing}"><span class="dot">${finished(x.id) ? ICON.check : items.indexOf(x) + 1}</span><span><b>${esc(x.title)}</b><small>${TEACH.minutes(TEACH.lessons[x.id])} min${finished(x.id) ? " · finished" : ""}</small></span></button></li>`).join("")}</ol>`).join("")}`;
+      const fin = L.filter((x) => finished(x.id)).length;
+      $(".cl-side", P).insertAdjacentHTML("beforeend", `<button type="button" class="cl-review${reviewing ? " on" : ""}" data-review ${fin < 2 ? "disabled" : ""}>${ICON.reset}<span><b>Mixed review</b><small>${fin < 2 ? "Finish two lessons first" : "Five questions from your lessons"}</small></span></button>`);
+      $("[data-review]", P).addEventListener("click", review);
       // keep the lesson that's open in sight, without moving the page
-      const on = $(".cl-list .on", P), row = on.closest(".cl-list"), side = $(".cl-side", P), mid = (a, b, from, size) => a.getBoundingClientRect()[from] - b.getBoundingClientRect()[from] - (b[size] - a[size]) / 2;
+      const on = $(".cl-list .on", P); if (on) { const row = on.closest(".cl-list"), side = $(".cl-side", P), mid = (a, b, from, size) => a.getBoundingClientRect()[from] - b.getBoundingClientRect()[from] - (b[size] - a[size]) / 2;
       if (row.scrollWidth > row.clientWidth) row.scrollLeft += mid(on, row, "left", "offsetWidth");
-      if (side.scrollHeight > side.clientHeight) side.scrollTop += mid(on, side, "top", "offsetHeight");
-      $$("[data-track]", P).forEach((b) => b.addEventListener("click", () => go(nextIn(b.dataset.track))));
+      if (side.scrollHeight > side.clientHeight) side.scrollTop += mid(on, side, "top", "offsetHeight"); }
+      $(".cl-side-open", P).addEventListener("click", () => { sideOpen = !sideOpen; drawSide(); $(".cl-side-open", P).focus({ preventScroll: true }); });
+      $$("[data-track]", P).forEach((b) => b.addEventListener("click", () => { cur = nextIn(b.dataset.track); draw(true); }));
       $$("[data-l]", P).forEach((b) => b.addEventListener("click", () => go(b.dataset.l)));
     }
-    const draw = () => {
-      cancelAnimationFrame(replay);
+    const draw = (keepList = false) => {
+      cancelAnimationFrame(replay); watch?.disconnect(); reviewing = false; sideOpen = keepList;
       const l = L.find((x) => x.id === cur), t = TEACH.lessons[cur], items = list(), track = trackOf(l), li = items.indexOf(l);
       const tName = TRACKS.find((x) => x[0] === track)[1];
       state.cur.learn = cur; save();
       const pr = track === "code" ? practiceFor(l.id) : [], done = (lv, id) => (lv === "debug" ? state.debug[id]?.solved : lv === "write" ? state.drills[id]?.done : state.auto[id]?.done);
       const checks = state.learnChecks[l.id] || [], first = t.after && !finished(t.after) && L.find((x) => x.id === t.after);
-      const next = items[li + 1], nextTrack = TRACKS[(TRACKS.findIndex((x) => x[0] === track) + 1) % TRACKS.length], y = t.try;
-      P.innerHTML = `
+      const next = items[li + 1], nextTrack = TRACKS[(TRACKS.findIndex((x) => x[0] === track) + 1) % TRACKS.length], y = t.try, m = EXTRA.more[l.id], o = EXTRA.order[l.id];
+      const jumps = [...t.parts.map((p, i) => [`part${i}`, `${i + 1}. ${p.h}`]), ...(y ? [["try", "Try it", state.learnTry[l.id]?.done]] : []), ...(m ? [["more", "A harder one", state.learnTry[`${l.id}+`]?.done]] : []), ...(o ? [["order", "Put it in order", state.learnOrder[l.id]]] : []), ["quiz", "Check yourself", (state.learnQuiz[l.id] || []).length >= t.quiz.length]];
+      const left = !finished(l.id) && state.learnAt[l.id] > 0 && t.parts[state.learnAt[l.id]] ? state.learnAt[l.id] : 0;
+      const tryBox = (y) => `${y.about ? `<p class="cl-about">${y.about}</p>` : ""}<p class="cl-task"><b>Your task:</b> ${y.task}</p>
+              ${!y.full && (y.setup === "robot" || y.setup === "mecanum") ? `<p class="cl-about">The motors${y.setup === "robot" ? ", servo, and sensors" : ""} are already set up for you.</p>` : ""}
+              <div class="cl-ed-host"></div>
+              ${y.pads ? `<div class="cl-pads" role="group" aria-label="What the driver is holding"><span>The driver holds:</span>${y.pads.map(([n], i) => `<button type="button" aria-pressed="${!i}" data-pad="${i}">${esc(n)}</button>`).join("")}</div>` : ""}
+              <div class="cl-actions left"><button type="button" class="btn primary" data-run>${ICON.play} Run</button><button type="button" class="btn" data-hint aria-expanded="false">${ICON.bulb} Hint</button><button type="button" class="btn ghost" data-show>${ICON.eye} Show me</button><button type="button" class="btn ghost" data-reset>${ICON.reset} Start over</button></div>
+              <div class="cl-hint" hidden>${ICON.bulb}<p>${esc(y.hint)}</p></div>
+              <div class="cl-try-out" aria-live="polite"></div>`;
+      P.innerHTML = `<div class="cl-offline offline-card" hidden></div>
         <div class="cl-layout">
           <aside class="cl-side"></aside>
           <article class="cl-main cl-card cl-lesson">
             <header class="cl-q-head"><span class="cl-chip ${track}">${tName} · Lesson ${li + 1} of ${items.length}</span><span class="cl-count">About ${TEACH.minutes(t)} minutes</span></header>
             <h2 class="cl-title">${esc(l.title)}</h2>
             <div class="cl-goalbox"><h3>What you'll learn</h3><ul>${t.goals.map((g) => `<li>${ICON.check}<span>${g}</span></li>`).join("")}</ul>
-              ${first ? `<p>New here? <button type="button" class="cl-lesson-link" data-first="${first.id}">${ICON.book} Do this one first: ${esc(first.title)}</button></p>` : ""}</div>
+              ${first ? `<p>New here? <button type="button" class="cl-lesson-link" data-first="${first.id}">${ICON.book} Do this one first: ${esc(first.title)}</button></p>` : ""}
+              <details class="cl-words"><summary>Words to know</summary><dl>${EXTRA.words[l.id].map(([w, x]) => `<div><dt>${esc(w)}</dt><dd>${esc(x)}</dd></div>`).join("")}</dl></details></div>
+            <nav class="cl-jump" aria-label="In this lesson"><b>In this lesson</b><ol>${jumps.map(([to, n, d]) => `<li><button type="button" data-to="${to}" class="${d ? "done" : ""}"><span>${esc(n)}</span><small>${d ? "Done" : ""}</small></button></li>`).join("")}</ol>
+              ${left ? `<button type="button" class="btn sm primary" data-to="part${left}">Carry on at step ${left + 1} ${ICON.arrow}</button>` : ""}</nav>
             ${t.parts.map(lessonPart).join("")}
-            ${y ? `<section class="cl-try" aria-labelledby="cl-try-h"><h3 id="cl-try-h">${ICON.play} Try it</h3>
-              ${y.about ? `<p class="cl-about">${y.about}</p>` : ""}<p class="cl-task"><b>Your task:</b> ${y.task}</p>
-              ${y.setup === "robot" || y.setup === "mecanum" ? `<p class="cl-about">The motors${y.setup === "robot" ? ", servo, and sensors" : ""} are already set up for you.</p>` : ""}
-              <div class="cl-ed-host"></div>
-              ${y.pads ? `<div class="cl-pads" role="group" aria-label="What the driver is holding"><span>The driver holds:</span>${y.pads.map(([n], i) => `<button type="button" aria-pressed="${!i}" data-pad="${i}">${esc(n)}</button>`).join("")}</div>` : ""}
-              <div class="cl-actions left"><button type="button" class="btn primary" data-run>${ICON.play} Run</button><button type="button" class="btn" data-hint aria-expanded="false">${ICON.bulb} Hint</button><button type="button" class="btn ghost" data-show>${ICON.eye} Show me</button><button type="button" class="btn ghost" data-reset>${ICON.reset} Start over</button></div>
-              <div class="cl-hint" hidden>${ICON.bulb}<p>${esc(y.hint)}</p></div>
-              <div class="cl-try-out" aria-live="polite"></div></section>` : ""}
+            ${y ? `<section class="cl-try" aria-labelledby="cl-try-h"><h3 id="cl-try-h" tabindex="-1">${ICON.play} Try it</h3>
+              ${tryBox(y)}</section>` : ""}
+            ${m ? `<details class="cl-more"><summary>${ICON.robot}<span><b>Ready for a harder one?</b><small>A second program. This time you write more of it yourself.</small></span></summary><div class="cl-more-in"></div></details>` : ""}
+            ${o ? `<section class="cl-order"><h3 tabindex="-1">Put it in order</h3><p class="cl-task">${esc(o.q)}</p><p class="cl-about">Tap what comes first, then what comes next.</p><ol></ol><div class="cl-pool" role="group" aria-label="Steps left"></div><p class="cl-why" aria-live="polite"></p><button type="button" class="btn sm" data-again hidden>${ICON.reset} Do it again</button></section>` : ""}
             ${t.checklist ? `<div class="cl-checklist"><h3>Do it for real</h3><ul>${t.checklist.map((c, i) => `<li><label><input type="checkbox" data-check="${i}" ${checks.includes(i) ? "checked" : ""}><span>${esc(c)}</span></label></li>`).join("")}</ul></div>` : ""}
             <section class="cl-slips"><h3>When it goes wrong</h3><dl>${t.slips.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl></section>
-            <section class="cl-quiz"><h3>Check yourself</h3><p class="cl-about" data-qhead></p><ol>${t.quiz.map(([q, opts], qi) => `<li data-q3="${qi}"><p id="cl-q-${qi}">${esc(q)}</p><div role="group" aria-labelledby="cl-q-${qi}">${opts.map((o, i) => `<button type="button" data-a="${i}">${esc(o)}</button>`).join("")}</div><p class="cl-why" aria-live="polite"></p></li>`).join("")}</ol></section>
+            <section class="cl-quiz"><h3 tabindex="-1">Check yourself</h3><p class="cl-about" data-qhead></p><ol>${t.quiz.map((q, qi) => question(q, qi)).join("")}</ol></section>
             <section class="cl-recap"><h3>The short version</h3><ul>${t.recap.map((r) => `<li>${r}</li>`).join("")}</ul></section>
             ${pr.length ? `<div class="cl-practice"><h3>Practice this</h3><div>${pr.map(([lv, id, n]) => `<button type="button" class="cl-practice-item${done(lv, id) ? " done" : ""}" data-go-lv="${lv}" data-go-id="${id}">${done(lv, id) ? ICON.check : ICON.arrow}<span>${esc(n)}</span></button>`).join("")}</div></div>` : ""}
-            ${t.links ? `<div class="cl-links"><h3>Read more</h3><ul>${t.links.map(([n, u]) => { const ext = /^https?:/.test(u); return `<li><a href="${esc(u)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${ext ? ICON.link : ICON.arrow}<span>${esc(n)}</span>${ext ? `<small>${esc(new URL(u).hostname.replace(/^www\./, ""))}</small>` : ""}</a></li>`; }).join("")}</ul></div>` : ""}
+            ${t.links ? `<div class="cl-links"><h3>Read more</h3><ul>${t.links.map(([n, u]) => { const ext = /^https?:/.test(u); return `<li><a href="${esc(u)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${ext ? ICON.link : ICON.arrow}<span>${esc(n)}</span>${ext ? `<small>${esc(new URL(u).hostname.replace(/^www\./, ""))}<i> · needs internet</i></small>` : ""}</a></li>`; }).join("")}</ul></div>` : ""}
             <footer class="cl-actions">
+              <button type="button" class="btn ghost" data-print>Print</button>
               <button type="button" class="btn ghost" data-prev ${li === 0 ? "disabled" : ""}>Previous</button>
               ${next ? `<button type="button" class="btn primary" data-next>Next lesson ${ICON.arrow}</button>`
                 : track === "code" ? `<button type="button" class="btn primary" data-start>Start Debug it ${ICON.arrow}</button>`
@@ -1139,13 +1159,22 @@
             </footer>
           </article>
         </div>`;
-      drawSide();
+      drawSide(); offlineCard();
       // notes light up the lines they're about
       $$(".cl-explain", P).forEach((ex) => { const lines = $$(".cl-line", ex), btns = $$(".cl-notes button", ex);
         btns.forEach((b) => b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true";
           btns.forEach((x) => x.setAttribute("aria-pressed", String(x === b && on)));
           lines.forEach((ln, i) => ln.classList.toggle("lit", on && i + 1 >= +b.dataset.from && i + 1 <= +b.dataset.to)); })); });
-      if (y) wireTry(l, y);
+      if (y) wireTry(l, y, $(".cl-try", P), l.id, "try");
+      if (o) wireOrder(l, o);
+      const big = $(".cl-more", P);
+      if (big) { const open = () => { if (!big.open || $("textarea", big)) return; $(".cl-more-in", big).innerHTML = tryBox(m); wireTry(l, m, big, `${l.id}+`, "more"); }; big.addEventListener("toggle", open); const was = state.learnTry[`${l.id}+`]; if (was?.code != null && !was.done) { big.open = true; open(); } }
+      $$(".cl-jump [data-to]", P).forEach((b) => b.addEventListener("click", () => {
+        const to = b.dataset.to, el = to.startsWith("part") ? $(`[data-part="${to.slice(4)}"]`, P) : $(`.cl-${to}`, P); if (to === "more") el.open = true;
+        el.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" }); $("h3, summary", el).focus({ preventScroll: true }); }));
+      $("[data-print]", P).addEventListener("click", () => { const w = $(".cl-words", P), was = w.open; w.open = true; addEventListener("afterprint", () => { w.open = was; }, { once: true }); window.print(); });
+      // remember how far someone has read, for "Carry on at step 3"
+      if (!finished(l.id) && "IntersectionObserver" in window) { watch = new IntersectionObserver((es) => { for (const e of es) { const el = e.target, i = +el.dataset.part; clearTimeout(el.seen); if (e.isIntersecting) el.seen = setTimeout(() => { if (el.isConnected && i > (state.learnAt[l.id] || 0)) { state.learnAt[l.id] = i; save(); } }, 2000); } }, { rootMargin: "0px 0px -45% 0px" }); $$(".cl-part", P).forEach((x) => watch.observe(x)); }
       wireQuiz(l, t);
       $("[data-first]", P)?.addEventListener("click", (e) => go(e.currentTarget.dataset.first));
       $$("[data-go-lv]", P).forEach((b) => b.addEventListener("click", () => goTo(b.dataset.goLv, b.dataset.goId)));
@@ -1156,21 +1185,21 @@
       $("[data-track-next]", P)?.addEventListener("click", (e) => { finish(l.id); go(L.find((x) => trackOf(x) === e.currentTarget.dataset.trackNext).id); });
     };
     /** The "Try it" box: change a small program, run it, and watch. */
-    function wireTry(l, y) {
-      const box = $(".cl-try", P), out = $(".cl-try-out", box), mine = () => (state.learnTry[l.id] ||= {}); let pad = 0;
-      const ed = createEditor($(".cl-ed-host", box), { value: state.learnTry[l.id]?.code ?? y.code, label: `Try it: ${l.title}`, onRun: () => run(),
+    function wireTry(l, y, box, key, to) {
+      const out = $(".cl-try-out", box), mine = () => (state.learnTry[key] ||= {}); let pad = 0;
+      const ed = createEditor($(".cl-ed-host", box), { value: state.learnTry[key]?.code ?? y.code, label: `${to === "more" ? "A harder one" : "Try it"}: ${l.title}`, onRun: () => run(),
         onChange: (v) => { mine().code = v === y.code ? undefined : v; save(); } });
       const put = (v) => { ed.set(v); mine().code = v === y.code ? undefined : v; save(); };
       const run = () => {
         const code = ed.get(), r = TEACH.runTry(SIM, y, code, pad); ed.clearError(); cancelAnimationFrame(replay);
         if (!r.error && !r.done && pad) r.done = TEACH.runTry(SIM, y, code, 0).done;
         if (r.error) ed.error(r.error.line, r.error.message);
-        if (r.done) { mine().done = true; save(); }
+        if (r.done) { mine().done = true; save(); tick(to, true); }
         const claw = y.show && r.w?.servos[y.show];
         out.innerHTML = `${r.error ? `<div class="cl-fb bad">${ICON.x}<div><b>The program stopped at line ${r.error.line}.</b><p>${esc(r.error.message)}</p></div></div>`
           : r.done ? `<div class="cl-fb good">${ICON.check}<div><b>You did it!</b><p>${y.field ? esc(whereItWent(r)) : "That's the task done. Keep changing things and see what happens."}</p></div></div>`
           : `<div class="cl-fb reveal">${ICON.bulb}<div><b>It runs. Now for the task.</b><p>${y.field ? `${esc(whereItWent(r))} ` : ""}${esc(y.task.replace(/^(Run it[^.!]*[.!]|Press Run[^.!]*[.!])\s*/, ""))}</p></div></div>`}
-          ${r.w ? `<div class="cl-try-view${y.field ? " has-field" : ""}">${y.field ? miniField(r) : ""}<div class="cl-telemetry"${y.field && !r.frames.some((f) => f.tel) ? " hidden" : ""}><div class="cl-tel-head">Driver Station</div><pre data-ltel tabindex="0" role="region" aria-label="What the Driver Station shows"></pre></div></div>` : ""}
+          ${r.w ? `<div class="cl-try-view${y.field ? " has-field" : ""}">${y.field ? miniField(r) : ""}<div class="cl-telemetry"${y.field && !r.frames.some((f) => f.tel) ? " hidden" : ""}><div class="cl-tel-head">Driver Station</div><pre data-ltel tabindex="0" role="region" aria-label="What the Driver Station shows${to === "more" ? " for the harder one" : ""}"></pre></div></div>` : ""}
           ${claw ? `<p class="cl-about">The ${esc(y.show)} finished at <b>${claw.pos.toFixed(2)}</b>.</p>` : ""}${r.log.length ? `<p class="cl-about">${esc([...new Set(r.log)].join(" "))}</p>` : ""}`;
         if (r.w) playBack(out, r);
       };
@@ -1180,18 +1209,75 @@
       $("[data-show]", box).addEventListener("click", () => { put(TEACH.solved(y)); run(); });
       twoStep($("[data-reset]", box), "Click again to reset", () => { cancelAnimationFrame(replay); put(y.code); ed.clearError(); out.innerHTML = ""; });
     }
-    /** Three quick questions. A wrong answer says so and lets you try again. */
+    /** One question with its answers. from: the lesson it belongs to (in a mixed review). */
+    const question = ([q, opts], i, { from, order = opts.map((_, k) => k) } = {}) => `<li data-q3="${i}"><p id="cl-q-${i}">${esc(q)}</p><div role="group" aria-labelledby="cl-q-${i}">${order.map((k) => `<button type="button" data-a="${k}">${esc(opts[k])}</button>`).join("")}</div><p class="cl-why" aria-live="polite" tabindex="-1"></p>${from ? `<button type="button" class="cl-from" data-from-lesson="${from.id}">${ICON.book} From the lesson: ${esc(from.title)}</button>` : ""}</li>`;
+    /** Makes one question work. A wrong answer says so and lets you try again. */
+    function wireQuestion(li, [, , ans, why], { right, wrong, solved }) {
+      const btns = $$("[data-a]", li), note = $(".cl-why", li);
+      const solve = () => { btns.forEach((b) => { b.disabled = true; b.classList.toggle("right", +b.dataset.a === ans); }); note.className = "cl-why good"; note.innerHTML = `<b>Right!</b> ${esc(why)}`; };
+      if (solved) solve();
+      btns.forEach((b) => b.addEventListener("click", () => {
+        if (+b.dataset.a !== ans) { b.classList.add("wrong"); b.disabled = true; note.className = "cl-why bad"; note.innerHTML = "<b>Not quite.</b> Try another one."; note.focus({ preventScroll: true }); wrong(); return; }
+        solve(); note.focus({ preventScroll: true }); right();
+      }));
+    }
+    /** The three questions at the end of a lesson. */
     function wireQuiz(l, t) {
       const right = new Set(state.learnQuiz[l.id] || []), head = $("[data-qhead]", P);
       const say = () => { head.textContent = right.size >= t.quiz.length ? "All three right. Lesson finished!" : right.size ? `${right.size} of ${t.quiz.length} right so far.` : "Three quick questions. You can try again as often as you like."; };
-      $$("[data-q3]", P).forEach((li) => { const qi = +li.dataset.q3, [, , ans, why] = t.quiz[qi], btns = $$("[data-a]", li), note = $(".cl-why", li);
-        const solve = () => { btns.forEach((b, i) => { b.disabled = true; b.classList.toggle("right", i === ans); }); note.className = "cl-why good"; note.innerHTML = `<b>Right!</b> ${esc(why)}`; };
-        if (right.has(qi)) solve();
-        btns.forEach((b, i) => b.addEventListener("click", () => {
-          if (i !== ans) { b.classList.add("wrong"); b.disabled = true; note.className = "cl-why bad"; note.innerHTML = "<b>Not quite.</b> Try another one."; return; }
-          right.add(qi); state.learnQuiz[l.id] = [...right]; save(); solve(); say(); if (right.size >= t.quiz.length && finish(l.id)) toast("Lesson finished!");
-        })); });
+      $$("[data-q3]", P).forEach((li) => { const qi = +li.dataset.q3;
+        wireQuestion(li, t.quiz[qi], { solved: right.has(qi), wrong: () => { state.learnMiss[`${l.id}:${qi}`] = true; save(); },
+          right: () => { right.add(qi); state.learnQuiz[l.id] = [...right]; save(); say(); tick("quiz", right.size >= t.quiz.length); if (right.size >= t.quiz.length && finish(l.id)) toast("Lesson finished!"); } }); });
       say();
+    }
+    /** Ticks a line in the "In this lesson" list. */
+    const tick = (to, on) => { const b = $(`.cl-jump [data-to="${to}"]`, P); if (b) { b.classList.toggle("done", on); $("small", b).textContent = on ? "Done" : ""; } };
+    /** "Put it in order": tap the steps from first to last. */
+    function wireOrder(l, o) {
+      const box = $(".cl-order", P), list = $("ol", box), pool = $(".cl-pool", box), note = $(".cl-why", box); let at = 0;
+      const mix = o.steps.map((_, i) => i).sort((a, b) => ((a * 7 + 3) % 11) - ((b * 7 + 3) % 11)), end = () => { note.className = "cl-why good"; note.innerHTML = `<b>That's the order!</b> ${esc(o.why)}`; $("[data-again]", box).hidden = false; };
+      const start = () => { at = 0; list.innerHTML = ""; note.textContent = ""; $("[data-again]", box).hidden = true; pool.innerHTML = mix.map((i) => `<button type="button" data-step="${i}">${esc(o.steps[i])}</button>`).join("");
+        $$("button", pool).forEach((b) => b.addEventListener("click", () => {
+          if (+b.dataset.step !== at) { b.classList.add("wrong"); note.className = "cl-why bad"; note.innerHTML = at ? "<b>Not yet.</b> Something else comes before that." : "<b>Not first.</b> What has to happen before that?"; return; }
+          at++; list.insertAdjacentHTML("beforeend", `<li>${esc(o.steps[at - 1])}</li>`); b.remove(); $$("button", pool).forEach((x) => x.classList.remove("wrong")); note.className = "cl-why"; note.textContent = at < o.steps.length ? `Yes. ${o.steps.length - at} to go.` : "";
+          if (at < o.steps.length) { $("button", pool)?.focus({ preventScroll: true }); return; }
+          state.learnOrder[l.id] = true; save(); tick("order", true); end(); $("[data-again]", box).focus({ preventScroll: true });
+        })); };
+      $("[data-again]", box).addEventListener("click", () => { start(); $("button", pool).focus({ preventScroll: true }); });
+      start();
+      if (state.learnOrder[l.id]) { pool.innerHTML = ""; list.innerHTML = o.steps.map((s) => `<li>${esc(s)}</li>`).join(""); end(); }
+    }
+    /** Mixed review: five questions from finished lessons. Ones missed before come up first. */
+    function review() {
+      cancelAnimationFrame(replay); watch?.disconnect(); reviewing = true; sideOpen = false; drawSide();
+      const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const all = shuffle(L.filter((l) => finished(l.id)).flatMap((l) => TEACH.lessons[l.id].quiz.map((q, i) => ({ l, q, key: `${l.id}:${i}` })))).sort((a, b) => !!state.learnMiss[b.key] - !!state.learnMiss[a.key]);
+      const set = shuffle(all.slice(0, 5)), main = $(".cl-main", P), missed = new Set(); let done = 0;
+      main.innerHTML = `<header class="cl-q-head"><span class="cl-chip code">Mixed review</span><span class="cl-count">${set.length} questions</span></header><h2 class="cl-title">What do you remember?</h2>
+        <p class="cl-about">These come from lessons you've finished. Questions you missed before come up first.</p>
+        <section class="cl-quiz"><ol>${set.map((x, i) => question(x.q, i, { from: x.l, order: shuffle([0, 1, 2]) })).join("")}</ol></section>
+        <p class="cl-review-end" aria-live="polite" data-rhead></p><footer class="cl-actions"><button type="button" class="btn ghost" data-back>Back to the lesson</button><button type="button" class="btn primary" data-more>Five more ${ICON.arrow}</button></footer>`;
+      $$("[data-q3]", main).forEach((li, i) => { const x = set[i]; wireQuestion(li, x.q, { wrong: () => { missed.add(i); state.learnMiss[x.key] = true; save(); },
+        right: () => { if (!missed.has(i)) delete state.learnMiss[x.key]; save(); if (++done === set.length) $("[data-rhead]", main).textContent = missed.size ? `You got ${set.length - missed.size} of ${set.length} on the first try. The others will come back another time.` : `All ${set.length} on the first try. Nice!`; } }); });
+      $$("[data-from-lesson]", main).forEach((b) => b.addEventListener("click", () => go(b.dataset.fromLesson)));
+      $("[data-back]", main).addEventListener("click", () => go(cur)); $("[data-more]", main).addEventListener("click", review);
+      toTop();
+    }
+    /** "Ready offline": says if the lessons are saved on this device (sw.js keeps the copy), and what to do before losing the internet. */
+    async function offlineCard() {
+      const el = $(".cl-offline", P), SS = window.SS; if (!el || !SS?.savedOffline || !("serviceWorker" in navigator)) return;
+      const show = (cls, title, text, { button = "", more = "" } = {}) => { el.hidden = false; el.className = `cl-offline offline-card ${cls}`; el.innerHTML = `<div><b role="status">${title}</b><span>${text}</span></div>${button ? `<button type="button" class="btn sm">${button}</button>` : ""}${more}`; $("button", el)?.addEventListener("click", () => check(true)); };
+      const tick2 = ICON.check.replace("<svg", '<svg width="18" height="18"'), n = L.length;
+      async function check(save) {
+        if (navigator.onLine && !allSaved) show("", "Saving the lessons to this device…", "Keep this page open for a moment.");
+        const left = allSaved ? 0 : await SS.savedOffline(save); allSaved = left === 0; if (!el.isConnected) return;
+        if (!navigator.onLine) show("ok", `${tick2} Offline mode is on`, "You have no internet right now. Every lesson, program, and question still works, and your progress is saved on this device.");
+        else if (left === 0) show("ok", `${tick2} Ready to use offline`, `All ${n} lessons and the whole Code Lab are saved on this device.`, { more: `<details><summary>Going somewhere without internet?</summary><ol>
+          ${SS.needsHomeScreen() ? "<li>On an iPhone or iPad, tap Share, then <b>Add to Home Screen</b>. Open it once from there. Without this, the saved copy can be cleared after a week.</li>" : ""}
+          <li>Try it now: turn on airplane mode, and open this page again.</li><li>Your answers and programs are saved on this device. They don't move to your other devices.</li><li>Links in "Read more" still need the internet, and so do online games.</li></ol></details>` });
+        else show("", "Not saved for offline use yet", "Some files are still missing. Stay connected, and try again.", { button: "Save for offline" });
+      }
+      onNet = () => check(navigator.onLine); check(true);
     }
     draw();
   }

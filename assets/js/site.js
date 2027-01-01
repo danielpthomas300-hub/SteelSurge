@@ -1119,9 +1119,22 @@
   function initOffline() {
     if (!("serviceWorker" in navigator) || location.protocol === "file:" || PAGE === "editor") return;
     navigator.serviceWorker.register(url("sw.js")).catch(() => {});
-    addEventListener("offline", () => toast("You're offline. The arcade, scouting, and calculators still work."));
+    addEventListener("offline", () => toast("You're offline. The lessons, arcade, scouting, and calculators still work."));
     addEventListener("online", () => toast("Back online"));
   }
+
+  /** Is the whole site saved on this device? Resolves to the number of files still missing, or null if that can't be checked. save: fetch the missing ones now. */
+  async function savedOffline(save) {
+    if (!("serviceWorker" in navigator)) return null;
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 120000))]), sw = reg?.active; if (!sw) return null;
+    const ask = () => new Promise((ok) => { const ch = new MessageChannel(), t = setTimeout(() => ok(null), save ? 60000 : 8000); ch.port1.onmessage = (e) => { clearTimeout(t); ok(e.data.missing); }; sw.postMessage({ t: "saved?", save }, [ch.port2]); });
+    let left = await ask();
+    for (let i = 0; save && left !== 0 && i < 3 && navigator.onLine; i++) { await new Promise((r) => setTimeout(r, 3000)); left = await ask(); } // slow Wi-Fi: give it a few more goes
+    // Chrome and Edge can promise not to clear it when space runs low. (Firefox would show a question, so leave it alone there.)
+    if (left === 0 && /Chrome\//.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
+    return left;
+  }
+  const needsHomeScreen = () => iosSafari() && !standalone();
 
   /* ---------------- Boot ---------------- */
   // Sections under the page header stay invisible (but keep their space) until the page has
@@ -1167,7 +1180,7 @@
 
   // Helpers for the page files in assets/js/pages/ (each page loads only its own)
   const kit = { $, $$, memberSlug, ASSET_V, BUILD_STEPS, EVENT_KINDS, GAMES, HOME_CREWS, HOME_DEFAULTS, ICON, LEVEL_NAMES, MONTHS, a11y, awardName, bestFor, controls, currentSeason, esc, eventUpdates, fmtDate, ftcFetch, gameArt, gameCards, hexRgb, initReveal, isoDay, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, params, parseDate, reducedMotion, runCounts, savedLevel, seasonLabel, socialLinks, sortUpdates, summarize, theme, toast, updateCard, url, videoCard, videoEmbed, weekly, wireVideoCards, wireVideos, ytId };
-  window.SS = Object.assign(window.SS || {}, { findMatches, ICON, LOGO, esc, store, toast, url, loadContent, loadFTC, theme, GAMES, gameArt, seasonLabel, currentSeason, DRAFT_KEY, PREVIEW_KEY, CONTROL_DEFAULTS, controls, siteOff, weekly, weeklySubmit, outreachStat, LOOK_DEFAULTS, ACCENTS, applyLook, HOME_DEFAULTS, HOME_CREWS, BUILD_STEPS, a11y, openA11y, _: kit });
+  window.SS = Object.assign(window.SS || {}, { savedOffline, needsHomeScreen, findMatches, ICON, LOGO, esc, store, toast, url, loadContent, loadFTC, theme, GAMES, gameArt, seasonLabel, currentSeason, DRAFT_KEY, PREVIEW_KEY, CONTROL_DEFAULTS, controls, siteOff, weekly, weeklySubmit, outreachStat, LOOK_DEFAULTS, ACCENTS, applyLook, HOME_DEFAULTS, HOME_CREWS, BUILD_STEPS, a11y, openA11y, _: kit });
   // Page files (assets/js/pages/*.js) load right after this script, so start once they've all run
   let booted = false; const start = () => { if (!booted) { booted = true; boot(); } };
   if (document.readyState === "complete") start(); else { document.addEventListener("DOMContentLoaded", start, { once: true }); addEventListener("load", start, { once: true }); }

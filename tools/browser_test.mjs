@@ -153,11 +153,13 @@ await test("Lessons: notes light up code, Try it runs, and the questions finish 
   await p.locator(".cl-notes button").nth(2).click();
   if ((await p.locator(".cl-line.lit").count()) < 1) bad("Lessons", "a note doesn't light up its lines");
   await p.locator(".cl-try [data-run]").click();
-  if (!/Now for the task/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", "running the first program doesn't point to the task");
+  if (!/Now for the task/.test(await p.locator(".cl-try .cl-try-out").innerText())) bad("Lessons", "running the first program doesn't point to the task");
   await p.locator(".cl-try [data-show]").click();
-  if (!/You did it/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", "Show me doesn't finish the task");
+  if (!/You did it/.test(await p.locator(".cl-try .cl-try-out").innerText())) bad("Lessons", "Show me doesn't finish the task");
   await p.locator(".cl-try textarea").fill("left.setPowr(1);"); await p.locator(".cl-try [data-run]").click();
-  if (!/stopped at line 1/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", "a mistake doesn't say which line");
+  if (!/stopped at line 1/.test(await p.locator(".cl-try .cl-try-out").innerText())) bad("Lessons", "a mistake doesn't say which line");
+  await p.locator('.cl-jump [data-to="more"]').click(); await p.locator(".cl-more [data-show]").click();
+  if (!/You did it/.test(await p.locator(".cl-more .cl-try-out").innerText()) || !(await p.locator('.cl-jump [data-to="more"].done').count())) bad("Lessons", "the harder program can't be finished");
   if (await p.locator('.cl-side [data-l="motors"].done').count()) bad("Lessons", "the lesson is finished before the questions are answered");
   await p.locator('[data-q3="0"] [data-a="1"]').click();
   if (!/Not quite/.test(await p.locator('[data-q3="0"] .cl-why').innerText())) bad("Lessons", "a wrong answer says nothing");
@@ -167,9 +169,29 @@ await test("Lessons: notes light up code, Try it runs, and the questions finish 
   if (!/All three right/.test(await p.locator("[data-qhead]").innerText())) bad("Lessons", "the answers aren't remembered");
   for (const id of await p.evaluate(() => window.CODELAB.LESSONS.map((l) => l.id))) {
     await p.evaluate((h) => { location.hash = `learn-${h}`; }, id); await p.locator(`.cl-side [data-l="${id}"].on`).waitFor();
-    if (await p.locator(".cl-try [data-show]").count()) { await p.locator(".cl-try [data-show]").click(); if (!/You did it/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", `${id}: Show me doesn't finish the task`); }
+    if (await p.locator(".cl-try [data-show]").count()) { await p.locator(".cl-try [data-show]").click(); if (!/You did it/.test(await p.locator(".cl-try .cl-try-out").innerText())) bad("Lessons", `${id}: Show me doesn't finish the task`); }
   }
   await done();
+});
+await test("Lessons offline: every lesson, program, and answer works with no internet", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => bad("Lessons offline", e.message));
+  await p.goto(BASE + "codelab.html#learn-opmode"); await p.locator(".cl-offline.ok").waitFor({ timeout: 60000 });
+  if (!/Ready to use offline/.test(await p.locator(".cl-offline").innerText())) bad("Lessons offline", "doesn't say the lessons are ready");
+  await ctx.setOffline(true); await p.locator(".cl-offline", { hasText: "Offline mode is on" }).waitFor().catch(() => bad("Lessons offline", "doesn't notice the internet is gone"));
+  await p.close(); const q = await ctx.newPage(), missing = []; q.setDefaultTimeout(8000); q.on("pageerror", (e) => bad("Lessons offline", e.message)); q.on("requestfailed", (r) => { if (r.url().startsWith(BASE)) missing.push(r.url().slice(BASE.length)); });
+  await q.goto(BASE + "codelab.html#learn-opmode"); await q.locator(".cl-offline", { hasText: "Offline mode is on" }).waitFor().catch(() => bad("Lessons offline", "opening the page offline doesn't say offline mode is on"));
+  for (const id of await q.evaluate(() => window.CODELAB.LESSONS.map((l) => l.id))) {
+    await q.evaluate((h) => { location.hash = `learn-${h}`; }, id); await q.locator(`.cl-side [data-l="${id}"].on`).waitFor({ state: "attached" });
+    if (await q.locator(".cl-more").count()) { await q.locator(".cl-more summary").click(); for (const box of [".cl-try", ".cl-more"]) { await q.locator(`${box} [data-show]`).click(); if (!/You did it/.test(await q.locator(`${box} .cl-try-out`).innerText())) bad("Lessons offline", `${id}: ${box} doesn't run`); } }
+    if (await q.locator(".cl-order").count()) for (const s of await q.evaluate((i) => window.CODELAB_EXTRAS.order[i].steps.map((_, k) => k), id)) await q.locator(`.cl-order [data-step="${s}"]`).click();
+    for (const [i, a] of (await q.evaluate((k) => window.CODELAB_LESSONS.lessons[k].quiz.map((x) => x[2]), id)).entries()) await q.locator(`[data-q3="${i}"] [data-a="${a}"]`).click();
+  }
+  await q.reload(); await q.locator(".cl-side .done").first().waitFor({ state: "attached" }); if (!/22 of 22|5 of 5/.test(await q.locator(".cl-side-head").textContent())) bad("Lessons offline", "progress isn't kept");
+  if (!/That's the order/.test(await q.locator(".cl-order .cl-why").innerText())) bad("Lessons offline", "the finished order isn't kept");
+  if (await q.locator("[data-review]").isVisible()) bad("Lessons offline", "the lesson list isn't folded up on a phone"); await q.locator(".cl-side-open").click(); await q.locator("[data-review]").click(); if ((await q.locator("[data-q3]").count()) !== 5) bad("Lessons offline", "mixed review doesn't ask five questions");
+  for (const li of await q.locator("[data-q3]").all()) for (const a of [0, 1, 2]) { const b = li.locator(`[data-a="${a}"]`); if (await b.isEnabled()) await b.click(); }
+  if (!/first try/.test(await q.locator("[data-rhead]").innerText())) bad("Lessons offline", "mixed review has no result"); await q.locator("[data-from-lesson]").first().click(); await q.locator(".cl-jump").waitFor();
+  if (missing.length) bad("Lessons offline", `not saved: ${[...new Set(missing)].slice(0, 3).join(", ")}`); await ctx.close();
 });
 await test("Find anything knows FTC words and lessons", async () => {
   const { p, done } = await open("index.html", "Find anything");
@@ -560,7 +582,7 @@ if (!LIVE) {
     const names = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }, msg = (p) => p.locator("[data-msg]").innerText(), O = (p) => p.locator(".overlay:not([hidden])");
     const day = (off) => { const d = new Date(); d.setDate(d.getDate() + off); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
     const yesterday = { "ss-arcade-daily": JSON.stringify({ gridlock: { last: day(-1), streak: 2, days: 5 }, wireup: { last: day(-3), streak: 4, days: 4 } }), "ss-arcade-settings": '{"difficulty":"superEasy"}' };
-    const solve = async (p, where) => { for (let i = 0; i < 40 && !(await O(p).count()); i++) { const m = (await msg(p)).match(/move (up|down|left|right)/); if (m) await p.keyboard.press(names[m[1]]); await p.waitForTimeout(550); } if (!(await O(p).count())) bad(where, "following the guide doesn't solve it"); };
+    const solve = async (p, where) => { for (let i = 0; i < 40 && !(await O(p).count()); i++) { const was = await msg(p), m = was.match(/move (up|down|left|right)/); if (m) await p.keyboard.press(names[m[1]]); await p.waitForTimeout(550); for (let w = 0; m && w < 30 && !(await O(p).count()) && (await msg(p)) === was; w++) await p.waitForTimeout(200); } if (!(await O(p).count())) bad(where, "following the guide doesn't solve it"); };
     await Promise.all([async () => {
       const { p, done } = await open("arcade/gridlock.html", "Gridlock daily", { storage: yesterday }); if (!/2-day streak/.test(await O(p).innerText())) bad("Gridlock daily", "the menu doesn't show the streak");
       await O(p).locator("[data-daily]").click(); await p.waitForTimeout(700); const par = await p.locator("[data-hud=par]").innerText(); if (SHOTS) await p.screenshot({ path: `${SHOTS}/gridlock-daily.png` }); await solve(p, "Gridlock daily"); await p.waitForTimeout(400);
@@ -672,9 +694,11 @@ if (!LIVE) {
   });
   await test("Offline pages stay whole after an update", async () => {
     // Its own small server, so a "new version" of the site can come out in the middle of a visit
-    const V1 = (await readFile(path.join(ROOT, "sw.js"), "utf8")).match(/VERSION = "(\w+)"/)[1]; let v = V1, extra = "";
+    const V1 = (await readFile(path.join(ROOT, "sw.js"), "utf8")).match(/VERSION = "(\w+)"/)[1]; let v = V1, extra = ""; const dropped = new Set();
     const srv = http.createServer(async (q, r) => {
       const u = new URL(q.url, "http://x"), a = await answer(u.pathname); let body = a.body;
+      // A bad connection: saving these for offline fails the first time, in both versions
+      if (/no-cache/.test(q.headers["cache-control"] || "") && /content\/|codelab/.test(u.pathname) && !dropped.has(v + u.pathname)) { dropped.add(v + u.pathname); return r.writeHead(503).end(); }
       if (/\.html$|\/$|sw\.js$/.test(u.pathname)) body = String(body).replaceAll(V1, v);
       if (u.pathname === "/content/glossary.json" && extra) { const g = JSON.parse(body); g.words.push({ g: "code", t: extra, x: "A word added later." }); body = JSON.stringify(g); }
       r.writeHead(a.status, a.headers).end(body);
@@ -690,6 +714,7 @@ if (!LIVE) {
         p = await ctx.newPage(); const missing = []; p.on("requestfailed", (r) => { if (r.url().startsWith(site) && /\.(js|css|json)/.test(r.url())) missing.push(r.url().slice(site.length)); });
         await p.goto(site + page, { waitUntil: "load" }); await p.waitForTimeout(400); const src = await p.locator("script[src*='site.js']").first().getAttribute("src");
         if (!src.includes(v)) bad(where, `${page || "the home page"} is still the old copy`); if (missing.length) bad(where, `${page || "the home page"} can't load ${missing.slice(0, 3).join(", ")}`);
+        if (dropped.size < 10) bad(where, "the bad connection wasn't tested");
         if (page === "codelab.html" && (await ask(p)) !== extra) bad(where, "the newest word list isn't kept"); await p.close();
       }
     } finally { await ctx.close(); srv.close(); srv.closeAllConnections?.(); }

@@ -431,7 +431,17 @@ for (const [c, w] of [["Integer k; String f(){ return \"\"+k; }","null"],
 ok(LESSONS.length >= 10 && new Set(LESSONS.map((l) => l.id)).size === LESSONS.length, "lessons have unique ids");
 const lessonIds = new Set(LESSONS.map((l) => l.id));
 for (const item of [...DEBUG, ...DRILLS, ...CHALLENGES]) ok(lessonIds.has(TOPIC_LESSON[item.topic]), `topic "${item.topic}" (${item.id}) links to a lesson`);
-const TEACH = require("../assets/js/codelab-lessons.js");
+const TEACH = require("../assets/js/codelab-lessons.js"), EXTRA = require("../assets/js/codelab-extras.js");
+for (const part of ["words", "more", "order"]) ok(Object.keys(EXTRA[part]).every((id) => lessonIds.has(id)), `extras: every "${part}" belongs to a lesson`);
+for (const { id } of LESSONS) {
+  ok((EXTRA.words[id] || []).length >= 3 && EXTRA.words[id].every(([w, x]) => w && /[.!]$/.test(x)), `lesson ${id} has words to know`);
+  const t = EXTRA.more[id], o = EXTRA.order[id]; ok(t || o, `lesson ${id} has a harder program or steps to put in order`);
+  if (o) ok(o.q && o.why && o.steps.length >= 4 && new Set(o.steps).size === o.steps.length, `lesson ${id}: the steps to order are all different`);
+  if (!t) continue;
+  const a = TEACH.runTry(S, t, t.code), b = TEACH.runTry(S, t, TEACH.solved(t));
+  ok(!!a.error === (t.starts === "error") && !a.done && t.task && t.hint, `lesson ${id}, harder program: starts unfinished ${a.error?.message || ""}`);
+  ok(b.done && !b.error, `lesson ${id}, harder program: "Show me" finishes it: ${b.error?.message || b.tel}`);
+}
 ok(Object.keys(TEACH.lessons).every((id) => lessonIds.has(id)), "every written lesson is in the list");
 for (const { id } of LESSONS) {
   const l = TEACH.lessons[id];

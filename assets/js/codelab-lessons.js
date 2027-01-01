@@ -977,11 +977,11 @@ while (opModeIsActive()) {
       goals: ["Turn a flat drawing into a solid part", "Use dimensions and constraints", "Know what a fully defined sketch is"],
       parts: [
         { h: "Draw flat, then pull it up", fig: "sketch", p: `<p>Almost every part starts the same way. You draw a flat shape, called a <b>sketch</b>. Then you <b>extrude</b> it, which means pulling it up into a solid, like squeezing dough through a cookie cutter. Last, you add details, like a <b>fillet</b>, which rounds off an edge.</p>` },
-        { h: "Make your first bracket", p: `<ol><li>In a new document, click <b>Sketch</b> and pick the <b>Top</b> plane. A plane is a flat surface to draw on.</li><li>Choose the rectangle tool and draw one, any size.</li><li>Choose <b>Dimension</b>, click one side, and type 2 in. Click the next side and type 1 in.</li><li>Draw two circles inside. Give each a 4 mm dimension.</li><li>Click the green check mark to finish the sketch.</li><li>Click <b>Extrude</b>, pick the area between the rectangle and the circles, and type 0.25 in.</li><li>Click <b>Fillet</b>, pick the four corner edges, and type 0.1 in.</li></ol><p>That's a real part you could print and bolt on.</p>` },
+        { h: "Make your first bracket", p: `<ol><li>In a new document, click <b>Sketch</b> and pick the <b>Top</b> plane. A plane is a flat surface to draw on.</li><li>Choose the rectangle tool and draw one, any size.</li><li>Choose <b>Dimension</b>, click one side, and type 2 in. Click the next side and type 1 in.</li><li>Draw two circles inside. Give each a 4.3 mm dimension, so a 4 mm screw fits through.</li><li>Click the green check mark to finish the sketch.</li><li>Click <b>Extrude</b>, pick the area between the rectangle and the circles, and type 0.25 in.</li><li>Click <b>Fillet</b>, pick the four corner edges, and type 0.1 in.</li></ol><p>That's a real part you could print and bolt on.</p>` },
         { h: "Pin everything down", p: `<p><b>Dimensions</b> are sizes. <b>Constraints</b> are rules, like "these two lines are the same length" or "this hole is on the center line".</p>
 <p>In Onshape, lines that can still move are <b>blue</b>. When the sketch is pinned down completely, they turn <b>black</b>, and it's called <b>fully defined</b>. Always aim for black. Then if you change one number later, the rest of the part follows and nothing slides out of place.</p>`, tip: "Screw holes need a little room. An M4 screw is 4 mm wide, so a hole of about 4.3 mm lets it slide through easily." },
       ],
-      checklist: ["Sketch a rectangle and dimension it 2 in × 1 in", "Add two 4 mm holes and make the sketch fully defined (black)", "Extrude it 0.25 in", "Round the corners with a fillet", "Go back, change 2 in to 3 in, and watch the part update"],
+      checklist: ["Sketch a rectangle and dimension it 2 in × 1 in", "Add two 4.3 mm holes and make the sketch fully defined (black)", "Extrude it 0.25 in", "Round the corners with a fillet", "Go back, change 2 in to 3 in, and watch the part update"],
       slips: [["Extrude won't work.", "The shape isn't closed. Zoom in on the corners and look for a small gap."], ["Lines jump around when you drag something.", "The sketch isn't fully defined. Add dimensions or constraints until it turns black."], ["Lines turn red.", "Two rules disagree with each other. Undo the last one you added."]],
       quiz: [["What does extrude do?", ["Rounds an edge", "Pulls a flat sketch into a solid", "Cuts a hole"], 1, "Sketch first, then extrude."],
         ["Lines in your Onshape sketch are blue. What does that mean?", ["They can still move", "They're finished", "They're broken"], 0, "Blue means not fully defined yet. Black means pinned down."],
@@ -1175,7 +1175,7 @@ while (opModeIsActive()) {
     return out;
   }
   /** The finished version of a lesson's program (for "Show me" and the tests). */
-  const solved = (t) => (Array.isArray(t.fix[0]) ? t.fix : [t.fix]).reduce((c, [a, b]) => c.replace(a, () => b), t.code);
+  const solved = (t) => t.answer ?? (Array.isArray(t.fix[0]) ? t.fix : [t.fix]).reduce((c, [a, b]) => c.replace(a, () => b), t.code);
   /** About how long a lesson takes: reading, plus time to try things. */
   const minutes = (l) => { const text = [l.goals, l.recap, l.parts.map((p) => [p.h, p.p, p.tip, (p.notes || []).map((n) => n[2])]), l.slips, l.quiz].flat(5).filter((x) => typeof x === "string").join(" ").replace(/<[^>]+>/g, " "); return Math.max(3, Math.round(text.split(/\s+/).length / 170 + (l.try ? 2 : 1))); };
 
