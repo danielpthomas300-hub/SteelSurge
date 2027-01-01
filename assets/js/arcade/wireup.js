@@ -104,7 +104,7 @@
     b.leaves.forEach((leaf, i) => { if (leaf) { const [cx, cy] = cellXY(g, i); game.particles.burst(cx, cy, { n: 10, color: C.surge, speed: 160, life: 0.6, gravity: 0 }); } });
     const day = b.daily ? game.dailyDone() : null, done = b;
     if (game.race) { game.raceSolved(b.moves <= b.par ? 50 : Math.max(0, 50 - (b.moves - b.par) * 5)); game.raceNext(() => newBoard()); return; }
-    setTimeout(() => {
+    game.later(() => {
       if (b !== done) return;
       game.showOverlay(`<span class="kicker">${day ? "Daily circuit complete" : "Circuit complete"}</span><h2>It's alive!</h2><p>${b.moves} turns${b.moves <= b.par ? " · as few as possible!" : ` · fewest possible was ${b.par}`}</p><p>${prog.solved} circuit${prog.solved === 1 ? "" : "s"} powered so far.</p>${day ? `<p>Daily streak: <b>${day.streak} day${day.streak === 1 ? "" : "s"}</b>. A new circuit comes out tomorrow.</p>` : ""}
         <div class="overlay-actions"><button class="btn primary" data-primary>Next circuit</button></div>`, { onPrimary: () => newBoard(prog.diff) });
@@ -127,9 +127,9 @@
       ctx.fillStyle = on ? "#10202e" : "#0f1720"; roundRect(ctx, cx - s / 2 + 2, cy - s / 2 + 2, s - 4, s - 4, 8); ctx.fill();
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(b.angle[i]);
       const col = on ? C.surge : "#3a4859";
-      ctx.strokeStyle = col; ctx.lineWidth = s * 0.14; ctx.lineCap = "round"; if (on) { ctx.shadowColor = C.surge; ctx.shadowBlur = 10; }
-      for (const [bit, dx, dy] of DIRS) if (m & bit) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dx * s / 2, dy * s / 2); ctx.stroke(); }
-      ctx.shadowBlur = 0;
+      ctx.strokeStyle = col; ctx.lineCap = "round"; ctx.beginPath(); for (const [bit, dx, dy] of DIRS) if (m & bit) { ctx.moveTo(0, 0); ctx.lineTo(dx * s / 2, dy * s / 2); }
+      if (on) for (const [w, a] of [[0.36, 0.1], [0.25, 0.16]]) { ctx.globalAlpha = a; ctx.lineWidth = s * w; ctx.stroke(); } // a glow made of wide, faint lines (a real blur is slow on phones)
+      ctx.globalAlpha = 1; ctx.lineWidth = s * 0.14; ctx.stroke();
       if (i === b.center) { // battery
         ctx.fillStyle = C.ok; roundRect(ctx, -s * 0.26, -s * 0.2, s * 0.52, s * 0.4, 6); ctx.fill(); ctx.fillStyle = "#04121f"; ctx.font = `700 ${s * 0.26}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("+", 0, 1); ctx.textBaseline = "alphabetic";
       } else if (b.leaves[i]) { // motor

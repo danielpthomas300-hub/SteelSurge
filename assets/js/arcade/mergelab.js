@@ -52,7 +52,7 @@
     }
   }
   const animP = () => (s ? Math.min(1, (performance.now() - s.animAt) / (ANIM * 1000)) : 1);
-  const busy = () => animP() < 1;
+  const busy = () => s?.sliding || animP() < 1;
   const cell = () => (BOARD - 12) / s.n;
   const at = (r, c) => s.tiles.find((t) => !t.dead && t.r === r && t.c === c);
   function spawn() {
@@ -67,7 +67,8 @@
 
   /** Slide toward dir (L R U D). Returns true if anything moved. */
   function move(dir) {
-    if (!s || s.over || busy() || game.overlayOpen()) return false;
+    if (!s || s.over || game.overlayOpen()) return false;
+    if (busy()) { s.next = dir; return false; } // a quick second press waits for the first slide to finish
     const before = snapshot();
     s.tiles = s.tiles.filter((t) => !t.dead);
     for (const t of s.tiles) { t.pr = t.r; t.pc = t.c; t.merged = false; t.born = 0; t.pop = 0; }
@@ -100,7 +101,8 @@
       Sound.combo(Math.min(8, top - 1)); game.shake(top >= 7 ? 4 : 0);
       for (const t of s.tiles) if (t.merged && !t.dead) { const [x, y] = center(t.r, t.c); game.particles.burst(x, y, { n: 8 + t.t * 2, color: PARTS[t.t]?.[1] || C.surge, speed: 160, life: 0.45, gravity: 0 }); }
     } else Sound.tick();
-    const run = s; setTimeout(() => { if (s !== run || s.over) return; if (s.jobs) runJobs(); spawn(); afterMove(); }, ANIM * 1000);
+    s.sliding = true;
+    game.later(() => { if (s.over) return; s.sliding = false; s.animAt = 0; if (s.jobs) runJobs(); spawn(); afterMove(); const d = s.next; s.next = null; if (d) move(d); }, ANIM * 1000);
     return true;
   }
   function canMerge(a, b) {
@@ -125,12 +127,14 @@
       s.won = true; Sound.win();
       game.showOverlay(`<span class="kicker">Robot complete</span><h2>You built a robot!</h2><div class="big-score">${s.score.toLocaleString()}</div>
         <p>points in ${s.moves} moves · ${levelName()}. Keep going for a Champion?</p>
-        <div class="overlay-actions"><button class="btn primary" data-primary>Keep building</button><button class="btn" data-end>Finish here</button></div>`, { onPrimary: () => game.hideOverlay() });
-      game.overlay.querySelector("[data-end]")?.addEventListener("click", endRun);
+        <div class="overlay-actions"><button class="btn primary" data-primary>Keep building</button><button class="btn" data-end>Finish here</button></div>`, { onPrimary: () => { game.hideOverlay(); checkEnd(); } });
+      game.overlay.querySelector("[data-end]")?.addEventListener("click", () => endRun("Shop's done for the day"));
       return;
     }
-    if ((s.jobs && s.late >= 3) || !hasMoves()) setTimeout(endRun, 450);
+    checkEnd();
   }
+  const stuck = () => (s.jobs && s.late >= 3) || !hasMoves();
+  function checkEnd() { if (stuck()) game.later(() => { if (!s.over && stuck()) endRun(); }, 450); } // a pit stop in time still saves the run
   function hasMoves() {
     const live = s.tiles.filter((t) => !t.dead);
     if (live.length < s.n * s.n) return true;
@@ -140,16 +144,16 @@
   function undo() {
     if (!s || s.over || !s.undoLeft || !s.hist.length || busy()) { Sound.tone({ f: 160, dur: 0.08, type: "sine", vol: 0.05 }); if (s && !s.undoLeft) game.setMessage(s.undos ? "No pit stops left this game." : "No pit stops on Extreme."); return; }
     const h = s.hist.pop(); s.undoLeft--;
-    s.tiles = h.tiles.map((t) => ({ ...t, pr: t.r, pc: t.c, born: 0, pop: 0 })); s.score = h.score; s.moves = h.moves; if (s.jobs) { s.jobs = h.jobs; s.late = h.late; s.shipped = h.shipped; }
+    s.tiles = h.tiles.map((t) => ({ ...t, pr: t.r, pc: t.c, born: 0, pop: 0 })); s.next = null; s.score = h.score; s.moves = h.moves; if (s.jobs) { s.jobs = h.jobs; s.late = h.late; s.shipped = h.shipped; }
     Sound.rewind(); updateHud(); game.setHud("undo", String(s.undoLeft));
     game.setMessage(`Pit stop: last move undone. ${s.undoLeft} left.`);
   }
-  function endRun() {
+  function endRun(why) {
     if (s.over) return; s.over = true; game.stop();
     const rec = game.submitBest(s.score, s.score.toLocaleString());
     const top = s.best ? PARTS[s.best][0] : "Screw";
     Sound.gameOver();
-    game.showOverlay(`<span class="kicker">${s.late >= 3 ? "Shop closed" : "Out of space"}</span><h2>${s.best >= 11 ? "Robot builder" : s.best >= 7 ? "Drivetrain done" : s.best >= 5 ? "Motor mounted" : "Keep building"}</h2>
+    game.showOverlay(`<span class="kicker">${why || (s.late >= 3 ? "Shop closed" : "Out of space")}</span><h2>${s.best >= 11 ? "Robot builder" : s.best >= 7 ? "Drivetrain done" : s.best >= 5 ? "Motor mounted" : "Keep building"}</h2>
       <div class="big-score">${s.score.toLocaleString()}</div><p>points · ${s.jobs ? `${s.shipped} order${s.shipped === 1 ? "" : "s"} shipped` : `best part: <b>${top}</b>`} · ${s.moves} moves · ${levelName()}</p>
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Build again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin });
@@ -160,6 +164,8 @@
     if (!s) return;
     for (const t of s.tiles) { t.born = Math.max(0, t.born - dt * 6); t.pop = Math.max(0, t.pop - dt * 5); }
   };
+
+  let seen = ""; game.still = () => { if (!s) return true; if (busy() || s.tiles.some((t) => t.born || t.pop)) { seen = ""; return false; } const now = `${s.moves}|${s.score}|${s.tiles.length}|${s.over}`; return now === seen || ((seen = now), false); };
 
   /* ---------------- Rendering ---------------- */
   const center = (r, c) => { const z = cell(); return [BX + 6 + c * z + z / 2, BY + 6 + r * z + z / 2]; };

@@ -20,16 +20,16 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preload" href="./assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./assets/css/site.css?v=aa9eff17">
-  <link rel="stylesheet" href="./assets/css/ftc.css?v=aa9eff17">
+  <link rel="stylesheet" href="./assets/css/site.css?v=afa7851a">
+  <link rel="stylesheet" href="./assets/css/ftc.css?v=afa7851a">
   <script>document.documentElement.classList.add("ss-pending");setTimeout(function(){document.documentElement.classList.remove("ss-pending")},4000);try{var t=JSON.parse(localStorage.getItem("ss-theme"));if(!t){var d=localStorage.getItem("ss-theme-default");t=d==="light"||(d==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark"}document.documentElement.dataset.theme=t==="light"?"light":"dark";var l=localStorage.getItem("ss-look-css");if(l){var st=document.createElement("style");st.id="ss-look";st.textContent=l;document.head.appendChild(st)}if(localStorage.getItem("ss-no-motion")==="1")document.documentElement.classList.add("no-motion");var a=JSON.parse(localStorage.getItem("ss-a11y")||"{}"),h=document.documentElement;if(a.text)h.classList.add("a11y-text-"+a.text);["contrast","read","links","focus","cb","calm"].forEach(function(k){if(a[k])h.classList.add("a11y-"+k)});if(a.calm)h.classList.add("no-motion")}catch(e){document.documentElement.dataset.theme="dark"}</script>
-  <script src="./assets/js/site.js?v=aa9eff17" defer></script>
-  <script src="./assets/js/trophies.js?v=aa9eff17" defer></script>
+  <script src="./assets/js/site.js?v=afa7851a" defer></script>
+  <script src="./assets/js/trophies.js?v=afa7851a" defer></script>
 
-  <script src="./assets/js/calc-data.js?v=aa9eff17" defer></script>
-  <script src="./assets/js/ftc-model.js?v=aa9eff17" defer></script>
-  <script src="./assets/js/pages/ftc-tools.js?v=aa9eff17" defer></script>
-  <script src="./assets/js/pages/ftc.js?v=aa9eff17" defer></script>
+  <script src="./assets/js/calc-data.js?v=afa7851a" defer></script>
+  <script src="./assets/js/ftc-model.js?v=afa7851a" defer></script>
+  <script src="./assets/js/pages/ftc-tools.js?v=afa7851a" defer></script>
+  <script src="./assets/js/pages/ftc.js?v=afa7851a" defer></script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 </head>
@@ -227,23 +227,151 @@
       <div class="wrap">
         <span class="eyebrow">Glossary</span>
         <h2 style="font-size:clamp(28px,3.6vw,40px);margin:12px 0 4px">FTC words, decoded</h2>
-        <dl class="glossary">
-          <div><dt>Alliance</dt><dd>Two teams that play a match together, either red or blue.</dd></div>
-          <div><dt>Autonomous (Auto)</dt><dd>The first 30 seconds of a match, when robots run on code alone.</dd></div>
-          <div><dt>TeleOp</dt><dd>Short for "tele-operated": the driver-controlled period of a match.</dd></div>
-          <div><dt>Endgame</dt><dd>The last part of a match, often with special scoring tasks. It's 30 seconds in most games, and a full minute in BIOBUZZ.</dd></div>
-          <div><dt>Ranking points (RP)</dt><dd>Points that decide a team's rank during qualification matches.</dd></div>
-          <div><dt>OPR</dt><dd>Offensive Power Rating: an estimate of how many points a team adds to its alliance's score.</dd></div>
-          <div><dt>Alliance selection</dt><dd>When the top-ranked teams pick their partners for the playoffs.</dd></div>
-          <div><dt>Scrimmage</dt><dd>A practice event. Results don't count toward advancement.</dd></div>
-          <div><dt>League meet</dt><dd>A smaller event in some regions where teams play matches that build toward a league tournament.</dd></div>
-          <div><dt>Qualifier</dt><dd>A tournament where teams compete to advance to their state or regional championship.</dd></div>
-          <div><dt>Pit</dt><dd>A team's work area at an event, where robots are repaired and judges visit.</dd></div>
-          <div><dt>Inspection</dt><dd>A check that each robot is safe, legal, and starts within the size limit.</dd></div>
-          <div><dt>Engineering portfolio</dt><dd>A short document that tells judges about a team's design, programming, and outreach.</dd></div>
-          <div><dt>Control Hub &amp; Driver Hub</dt><dd>The robot's computer and the handheld device drivers use to control it.</dd></div>
-          <div><dt>CAD</dt><dd>Computer-aided design: 3D modeling software used to design the robot before building it.</dd></div>
-          <div><dt>Mecanum wheels</dt><dd>Wheels with angled rollers that let a robot drive sideways. Our robot uses them.</dd></div>
+        <dl class="glossary" data-groups="[[&quot;match&quot;, &quot;Matches&quot;], [&quot;event&quot;, &quot;Events and teams&quot;], [&quot;build&quot;, &quot;Building&quot;], [&quot;drive&quot;, &quot;Driving&quot;], [&quot;wire&quot;, &quot;Electronics&quot;], [&quot;code&quot;, &quot;Coding&quot;]]">
+          <div data-g="build" data-also="3d printer, 3d print, pla"><dt>3D printing</dt><dd>Making a plastic part from a CAD file, one thin layer at a time.</dd></div>
+          <div data-g="event" data-also="advancing"><dt>Advancement</dt><dd>Moving on to the next level of competition, through match results and judged awards.</dd></div>
+          <div data-g="match" data-also="red alliance, blue alliance"><dt>Alliance</dt><dd>Two teams that play a match together, either red or blue.</dd></div>
+          <div data-g="event" data-also="alliance captains"><dt>Alliance captain</dt><dd>The team that leads an alliance in playoffs and picks its partners. The top-ranked teams become captains.</dd></div>
+          <div data-g="event"><dt>Alliance selection</dt><dd>When the top-ranked teams pick their partners for the playoffs. <a href="calculator.html#sheets">Build a pick list</a></dd></div>
+          <div data-g="code"><dt>Android Studio</dt><dd>The program many teams use on a laptop to write and organize Java code for the robot.</dd></div>
+          <div data-g="wire" data-also="april tag, apriltags, april tags"><dt>AprilTag</dt><dd>A printed square code on the field. A camera can read it and work out where the robot is. <a href="codelab.html#learn-apriltags">Lesson: AprilTags</a></dd></div>
+          <div data-g="build" data-also="robot arm, pivot"><dt>Arm</dt><dd>A part that swings around a joint to reach game pieces or goals. A longer arm needs a stronger motor. <a href="calculator.html#robot-arm">Arm and lift calculator</a></dd></div>
+          <div data-g="code" data-also="arrays, list"><dt>Array</dt><dd>One variable that holds a row of values, like the powers of all four motors. Counting starts at 0.</dd></div>
+          <div data-g="match" data-also="auton, autonomous period"><dt>Autonomous (Auto)</dt><dd>The first 30 seconds of a match, when robots run on code alone. <a href="calculator.html#planner">Plan one</a></dd></div>
+          <div data-g="match" data-also="transition, transition period"><dt>Autonomous-to-TeleOp transition</dt><dd>The 8 seconds between autonomous and TeleOp, when drivers pick up their controllers.</dd></div>
+          <div data-g="build" data-also="slop, gear slop"><dt>Backlash</dt><dd>The small wiggle in gears before they push. Too much makes an arm or lift hard to place exactly.</dd></div>
+          <div data-g="build" data-also="bearings, ball bearing, bushing"><dt>Bearing</dt><dd>A ring that holds a spinning shaft so it turns smoothly instead of rubbing.</dd></div>
+          <div data-g="build" data-also="belt, belts, timing belt, pulley, pulleys"><dt>Belt and pulleys</dt><dd>A toothed rubber loop that carries power between two wheels. It&#x27;s quieter than chain.</dd></div>
+          <div data-g="code" data-also="blocks programming"><dt>Blocks</dt><dd>A way to program by snapping together pieces on screen instead of typing.</dd></div>
+          <div data-g="code" data-also="booleans"><dt>Boolean</dt><dd>A value that&#x27;s either true or false, like whether a button is pressed. <a href="codelab.html#learn-java">Lesson: variables and types</a></dd></div>
+          <div data-g="build" data-also="computer aided design, computer-aided design, onshape"><dt>CAD</dt><dd>Computer-aided design: 3D modeling software used to design the robot before building it. <a href="codelab.html#learn-cad-why">CAD lessons</a></dd></div>
+          <div data-g="build" data-also="centre of gravity, center of mass"><dt>Center of gravity (CG)</dt><dd>The balance point of the robot&#x27;s weight. Keep it low and near the middle so the robot doesn&#x27;t tip.</dd></div>
+          <div data-g="build" data-also="chain, sprocket, sprockets"><dt>Chain and sprockets</dt><dd>Works like a bicycle: a metal chain wraps around toothed wheels to carry power from one shaft to another.</dd></div>
+          <div data-g="build" data-also="frame, robot frame"><dt>Chassis</dt><dd>The robot&#x27;s main frame. Everything else bolts onto it.</dd></div>
+          <div data-g="code" data-also="classes, object, objects"><dt>Class</dt><dd>A plan in Java that groups variables and methods. Every OpMode is a class.</dd></div>
+          <div data-g="build" data-also="gripper, end effector"><dt>Claw</dt><dd>A gripper that opens and closes to hold a game piece, usually moved by a servo.</dd></div>
+          <div data-g="build" data-also="cnc, laser cut, laser cutter"><dt>CNC and laser cutting</dt><dd>Machines that cut flat parts from a computer drawing.</dd></div>
+          <div data-g="wire" data-also="colour sensor"><dt>Color sensor</dt><dd>A sensor that tells the color of something close to it, like a game piece in the intake. <a href="codelab.html#learn-sensors">Lesson: sensors</a></dd></div>
+          <div data-g="event" data-also="game manual, manual, rule book, rulebook"><dt>Competition Manual</dt><dd>FIRST&#x27;s official book of rules for the season. If anything disagrees with it, the manual wins.</dd></div>
+          <div data-g="drive" data-also="compliant wheels, squishy wheel"><dt>Compliant wheel</dt><dd>A soft, bendy wheel that grips game pieces. Teams use them in intakes, not for driving.</dd></div>
+          <div data-g="code" data-also="vision, opencv, huskylens, husky lens"><dt>Computer vision</dt><dd>Code that finds things in a camera picture, like a tag or a colored ball.</dd></div>
+          <div data-g="wire" data-also="rev control hub"><dt>Control Hub</dt><dd>The robot&#x27;s main computer. It runs your code and has ports for motors, servos, and sensors.</dd></div>
+          <div data-g="event"><dt>Coopertition</dt><dd>Cooperation plus competition: helping other teams even while you compete with them.</dd></div>
+          <div data-g="build" data-also="cots part, commercial off the shelf"><dt>COTS</dt><dd>&quot;Commercial off the shelf&quot;: a part you can buy, instead of one you make.</dd></div>
+          <div data-g="wire" data-also="continuous rotation servo, continuous servo, crservo"><dt>CR servo</dt><dd>A continuous rotation servo: it spins like a small motor instead of holding a position.</dd></div>
+          <div data-g="wire" data-also="amps, amp, current, amperage"><dt>Current (amps)</dt><dd>How much electricity is flowing. A motor pulls more current the harder it works.</dd></div>
+          <div data-g="match" data-also="cycle time"><dt>Cycle</dt><dd>One trip to pick up a game piece and score it. Teams practice to make each cycle faster. <a href="calculator.html#timer">Time yours</a></dd></div>
+          <div data-g="wire" data-also="motor, motors, dc motors"><dt>DC motor</dt><dd>A motor that spins continuously. It drives wheels, arms, lifts, and flywheels. <a href="calculator.html#robot-motor">Find a motor</a></dd></div>
+          <div data-g="code" data-also="dead wheel, odometry pods, odometry pod, odometry wheels"><dt>Dead wheels</dt><dd>Small unpowered wheels with encoders, used only to measure how far the robot moved. <a href="codelab.html#learn-odometry">Lesson: odometry</a></dd></div>
+          <div data-g="code" data-also="deadzone, dead band, deadband"><dt>Dead zone</dt><dd>Ignoring very small stick movements, so the robot doesn&#x27;t creep when nobody&#x27;s touching the controller.</dd></div>
+          <div data-g="match" data-also="playing defense"><dt>Defense</dt><dd>Slowing down the other alliance by getting in its way. Rules limit how long you can pin or trap a robot.</dd></div>
+          <div data-g="match" data-also="descore, de-scoring"><dt>Descoring</dt><dd>Taking away points another alliance already scored, by moving its pieces. Most games ban it, so check the manual.</dd></div>
+          <div data-g="match" data-also="dq, dqed, disqualification"><dt>Disqualified (DQ)</dt><dd>When a team gets no credit for a match because of a serious rule violation.</dd></div>
+          <div data-g="wire"><dt>Distance sensor</dt><dd>A sensor that measures how far away something is, often with a tiny laser. <a href="codelab.html#learn-sensors">Lesson: sensors</a></dd></div>
+          <div data-g="code" data-also="drifting, odometry drift"><dt>Drift</dt><dd>When the robot&#x27;s idea of where it is slowly gets more wrong. Looking at an AprilTag can correct it.</dd></div>
+          <div data-g="match" data-also="coach"><dt>Drive coach</dt><dd>The drive team member who watches the whole field, calls the plan, and keeps track of time. The coach can&#x27;t touch the controllers during a match.</dd></div>
+          <div data-g="match" data-also="drive crew"><dt>Drive team</dt><dd>The students at the field during a match: usually two drivers and a coach, plus a human player in games that use one.</dd></div>
+          <div data-g="wire" data-also="driver station, rev driver hub"><dt>Driver Hub</dt><dd>The handheld screen the gamepads plug into. Drivers use it to choose and start a program.</dd></div>
+          <div data-g="build" data-also="drive train, drivebase, drive base"><dt>Drivetrain</dt><dd>The motors and wheels that move the robot around the field. <a href="calculator.html#robot-drivetrain">Work out its speed</a></dd></div>
+          <div data-g="wire" data-also="motor encoder, encoder ticks, ticks"><dt>Encoder</dt><dd>A sensor that counts how far a motor has turned, in &quot;ticks&quot;. It&#x27;s how code knows how far the robot went. <a href="codelab.html#learn-encoders">Encoder lesson</a></dd></div>
+          <div data-g="match" data-also="end game"><dt>Endgame</dt><dd>The last part of a match, often with special scoring tasks. It&#x27;s 30 seconds in most games, and a full minute in BIOBUZZ.</dd></div>
+          <div data-g="event" data-also="portfolio"><dt>Engineering portfolio</dt><dd>A short document that tells judges about a team&#x27;s design, programming, and outreach. <a href="calculator.html#portfolio">Check yours</a></dd></div>
+          <div data-g="code" data-also="enums"><dt>Enum</dt><dd>A list of names you make up in code, like DRIVE, TURN, and DONE. Handy for naming the steps of an autonomous. <a href="codelab.html#learn-states">Lesson: state machines</a></dd></div>
+          <div data-g="wire" data-also="esd, static, static electricity, electrostatic discharge"><dt>ESD (static)</dt><dd>A static shock. It can make a robot disconnect in a match, so teams secure wires and ground the frame with an approved strap.</dd></div>
+          <div data-g="code" data-also="exceptions, java error"><dt>Exception</dt><dd>An error that happens while a program runs. If nothing handles it, the program stops.</dd></div>
+          <div data-g="wire" data-also="rev expansion hub"><dt>Expansion Hub</dt><dd>A second box with four more motor ports and six more servo ports, for robots that need them.</dd></div>
+          <div data-g="build" data-also="extrusions, rail, channel, u-channel"><dt>Extrusion</dt><dd>Long pieces of aluminum with slots or holes, used to build the robot&#x27;s frame.</dd></div>
+          <div data-g="code" data-also="feed forward, feed-forward, kg"><dt>Feedforward</dt><dd>Power added because you know you&#x27;ll need it, like just enough to hold an arm up against gravity.</dd></div>
+          <div data-g="wire" data-also="ferrules"><dt>Ferrule</dt><dd>A small metal sleeve squeezed onto the end of a wire, so loose strands don&#x27;t slip out of a screw terminal.</dd></div>
+          <div data-g="drive" data-also="field centric, field-centric, field oriented, field oriented drive, field centric driving"><dt>Field-centric driving</dt><dd>Pushing the stick away always drives away from the driver, no matter which way the robot faces. It uses the IMU.</dd></div>
+          <div data-g="event" data-also="first robotics"><dt>FIRST</dt><dd>The nonprofit that runs FTC. Its name stands for &quot;For Inspiration and Recognition of Science and Technology&quot;.</dd></div>
+          <div data-g="event" data-also="fll, frc, first lego league, first robotics competition"><dt>FLL and FRC</dt><dd>FIRST&#x27;s other programs. FLL uses LEGO robots with younger students, and FRC is for high schoolers with much bigger robots.</dd></div>
+          <div data-g="build" data-also="shooter, launcher"><dt>Flywheel</dt><dd>A wheel that spins fast to launch a game piece. <a href="calculator.html#robot-shooter">Shooter calculator</a></dd></div>
+          <div data-g="match" data-also="penalty, minor foul, major foul"><dt>Foul</dt><dd>A broken rule that gives points to the other alliance. A MAJOR foul costs more than a MINOR one.</dd></div>
+          <div data-g="event" data-also="field technical advisor, field manager"><dt>FTA</dt><dd>Field Technical Advisor: the volunteer who keeps the field running and helps robots connect.</dd></div>
+          <div data-g="code" data-also="sdk, software development kit"><dt>FTC SDK</dt><dd>The official code project every team builds its robot program on.</dd></div>
+          <div data-g="wire" data-also="fuses, blown fuse"><dt>Fuse</dt><dd>A small part that breaks on purpose when too much current flows, to protect the wires.</dd></div>
+          <div data-g="drive" data-also="controller, game controller"><dt>Gamepad</dt><dd>The controller a driver holds. Each robot can use two, one per driver.</dd></div>
+          <div data-g="build" data-also="gearing, gear reduction, gears"><dt>Gear ratio</dt><dd>How much gears trade speed for strength. A 3:1 reduction turns 3 times slower and about 3 times stronger. <a href="calculator.html#robot-drivetrain">Try some ratios</a></dd></div>
+          <div data-g="build" data-also="planetary gearbox, planetary, planetary gears"><dt>Gearbox</dt><dd>A closed set of gears on a motor that trades speed for strength.</dd></div>
+          <div data-g="code" data-also="git, github, commit, version control, repo, repository"><dt>Git and GitHub</dt><dd>Git saves every version of your code, and GitHub keeps it online so the whole team can share it.</dd></div>
+          <div data-g="code" data-also="pinpoint, odometry computer"><dt>GoBILDA Pinpoint</dt><dd>A small computer that reads dead wheels and works out the robot&#x27;s position for you.</dd></div>
+          <div data-g="event" data-also="gracious professional"><dt>Gracious Professionalism (GP)</dt><dd>Competing hard while treating everyone with respect and kindness.</dd></div>
+          <div data-g="drive" data-also="heading, heading hold"><dt>Heading lock</dt><dd>Code that keeps the robot facing the same way while it drives.</dd></div>
+          <div data-g="drive" data-also="holonomic, x-drive, x drive"><dt>Holonomic drive</dt><dd>Any drivetrain that can move in every direction without turning first, like mecanum or swerve.</dd></div>
+          <div data-g="build" data-also="adjustable hood, shooter hood"><dt>Hood</dt><dd>The curved cover over a flywheel that sets the angle a shot leaves at.</dd></div>
+          <div data-g="match"><dt>Human player</dt><dd>A drive team member who hands game pieces to robots or puts them on the field, in games that have one.</dd></div>
+          <div data-g="wire" data-also="i2c bus, i squared c"><dt>I2C</dt><dd>A way for sensors to share the same wires to talk to the hub. Color and distance sensors often use it.</dd></div>
+          <div data-g="code" data-also="if statements, else"><dt>If statement</dt><dd>Code that runs only when something is true, like opening the claw if a button is pressed. <a href="codelab.html#learn-gamepad">Lesson: the gamepad</a></dd></div>
+          <div data-g="wire" data-also="gyro, gyroscope, inertial measurement unit"><dt>IMU</dt><dd>Inertial Measurement Unit: a sensor inside the Control Hub that tells which way the robot is facing. <a href="codelab.html#learn-imu">IMU lesson</a></dd></div>
+          <div data-g="event" data-also="robot inspection"><dt>Inspection</dt><dd>A check that each robot is safe, legal, and starts within the size limit. <a href="calculator.html#day-inspection">Check yours</a></dd></div>
+          <div data-g="event" data-also="inspire"><dt>Inspire Award</dt><dd>The top judged award, for a team that&#x27;s strong on its robot, its teamwork, and its portfolio.</dd></div>
+          <div data-g="build" data-also="active intake"><dt>Intake</dt><dd>The part that grabs game pieces, often with spinning wheels or rollers.</dd></div>
+          <div data-g="event" data-also="judge interview, judges, judging interview"><dt>Judging</dt><dd>A short interview where judges ask about your robot, your team, and your outreach. It&#x27;s how most awards are decided.</dd></div>
+          <div data-g="event" data-also="season kickoff"><dt>Kickoff</dt><dd>The day in early September when FIRST reveals the new game.</dd></div>
+          <div data-g="event" data-also="meet, league"><dt>League meet</dt><dd>A smaller event in some regions where teams play matches that build toward a league tournament.</dd></div>
+          <div data-g="wire" data-also="limelight 3a"><dt>Limelight</dt><dd>A smart camera that finds AprilTags or colors by itself and sends the results to your code.</dd></div>
+          <div data-g="wire" data-also="touch sensor, magnetic limit switch"><dt>Limit switch</dt><dd>A switch that tells the code when a part has reached the end of its travel, like a lift at the bottom.</dd></div>
+          <div data-g="build" data-also="linear slide, slides, lift, viper slide, elevator"><dt>Linear slides</dt><dd>Rails that extend, pulled by string or a belt, to lift or reach. <a href="calculator.html#robot-arm">Arm and lift calculator</a></dd></div>
+          <div data-g="code" data-also="while loop, for loop, loops"><dt>Loop</dt><dd>Code that repeats. A while loop runs as long as something is true, and a for loop runs a set number of times. <a href="codelab.html#learn-loops">Lesson: loops and timing</a></dd></div>
+          <div data-g="drive" data-also="mecanum, mecanum drive, mecanum wheel"><dt>Mecanum wheels</dt><dd>Wheels with angled rollers that let a robot drive sideways. Our robot uses them. <a href="calculator.html#robot-mecanum">See how they mix</a></dd></div>
+          <div data-g="event" data-also="lead coach"><dt>Mentor</dt><dd>An adult who teaches and guides the students, while the students do the work.</dd></div>
+          <div data-g="code" data-also="methods, function, functions"><dt>Method</dt><dd>A named set of steps you can run again just by using its name.</dd></div>
+          <div data-g="code" data-also="null pointer, nullpointerexception, null pointer exception"><dt>Null</dt><dd>Java&#x27;s word for &quot;nothing here&quot;. Using something that&#x27;s null stops your program with an error.</dd></div>
+          <div data-g="code" data-also="odo, localization"><dt>Odometry</dt><dd>Working out where the robot is on the field by adding up how far its wheels have turned. <a href="codelab.html#learn-odometry">Lesson: odometry</a></dd></div>
+          <div data-g="event" data-also="offseason, off season"><dt>Off-season</dt><dd>The months between seasons, when many teams teach new members and try new ideas.</dd></div>
+          <div data-g="drive" data-also="omni, omni wheels, omniwheel"><dt>Omni wheel</dt><dd>A wheel with small rollers around its edge, so it also slides freely sideways.</dd></div>
+          <div data-g="code" data-also="onbot"><dt>OnBot Java</dt><dd>Writing Java in a web browser, connected straight to the robot.</dd></div>
+          <div data-g="code" data-also="op mode, opmodes, linearopmode, linear opmode"><dt>OpMode</dt><dd>A program the drivers can choose and run on the robot. Teams write separate ones for autonomous and TeleOp. <a href="codelab.html#learn-opmode">First lesson</a></dd></div>
+          <div data-g="match" data-also="offensive power rating"><dt>OPR</dt><dd>Offensive Power Rating: an estimate of how many points a team adds to its alliance&#x27;s score. <a href="calculator.html#scout">See it live</a></dd></div>
+          <div data-g="event"><dt>Outreach</dt><dd>Sharing robotics and FIRST with your community, like demos at schools and libraries. <a href="codelab.html#learn">Outreach lessons</a></dd></div>
+          <div data-g="match" data-also="park, parked"><dt>Parking</dt><dd>Ending a match with the robot in a set place on the field for points.</dd></div>
+          <div data-g="code" data-also="path follower, road runner, roadrunner, pedro pathing, pathing"><dt>Path following</dt><dd>Code that drives the robot along a smooth planned route. Road Runner and Pedro Pathing are popular libraries for it. <a href="calculator.html#planner">Path planner</a></dd></div>
+          <div data-g="code" data-also="pid controller, pid control, pid loop, p controller"><dt>PID</dt><dd>A way to reach a target smoothly. The code pushes harder when it&#x27;s far away and eases off as it gets close. The letters stand for proportional, integral, and derivative. <a href="codelab.html#learn-control">Lesson: feedback control</a></dd></div>
+          <div data-g="event" data-also="pits, pit area"><dt>Pit</dt><dd>A team&#x27;s work area at an event, where robots are repaired and judges visit.</dd></div>
+          <div data-g="event" data-also="playoff, elimination matches, double elimination, elims"><dt>Playoffs</dt><dd>The last matches of an event. Alliances play a double-elimination bracket, so an alliance is out after two losses. <a href="calculator.html#day-playoffs">See the bracket</a></dd></div>
+          <div data-g="build" data-also="lexan, plexiglass, acrylic"><dt>Polycarbonate</dt><dd>A clear, tough plastic that bends instead of shattering. Acrylic looks the same but cracks.</dd></div>
+          <div data-g="event" data-also="practice matches, practice field"><dt>Practice match</dt><dd>A match that doesn&#x27;t count, so teams can test their robot on a real field.</dd></div>
+          <div data-g="match" data-also="preloads, pre-load"><dt>Preload</dt><dd>A game piece your robot is already holding when the match starts.</dd></div>
+          <div data-g="wire" data-also="pulse width modulation"><dt>PWM</dt><dd>Fast on-and-off pulses that tell a servo where to go.</dd></div>
+          <div data-g="event" data-also="question and answer, q and a, forum"><dt>Q&amp;A</dt><dd>FIRST&#x27;s official website where teams ask about rules and get answers that count.</dd></div>
+          <div data-g="event" data-also="quals, qualification match, qual"><dt>Qualification matches</dt><dd>The matches played with random partners that decide the rankings before playoffs.</dd></div>
+          <div data-g="event" data-also="qualifying tournament"><dt>Qualifier</dt><dd>A tournament where teams compete to advance to their state or regional championship.</dd></div>
+          <div data-g="event" data-also="queuing, queueing"><dt>Queue</dt><dd>The line where teams wait with their robot just before their match.</dd></div>
+          <div data-g="match" data-also="ranking point"><dt>Ranking points (RP)</dt><dd>Points that decide a team&#x27;s rank during qualification matches. You earn them for winning, and for bonus goals in many games.</dd></div>
+          <div data-g="match" data-also="ref, refs, referees, head referee"><dt>Referee</dt><dd>A volunteer who watches the match, counts the score, and calls fouls. Questions go to the head referee.</dd></div>
+          <div data-g="code" data-also="hardware map, hardwaremap, configuration file"><dt>Robot configuration</dt><dd>The list, saved on the robot, that gives each motor, servo, and sensor a name your code can use.</dd></div>
+          <div data-g="drive" data-also="robot centric, robot-centric, robot centric driving"><dt>Robot-centric driving</dt><dd>Pushing the stick forward drives the way the robot is facing.</dd></div>
+          <div data-g="event" data-also="rookie, rookies"><dt>Rookie team</dt><dd>A team in its first season.</dd></div>
+          <div data-g="build" data-also="revolutions per minute"><dt>RPM</dt><dd>Revolutions per minute: how fast something spins.</dd></div>
+          <div data-g="match" data-also="game piece, game element, game pieces"><dt>Scoring element</dt><dd>The object robots pick up and score, like a ball, cube, or ring. It changes with every game.</dd></div>
+          <div data-g="event"><dt>Scouting</dt><dd>Watching other teams and taking notes, so you can plan matches and pick good partners. <a href="calculator.html#sheets">Scouting sheets</a></dd></div>
+          <div data-g="event"><dt>Scrimmage</dt><dd>A practice event. Results don&#x27;t count toward advancement.</dd></div>
+          <div data-g="wire" data-also="servo motor"><dt>Servo</dt><dd>A small motor that turns to an exact position and holds it. Good for claws and wrists. <a href="calculator.html#robot-servo">Servo calculator</a></dd></div>
+          <div data-g="code" data-also="set power, setpower()"><dt>setPower</dt><dd>The command that runs a motor. 1 is full speed, 0 is stop, and -1 is full speed backward. <a href="codelab.html#learn-motors">Lesson: motors and power</a></dd></div>
+          <div data-g="code" data-also="splines, bezier curve, curve"><dt>Spline</dt><dd>A smooth curved path for the robot to follow, instead of stopping to turn.</dd></div>
+          <div data-g="wire" data-also="stall current, stalling, stall torque"><dt>Stall</dt><dd>When a motor is powered but can&#x27;t turn. It pulls the most current this way and can overheat.</dd></div>
+          <div data-g="build" data-also="standoffs, spacer, spacers"><dt>Standoff</dt><dd>A short post that holds two plates apart.</dd></div>
+          <div data-g="code" data-also="finite state machine, fsm"><dt>State machine</dt><dd>Code that keeps track of which step it&#x27;s on, so the robot can score while the drivers keep driving. <a href="codelab.html#learn-states">Lesson: state machines</a></dd></div>
+          <div data-g="drive" data-also="strafe"><dt>Strafing</dt><dd>Driving sideways without turning. Mecanum robots can do it.</dd></div>
+          <div data-g="drive" data-also="swerve, swerve module"><dt>Swerve drive</dt><dd>Each wheel can spin and also turn to point any way. It&#x27;s fast with great grip, but harder to build and code than mecanum.</dd></div>
+          <div data-g="code" data-also="switch statement, switch case"><dt>Switch</dt><dd>Code that looks at one value and runs the case that matches it. Each case ends with break. <a href="codelab.html#learn-states">Lesson: state machines</a></dd></div>
+          <div data-g="drive" data-also="tank, differential drive, skid steer"><dt>Tank drive</dt><dd>A drivetrain where the left and right wheels each move together. It turns by driving the two sides at different speeds, and can&#x27;t go sideways.</dd></div>
+          <div data-g="event" data-also="team updates"><dt>Team Update</dt><dd>An official change or fix to the Competition Manual during the season. Check for new ones before each event.</dd></div>
+          <div data-g="code"><dt>Telemetry</dt><dd>Messages the robot&#x27;s code sends to the Driver Hub screen, like sensor readings. <a href="codelab.html#learn-telemetry">Telemetry lesson</a></dd></div>
+          <div data-g="match" data-also="tele-op, driver-controlled period, driver controlled period"><dt>TeleOp</dt><dd>Short for &quot;tele-operated&quot;: the 2 minutes of a match when drivers control the robots.</dd></div>
+          <div data-g="event" data-also="think"><dt>Think Award</dt><dd>The award for an excellent engineering portfolio.</dd></div>
+          <div data-g="match" data-also="tiebreakers, tie, sort order"><dt>Tiebreaker</dt><dd>What decides the order when teams have the same rank score.</dd></div>
+          <div data-g="match" data-also="tile, field tiles, foam tiles"><dt>Tiles</dt><dd>The gray foam squares that make the field floor. Each is about 24 inches wide, and a field is 6 by 6.</dd></div>
+          <div data-g="build"><dt>Torque</dt><dd>Turning strength. An arm that&#x27;s twice as long needs twice the torque to hold the same weight.</dd></div>
+          <div data-g="build"><dt>Turret</dt><dd>A platform that turns a shooter or arm, so it can aim without turning the whole robot.</dd></div>
+          <div data-g="code" data-also="variables, int, double"><dt>Variable</dt><dd>A named box in your code that holds a value, like a number or a word. An int holds whole numbers, and a double holds decimals. <a href="codelab.html#learn-java">Lesson: variables and types</a></dd></div>
+          <div data-g="wire" data-also="battery sag, brownout"><dt>Voltage sag</dt><dd>When the battery&#x27;s voltage drops because the motors are pulling hard. If it drops too far, the robot can restart. <a href="calculator.html#robot-battery">Battery calculator</a></dd></div>
+          <div data-g="event" data-also="volunteers, volunteering"><dt>Volunteer</dt><dd>Someone who gives their time to run an event. Referees, judges, and inspectors are all volunteers.</dd></div>
+          <div data-g="wire" data-also="camera, cameras, usb camera"><dt>Webcam</dt><dd>A USB camera on the robot, used to see AprilTags and game pieces.</dd></div>
+          <div data-g="drive" data-also="wheelbase, wheel base, track width"><dt>Wheelbase and track width</dt><dd>Wheelbase is the distance from front wheels to back wheels. Track width is left to right.</dd></div>
+          <div data-g="wire" data-also="xt30, jst, jst ph, jst vh, connector, connectors, anderson"><dt>XT30 and JST connectors</dt><dd>Kinds of plugs on FTC robots. XT30 carries battery power, and the small JST plugs connect motors and sensors.</dd></div>
+          <div data-g="match" data-also="yellow card, red card, card"><dt>Yellow and red cards</dt><dd>A yellow card is a serious warning. A second yellow becomes a red, and a red card disqualifies the team from that match.</dd></div>
         </dl>
       </div>
     </section>

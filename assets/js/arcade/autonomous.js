@@ -123,7 +123,7 @@
     if (st.scored === L.samples.length) return win();
     const left = L.samples.length - st.scored;
     const rl = runLimit() - runs;
-    if (rl <= 0) { game.setMessage(`Out of runs: ${left} sample${left > 1 ? "s" : ""} not scored. Starting the level over.`); const r = game.race; setTimeout(() => { if (game.race === r && (!r || game.running)) load(li); }, 1600); }
+    if (rl <= 0) { game.setMessage(`Out of runs: ${left} sample${left > 1 ? "s" : ""} not scored. Starting the level over.`); const r = game.race; game.later(() => { if (game.race === r && (!r || game.running)) load(li); }, 1600); }
     else game.setMessage(`Autonomous over: ${left} sample${left > 1 ? "s" : ""} not scored. Edit your program and run it again.${Number.isFinite(rl) ? ` ${rl} run${rl === 1 ? "" : "s"} left.` : ""}`);
     if (rl <= 0) Sound.gameOver(); else Sound.fail();
     renderUI();
@@ -138,7 +138,7 @@
     const STAR = (on) => `<svg viewBox="0 0 24 24" fill="currentColor" class="${on ? "on" : ""}"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>`;
     if (game.race) { game.raceSolved(n <= L.par ? 50 : Math.max(0, 50 - (n - L.par) * 10)); game.raceNext(() => load((li + 1) % LEVELS.length), 900); return; }
     const last = li === LEVELS.length - 1;
-    setTimeout(() => {
+    game.later(() => {
       game.showOverlay(`<span class="kicker">Level ${li + 1} · autonomous complete</span><h2>${stars === 3 ? "Perfect auto!" : "All samples scored"}</h2>
         <div class="stars">${STAR(stars >= 1)}${STAR(stars >= 2)}${STAR(stars >= 3)}</div>
         <p>${n} block${n === 1 ? "" : "s"} · par ${L.par}${stars < 3 ? ". Can you make it shorter?" : ""}</p>
@@ -162,7 +162,7 @@
     if (game.race) return game.setMessage("Levels come in order during a match.");
     let top = 0; while (prog$.stars[top] != null && top < LEVELS.length - 1) top++;
     const btns = LEVELS.map((_, i) => `<button class="level-btn${prog$.stars[i] != null ? " done" : ""}${i === li ? " current" : ""}" data-level="${i}" ${i > top ? "disabled" : ""} aria-label="Level ${i + 1}">${i + 1}<small>${prog$.stars[i] ? "★".repeat(prog$.stars[i]) : ""}</small></button>`).join("");
-    game.showOverlay(`<span class="kicker">Autonomous</span><h2>Choose a level</h2><div class="level-grid">${btns}</div><div class="overlay-actions"><button class="btn primary" data-primary>Play level ${top + 1}</button></div>`, { onPrimary: () => load(top) });
+    game.showOverlay(`<span class="kicker">Autonomous</span><h2>Choose a level</h2><div class="level-grid">${btns}</div><div class="overlay-actions"><button class="btn primary" data-primary>Play level ${top + 1}</button>${game.running && !won ? '<button class="btn" data-keep>Keep playing</button>' : ""}</div>`, { onPrimary: () => load(top) });
     game.overlay.querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => { Sound.select(); load(+b.dataset.level); }));
   }
 
@@ -173,9 +173,9 @@
     if (!L) return;
     const avail = ["F", "L", "R", "G", "S", ...(L.repeat ? ["3", "2"] : [])];
     ui.innerHTML = `
-      <div class="code-panel"><h3>Blocks</h3><div class="code-palette">${avail.map((b) => `<button type="button" class="code-block" data-add="${b}" style="--b:${BLOCKS[b].color}" ${running || program.length >= limit() ? "disabled" : ""}><i>${BLOCKS[b].icon}</i>${BLOCKS[b].label}</button>`).join("")}</div></div>
-      <div class="code-panel grow"><h3>Program <span>${program.length} / ${limit()} blocks</span></h3>
-        <ol class="code-program">${program.length ? program.map((b, i) => `<li><button type="button" class="code-block in" data-del="${i}" style="--b:${BLOCKS[b].color}" ${running ? "disabled" : ""} aria-label="Remove ${BLOCKS[b].label}"><span class="n">${i + 1}</span><i>${BLOCKS[b].icon}</i>${BLOCKS[b].label}</button></li>`).join("") : '<li class="code-empty">Tap blocks to add them here.</li>'}</ol>
+      <div class="code-panel"><h2>Blocks</h2><div class="code-palette">${avail.map((b) => `<button type="button" class="code-block" data-add="${b}" style="--b:${BLOCKS[b].color}" ${running || program.length >= limit() ? "disabled" : ""}><i aria-hidden="true">${BLOCKS[b].icon}</i>${BLOCKS[b].label}</button>`).join("")}</div></div>
+      <div class="code-panel grow"><h2>Program <span>${program.length} / ${limit()} blocks</span></h2>
+        <ol class="code-program">${program.length ? program.map((b, i) => `<li><button type="button" class="code-block in" data-del="${i}" style="--b:${BLOCKS[b].color}" ${running ? "disabled" : ""} aria-label="${i + 1} ${BLOCKS[b].label}: remove it"><span class="n">${i + 1}</span><i aria-hidden="true">${BLOCKS[b].icon}</i>${BLOCKS[b].label}</button></li>`).join("") : '<li class="code-empty">Tap blocks to add them here.</li>'}</ol>
         <div class="code-actions"><button type="button" class="btn primary" data-run>${running ? "■ Stop" : "▶ Run autonomous"}</button><button type="button" class="btn" data-clear ${running || !program.length ? "disabled" : ""}>Clear</button></div>
       </div>`;
     game.setHud("blocks", String(program.length));
@@ -261,7 +261,7 @@
     const map = { f: "F", ArrowUp: "F", ArrowLeft: "L", ArrowRight: "R", g: "G", s: "S" };
     if (e.key === "Enter") { e.preventDefault(); runProgram(); }
     else if (e.key === "Backspace") { e.preventDefault(); if (!running && program.length) { program.pop(); afterEdit(); } }
-    else if (map[e.key]) { e.preventDefault(); add(map[e.key]); }
+    else if (map[e.key] || map[e.key.toLowerCase()]) { e.preventDefault(); add(map[e.key] || map[e.key.toLowerCase()]); }
     else if ((e.key === "r" || e.key === "R") && !running) clearProg();
     else if (e.key === "l" || e.key === "L") showLevels();
     else if (e.key === "h" || e.key === "H") hint();

@@ -8,7 +8,6 @@
   const { Game, Sound, COLORS: C, drawBot, roundRect, clamp, lerp, rand, pick, level, onSwipe, ease } = window.Arcade;
   const W = 960, H = 600, N = 6, TILE = 76, GX = (W - N * TILE) / 2, GY = 70;
   const DIRS = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
-  const ARROW = { U: "↑", D: "↓", L: "←", R: "→" };
 
   const game = new Game({ id: "odometry", width: W, height: H, pausable: false });
   game.modes = [["classic", "Classic", "Drive the same route the robot drove."], ["return", "Return Trip", "The robot drives out. You drive it home: the same route, backwards."]];
@@ -84,7 +83,7 @@
       game.setHud("strikes", `${s.strikes}/${s.maxStrikes}`);
       if (s.strikes >= s.maxStrikes) return endRun();
       game.setMessage(`Wrong way. Strike ${s.strikes} of ${s.maxStrikes}. Watch the route again.`);
-      s.phase = "wait"; setTimeout(() => { if (s && !s.over) { s.at = s.start.slice(); s.i = 0; s.t = -0.3; s.trail = [s.start.slice()]; place(...s.start); s.phase = "show"; } }, 700);
+      s.phase = "wait"; game.later(() => { if (s && !s.over) { s.at = s.start.slice(); s.i = 0; s.t = -0.3; s.trail = [s.start.slice()]; place(...s.start); s.phase = "show"; } }, 700);
     }
   }
 
@@ -95,14 +94,14 @@
     game.particles.burst(cx, cy, { n: 30, color: C.ok, speed: 260, life: 0.7, gravity: 0 }); Sound.win();
     if (len >= 5) game.trophy("od-5"); if (len >= 10) game.trophy("od-10"); if (len >= 15) game.trophy("od-15"); if (level() === 4 && len >= 8) game.trophy("od-extreme"); if (s.ret && len >= 7) game.trophy("od-mode");
     game.setMessage("Route complete! The next one is a step longer.");
-    setTimeout(() => { if (s && !s.over) nextRound(true); }, 1100);
+    game.later(() => { if (s && !s.over) nextRound(true); }, 1100);
   }
 
   function endRun() {
     s.over = true; s.phase = "over"; game.stop();
     const rec = game.submitBest(s.best, `${s.best} steps`);
     setTimeout(() => Sound.gameOver(), 350);
-    setTimeout(() => game.showOverlay(`<span class="kicker">Out of strikes</span><h2>${s.best >= 12 ? "Perfect recall!" : s.best >= 8 ? "Sharp memory" : "Keep practicing"}</h2>
+    game.later(() => game.showOverlay(`<span class="kicker">Out of strikes</span><h2>${s.best >= 12 ? "Perfect recall!" : s.best >= 8 ? "Sharp memory" : "Keep practicing"}</h2>
       <div class="big-score">${s.best}</div><p>longest route remembered · ${s.score} correct step${s.score === 1 ? "" : "s"} · ${window.Arcade.levelName()}</p>
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Play again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin }), 700);

@@ -160,7 +160,7 @@
     setTimeout(() => Sound.gameOver(), 800);
     if (isRecord) { const b = game.best(); window.Arcade.store.set(`ss-arcade-${game.bestKey}`, { ...b, dist: meters }); }
     const reason = h.type === "crusher" ? "Flattened by a crusher." : "Zapped by a laser gate.";
-    setTimeout(() => {
+    game.later(() => {
       game.stop();
       game.showOverlay(`
         <span class="kicker">Run over</span>

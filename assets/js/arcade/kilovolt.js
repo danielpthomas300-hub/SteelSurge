@@ -100,7 +100,8 @@
     }
   }
   /** Earlier answers on a list are the obvious ones; later ones are worth more. */
-  const factTier = (cat, it) => Math.min(5, Math.floor(((it.rank + 0.5) / cat.items.length) * 6));
+  // Very long lists (every Pokémon) count as 360 long, so a well-known answer isn't scored as "too obvious" just because the list is huge
+  const factTier = (cat, it) => Math.min(5, Math.floor(((it.rank + 0.5) / Math.min(360, cat.items.length)) * 6));
   /** Returns { item, fits } for the best match, or null when it isn't on any list. */
   function findFact(raw, cat) {
     const k = fkey(raw); if (!k) return null;
@@ -235,7 +236,7 @@
   const PLAN = ["place", "place", "word", "word", "theme", "theme", "rookie", "country", "region", "city", "letter", "style", "number", "combo", "special"];
   function makeRound(seed) {
     const r = rng(seed), used = new Set(), out = [];
-    const shuffled = PLAN.slice().sort(() => r() - 0.5), plan = [];
+    const shuffled = PLAN.map((t) => [r(), t]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), plan = []; // a random number each, so every browser gets the same order
     for (const t of shuffled) if (!plan.includes(t) && CATS.some((c) => c.type === t)) plan.push(t);
     // Three team prompts, plus one each about an FTC game, FTC in general, science or engineering, and general knowledge, in a random order
     plan.length = Math.min(plan.length, ROUND - 4);
@@ -332,7 +333,7 @@
   window.KilovoltTest = { match: (raw, id) => { const c = CATS.find((x) => x.id === id); const r = c.facts ? findFact(raw, c) : findTeam(raw, c); return r ? { name: (r.item || r.team)?.name, fits: r.fits, fuzzy: !!r.fuzzy, ambiguous: !!r.ambiguous } : null; }, opts, modes: () => modes, collected: () => collected(), makeCustom: (seed = 1) => makeCustom(rng(seed)).prompts.map((c) => [topicOf(c), c.id, Math.round(ease(c) * 100) / 100]), ease: (id) => ease(CATS.find((c) => c.id === id)), state: () => s };
   const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const EPOCH = Date.UTC(2026, 10, 22); // Kilovolt #1
-  const dayNumber = () => { const d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / 86400000) + 1; };
+  const dayNumber = (key = todayKey()) => Math.floor((Date.parse(key) - EPOCH) / 86400000) + 1;
   const seedFor = (key) => [...key].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261);
 
   /* ---------------- Matching an answer ---------------- */
@@ -423,7 +424,7 @@
     const c = s.prompts[s.i], n = validFor(c).length, fact = !!c.facts;
     game.setHud("round", s.endless ? `#${s.i + 1}` : `${s.i + 1}/${s.prompts.length}`); game.setHud("charge", volts(s.total));
     ui.innerHTML = `
-      <div class="kv-top"><span class="kv-mode">${s.mode === "daily" ? `Daily Charge #${dayNumber()}` : online() ? "Online match" : s.practice ? "Practice" : s.endless ? "Endless" : s.custom ? "Unlimited · Custom" : "Unlimited"}</span><span class="kv-step">${s.endless ? `Prompt ${s.i + 1} ${livesHtml()}` : `Prompt ${s.i + 1} of ${s.prompts.length}`}</span><span class="kv-diff">${timed() ? "" : "No timer · "}${levelName()}</span></div>
+      <div class="kv-top"><span class="kv-mode">${s.mode === "daily" ? `Daily Charge #${dayNumber(s.key)}` : online() ? "Online match" : s.practice ? "Practice" : s.endless ? "Endless" : s.custom ? "Unlimited · Custom" : "Unlimited"}</span><span class="kv-step">${s.endless ? `Prompt ${s.i + 1} ${livesHtml()}` : `Prompt ${s.i + 1} of ${s.prompts.length}`}</span><span class="kv-diff">${timed() ? "" : "No timer · "}${levelName()}</span></div>
       <div class="kv-timer"${timed() ? "" : " hidden"}><i style="width:100%"></i></div>
       <div class="kv-body">
         <div class="kv-main">
@@ -666,11 +667,11 @@
     const total = s.total, n = s.endless ? s.answers.length : s.prompts.length, correct = s.answers.filter((a) => a.tier >= 0).length;
     let newBest = false;
     if (s.endless && (correct > (saved.bestEndless?.correct || 0) || (correct === (saved.bestEndless?.correct || 0) && total > (saved.bestEndless?.total || 0)))) { saved.bestEndless = { correct, total }; newBest = correct > 0; }
-    const record = { mode: s.mode, total, len: n, endless: s.endless, correct, newBest, custom: s.custom, cfg: s.custom ? optsLabel(s.cfg) : "", tiers: s.answers.map((a) => a.tier), answers: s.answers, level: levelName(), day: dayNumber() };
+    const record = { mode: s.mode, total, len: n, endless: s.endless, correct, newBest, custom: s.custom, cfg: s.custom ? optsLabel(s.cfg) : "", tiers: s.answers.map((a) => a.tier), answers: s.answers, level: levelName(), day: dayNumber(s.key) };
     saved.rounds++;
     if (s.mode === "daily") {
       saved.days[s.key] = record;
-      const y = new Date(); y.setDate(y.getDate() - 1);
+      const y = new Date(`${s.key}T12:00`); y.setDate(y.getDate() - 1); // from the day it was started, in case it ends after midnight
       const yk = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
       saved.streak = saved.lastDay === yk ? saved.streak + 1 : 1; saved.lastDay = s.key;
       if (saved.streak >= 3) game.trophy("kv-streak");
@@ -793,7 +794,7 @@
   /* ---------------- Start screen ---------------- */
   function intro() {
     const done = saved.days[todayKey()];
-    game.setHud("streak", String(saved.streak || 0));
+    game.setHud("streak", String(dailyStats().current));
     game.showOverlay(`<span class="kicker">Steel Surge Arcade</span><h2>Kilovolt</h2>
       <p>Name FTC teams, robot parts, planets, countries, animals, and more. Any right answer charges you up, but <b>the less obvious your answer, the more it's worth</b>.</p>
       <div class="overlay-actions menu-modes"><button class="btn primary" data-primary><span><b>${done ? "See today's result" : `Daily Charge #${dayNumber()}`}</b><small>${done ? "A new one unlocks at midnight" : "The same seven prompts for everyone"}</small></span></button><button class="btn" data-unlimited><span><b>${opts.length ? `Unlimited${isStandard() ? "" : " · Custom"}` : "Endless"}</b><small>${opts.length ? "Play as many rounds as you like" : "Keep going until your third miss"}</small></span></button><button class="btn" data-rush><span><b>List Rush</b><small>One list. Name all you can in ${rushTime()} seconds</small></span></button><button class="btn" data-odd><span><b>Short Circuit</b><small>Tap the one that doesn't belong. No typing</small></span></button><button class="btn" data-az><span><b>A to Z</b><small>One list. Find an answer for every letter</small></span></button><button class="btn" data-pass><span><b>Pass and Play</b><small>2 to 6 players taking turns on this device</small></span></button><button class="btn" data-practice><span><b>Practice</b><small>No timer, and it shows every answer</small></span></button></div>

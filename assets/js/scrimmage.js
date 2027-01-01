@@ -18,7 +18,7 @@
   const sn = (y) => SEASONS.find((s) => s.year === y), blank = (y, n = 1, teams) => ({ y, n, teams: teams || { red: ["", ""], blue: ["", ""] }, v: { red: M.blank(sn(y)), blue: M.blank(sn(y)) }, f: { red: { minor: 0, major: 0 }, blue: { minor: 0, major: 0 } }, phase: "ready" }); // phase: ready, live, over, final
   const fits = (g) => { const s = sn(g?.y); if (!s || !g.v?.red || !g.v.blue || !g.f?.red || !g.f.blue || !g.teams?.red) return false; const b = M.blank(s); return COLORS.every((a) => Object.keys(b).every((k) => typeof b[k] === typeof g.v[a][k] && (!Array.isArray(b[k]) || b[k].length === g.v[a][k]?.length))); };
   if (!fits(B.cur)) B.cur = null;
-  const cur = () => (helper() ? live : (B.cur ||= blank(T.year, 1))), save = () => { try { localStorage.setItem(KEY, JSON.stringify(B)); } catch {} };
+  const cur = () => (helper() ? live : (B.cur ||= blank(T.year, 1))), kept = window.Saved.keep(KEY, { state: () => B, mine: ["cur", "on"], came: () => { if (B.on) list(); } }), save = () => { kept.save(); };
   const nice = (y) => B.games.filter((g) => g.y === y);
 
   /* ---------------- Keeping everyone's screen the same ---------------- */
@@ -42,6 +42,7 @@
   /** One tap on a score sheet, here or on the host's device. */
   function tap(m) {
     if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+    if (helper() && !TR.on) { window.SS?.toast?.("Not connected right now, so that tap wasn't counted. Wait for the room to come back."); return; }
     if (helper()) { tapped = performance.now(); TR.say("scrim", m); M.tapIn(sn(live.y), live, m); return paint(); } // shown at once. The host's answer settles it.
     if (M.tapIn(sn(cur().y), cur(), m)) { save(); paint(); push(); }
   }

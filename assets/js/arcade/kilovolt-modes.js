@@ -34,7 +34,7 @@ window.KilovoltModes = (k) => {
   function question(id, reach = 1) {
     const cat = k.cat(id), src = window.KilovoltOdd[id]; if (!cat || !src) return null;
     const mine = new Set(cat.items.flatMap((it) => it.keys)), free = (it) => !SKIP.has(it.keys[0]) && !it.keys.some((x) => mine.has(x));
-    const near = (items) => items.filter((it) => it.rank < Math.max(8, items.length * reach));
+    const near = (items) => items.filter((it) => it.rank < Math.max(8, Math.min(360, items.length) * reach));
     const from = src[0] === "=" ? null : k.cat(any(src.split(" "))); if (src[0] !== "=" && !from) return null;
     const odd = near(from ? from.items : KM.readList(src.slice(1)).map((it) => ({ ...it, rank: 0 }))).filter(free); if (!odd.length) return null;
     const good = shuffle(near(cat.items).filter((it) => !SKIP.has(it.keys[0]))).slice(0, 3); if (good.length < 3) return null;
@@ -165,7 +165,7 @@ window.KilovoltModes = (k) => {
   }
 
   /* ---------------- Shared ---------------- */
-  document.addEventListener("keydown", (e) => { if (m?.kind === "odd" && m.phase === "ask" && !ui.hidden && /^[1-4]$/.test(e.key) && !e.repeat) { e.preventDefault(); tapOdd(+e.key - 1); } });
+  document.addEventListener("keydown", (e) => { if (m?.kind === "odd" && m.phase === "ask" && !ui.hidden && /^[1-4]$/.test(e.key) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); tapOdd(+e.key - 1); } });
   return {
     startOdd, startAz, setupPass, startPass, azLists, passLists, question, letters,
     azBest: (c) => saved.az?.[c.id] || 0,

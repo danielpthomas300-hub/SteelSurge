@@ -513,7 +513,8 @@ export function solids(year) {
 }
 
 /* ---------------- Viewer ---------------- */
-export async function mountField(container, year) {
+/** onSpin(on) is told whenever the turning starts or stops, so the Spin button can show it. */
+export async function mountField(container, year, onSpin = () => {}) {
   const build = SEASONS[year];
   if (!build) throw new Error(`No field model for ${year}`);
   const canvasHost = container.querySelector(".field3d-canvas");
@@ -534,7 +535,7 @@ export async function mountField(container, year) {
   const camera = new THREE.PerspectiveCamera(40, 1, 1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 90; controls.maxDistance = 420;
-  controls.maxPolarAngle = Math.PI * 0.47; controls.target.set(0, 8, 0); controls.autoRotate = !matchMedia("(prefers-reduced-motion: reduce)").matches; controls.autoRotateSpeed = 0.5;
+  controls.maxPolarAngle = Math.PI * 0.47; controls.target.set(0, 8, 0); controls.autoRotate = !(matchMedia("(prefers-reduced-motion: reduce)").matches || window.SS?._?.reducedMotion); controls.autoRotateSpeed = 0.5;
 
   scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x2a3038, 1.25));
   const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(-90, 200, 120); sun.castShadow = true;
@@ -548,6 +549,7 @@ export async function mountField(container, year) {
   const views = { angle: [0, 138, 188], top: [0, 290, 0.01], side: [-240, 64, 0] };
   const setView = (v) => { camera.position.set(...views[v]); controls.target.set(0, 8, 0); controls.update(); };
   setView("angle");
+  const spin = (on) => { controls.autoRotate = on; onSpin(on); return on; }; onSpin(controls.autoRotate);
 
   // Legend: every named part, clickable to highlight
   legend.innerHTML = b.parts.filter((p) => !/perimeter|Foam tiles/.test(p.userData.name)).map((p, i) => `<li><button type="button" data-part="${b.parts.indexOf(p)}">${p.userData.name}</button></li>`).join("");
@@ -561,7 +563,7 @@ export async function mountField(container, year) {
   };
   legend.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-part]"); if (!btn) return;
-    const g = b.parts[+btn.dataset.part]; highlight(g); controls.autoRotate = false;
+    const g = b.parts[+btn.dataset.part]; highlight(g); spin(false);
     tip.innerHTML = `<b>${g.userData.name}</b><span>${g.userData.detail}</span>`; tip.hidden = false; tip.style.left = "16px"; tip.style.top = "16px";
   });
 
@@ -581,7 +583,7 @@ export async function mountField(container, year) {
   };
   renderer.domElement.addEventListener("pointermove", onMove);
   renderer.domElement.addEventListener("pointerleave", () => { tip.hidden = true; hovering = null; });
-  renderer.domElement.addEventListener("pointerdown", () => { controls.autoRotate = false; });
+  renderer.domElement.addEventListener("pointerdown", () => spin(false));
 
   // Size + render loop (only while visible)
   const resize = () => { const w = canvasHost.clientWidth, h = canvasHost.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
@@ -595,7 +597,7 @@ export async function mountField(container, year) {
   loop();
 
   return {
-    setView, toggleSpin() { controls.autoRotate = !controls.autoRotate; return controls.autoRotate; },
+    setView, toggleSpin: () => spin(!controls.autoRotate),
     dispose() {
       cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); document.removeEventListener("visibilitychange", onVis); controls.dispose();
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { m.map?.dispose(); m.dispose(); }); });

@@ -59,7 +59,7 @@
     for (const c of candidates) { if (cores.length >= 3) break; if (cores.every((k) => Math.abs(k[0] - c[0]) + Math.abs(k[1] - c[1]) > 6)) cores.push(c); }
     while (cores.length < 3) cores.push(candidates[cores.length * 3] || far[1 + cores.length]);
     const D = window.Arcade.diff(), droneCount = Math.max(1, Math.min(1 + f + window.Arcade.pick([-2, -1, 0, 1, 2]), 9));
-    const spots = cells.filter((c) => c[2] > 10).sort(() => Math.random() - 0.5).slice(0, droneCount);
+    const spots = cells.filter((c) => c[2] > 10).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, droneCount);
     s.maze = m; s.reveal = Array.from({ length: m.th }, () => Array(m.tw).fill(-99)); s.seen = Array.from({ length: m.th }, () => Array(m.tw).fill(false));
     s.px = 1.5; s.py = 1.5; s.exit = exit; s.cores = cores.map(([x, y]) => ({ x, y, got: false })); s.got = 0;
     s.drones = spots.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5, path: [], mode: "patrol", prev: null, revealT: -99, searchT: 0, speedK: (1 + f * 0.06) * D }));
@@ -99,7 +99,7 @@
 
   game.update = (dt) => {
     if (!s || s.dead) return;
-    s.t += dt; s.floorT += dt; s.cool = Math.max(0, s.cool - dt);
+    s.t += dt; s.floorT += dt; s.cool = Math.max(0, s.cool - dt); runDecoy(dt);
     // input
     let ix = 0, iy = 0; const k = game.keys;
     if (k.has("ArrowLeft") || k.has("a") || k.has("A")) ix--; if (k.has("ArrowRight") || k.has("d") || k.has("D")) ix++;
@@ -161,7 +161,7 @@
     game.particles.burst(sx, sy, { n: 40, color: C.surge, speed: 360, life: 1, size: 4 }); game.particles.burst(sx, sy, { n: 20, color: C.danger, speed: 260, life: 0.8 });
     const isRecord = game.submitBest(s.score, `${s.score.toLocaleString()} pts`);
     setTimeout(() => Sound.gameOver(), 800);
-    setTimeout(() => {
+    game.later(() => {
       game.stop();
       game.showOverlay(`<span class="kicker">Signal lost</span><h2>A drone found you</h2><div class="big-score">${s.score.toLocaleString()}</div>
         <p>Reached floor ${s.floor} · ${s.got}/3 cores on this floor · ${window.Arcade.levelName()}</p>
@@ -209,7 +209,7 @@
       ctx.strokeStyle = open ? C.ok : C.dim; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, sy, 13 + (open ? Math.sin(game.time * 4) * 2 : 0), 0, Math.PI * 2); ctx.stroke();
       if (!open) { ctx.font = '600 10px "JetBrains Mono", monospace'; ctx.textAlign = "center"; ctx.fillStyle = C.dim; ctx.fillText("LOCKED", sx, sy + 30); } }
     // decoy
-    if (s.decoy) { s.decoy.t += 1 / 60; const [dx, dy] = toScreen(s.decoy.x, s.decoy.y), on = Math.sin(game.time * 14) > 0; ctx.fillStyle = on ? C.amber : "#6b4a14"; ctx.beginPath(); ctx.arc(dx, dy, 7, 0, Math.PI * 2); ctx.fill(); if (on) { ctx.strokeStyle = "rgba(255,181,71,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(dx, dy, 14 + (game.time * 30) % 20, 0, Math.PI * 2); ctx.stroke(); } }
+    if (s.decoy) { const [dx, dy] = toScreen(s.decoy.x, s.decoy.y), on = Math.sin(game.time * 14) > 0; ctx.fillStyle = on ? C.amber : "#6b4a14"; ctx.beginPath(); ctx.arc(dx, dy, 7, 0, Math.PI * 2); ctx.fill(); if (on) { ctx.strokeStyle = "rgba(255,181,71,0.5)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(dx, dy, 14 + (game.time * 30) % 20, 0, Math.PI * 2); ctx.stroke(); } }
     // ping ring
     if (s.ping) { const r = Math.min(s.ping.t * PING_SPEED, PING_MAX), [sx, sy] = toScreen(s.ping.x, s.ping.y); ctx.strokeStyle = `rgba(132,205,255,${clamp(1 - r / PING_MAX, 0, 1) * 0.8})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, sy, r * TS, 0, Math.PI * 2); ctx.stroke(); }
     // drones
@@ -250,13 +250,16 @@
     if (!game.running || game.paused || !s || s.dead || s.decoys <= 0) return;
     s.decoys--; game.setHud("decoys", String(s.decoys));
     s.decoy = { x: s.px, y: s.py, t: 0 };
-    const tx = Math.floor(s.px), ty = Math.floor(s.py);
     Sound.tone({ f: 600, f2: 900, dur: 0.2, type: "square", vol: 0.07 });
-    setTimeout(() => {
-      if (!s?.decoy) return;
+  }
+  /** The decoy goes off after 1.2 seconds, then burns out. It runs on game time, so pausing holds it. */
+  function runDecoy(dt) {
+    const c = s.decoy; if (!c) return; const before = c.t; c.t += dt;
+    if (before < 1.2 && c.t >= 1.2) {
       Sound.tone({ f: 1200, f2: 600, dur: 0.4, type: "square", vol: 0.08 });
-      s.drones.forEach((d) => { if (Math.hypot(d.x - s.decoy.x, d.y - s.decoy.y) < 11) { d.mode = "hunt"; d.path = pathTo(s.maze, Math.floor(d.x), Math.floor(d.y), tx, ty); } });
-    }, 1200);
+      s.drones.forEach((d) => { if (Math.hypot(d.x - c.x, d.y - c.y) < 11) { d.mode = "hunt"; d.path = pathTo(s.maze, Math.floor(d.x), Math.floor(d.y), Math.floor(c.x), Math.floor(c.y)); } });
+    }
+    if (c.t > 8) s.decoy = null;
   }
   game.onKey = (e) => { if (e.key === " " || e.key === "Shift") { e.preventDefault(); ping(); } else if (e.key === "e" || e.key === "E" || e.key === "x" || e.key === "X") decoy(); };
   document.querySelectorAll("[data-act=decoy]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); Sound.ensure(); decoy(); }));

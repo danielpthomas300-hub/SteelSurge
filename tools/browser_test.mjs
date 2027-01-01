@@ -49,7 +49,7 @@ const BASE = LIVE ? LIVE.replace(/\/?$/, "/") : server.base, origin = new URL(BA
 const browser = await chromium.launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}); // BROWSER_PATH: use a Chromium that's already installed
 const axeSrc = LIVE ? "" : await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
-async function open(page, where, { theme = "dark", a11y = null, width = 1280, height = 850, storage = {} } = {}) {
+async function open(page, where, { theme = "dark", a11y = null, width = 1280, height = 850, storage = {}, at = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", reducedMotion: "no-preference" });
   await ctx.addInitScript(([t, a, st]) => {
     try { if (!localStorage.getItem("ss-theme")) localStorage.setItem("ss-theme", JSON.stringify(t)); if (a) localStorage.setItem("ss-a11y", JSON.stringify(a)); for (const k in st) if (!localStorage.getItem(k)) localStorage.setItem(k, st[k]); } catch {}
@@ -62,7 +62,7 @@ async function open(page, where, { theme = "dark", a11y = null, width = 1280, he
     if (u.origin === origin) return LIVE ? route.continue() : route.fulfill(await answer(u.pathname)); // straight from disk: quicker, and a busy computer's network can't stall it
     return LIVE && /(^|\.)ftcscout\.org$/.test(u.hostname) ? route.continue() : route.abort();
   });
-  const p = await ctx.newPage(); p.setDefaultTimeout(15000);
+  const p = await ctx.newPage(); p.setDefaultTimeout(15000); if (at) await p.clock.setFixedTime(at);
   p.on("pageerror", (e) => bad(where, `script error: ${e.message.split("\n")[0]}`));
   p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED|CORS|net::/.test(m.text())) bad(where, `console error: ${m.text().slice(0, 160)}`); });
   p.on("response", (r) => { if (r.status() >= 400 && new URL(r.url()).origin === origin && !page.startsWith("404")) bad(where, `missing file: ${r.url().slice(BASE.length)} (${r.status()})`); });
@@ -90,8 +90,10 @@ await test(`All ${PAGES.length} pages load without errors`, async () => {
 });
 await test("Steel AI answers questions", async () => {
   const { p, done } = await open("index.html", "Steel AI"); await aiReady(p);
-  for (const [q, want] of [["How many pages can my portfolio be?", /15/], ["What's this year's game?", /presented|season/i], ["What is rule G301?", /G301/], ["Give me a tour of the site", /tour/i]]) {
-    const a = await p.evaluate(async (x) => JSON.stringify(await window.SteelAI.answer(x)), q);
+  for (const [q, want] of [["How many pages can my portfolio be?", /15/], ["What's this year's game?", /presented|season/i], ["What is rule G301?", /G301/], ["Give me a tour of the site", /tour/i],
+    // everyday wording: each of these once got an answer about something else
+    ["Who sponsors Steel Surge?", /partners and sponsors/i], ["What is 12 * 7?", /<b>84</], ["30 cm in inches", /11\.811/], ["What is steel surge?", /About Steel Surge/], ["What is pollen?", /yellow balls/], ["Is it illegal to touch the robot?", /G425/], ["Can we use zip ties?", /R302/], ["how do i use a limelight", /pipeline/], ["why does my robot drift", /IMU/], ["Where is the next competition?", /schedule|next/i], ["How old is the captain?", /personal details/], ["What is a boolean?", /true or false/], ["what's the weather", /can't help/], ["Who won the super bowl?", /not sure|can't help/], ["Where is the scouting tool?", /Event scouting tab/], ["Where are you from?", /Kennett Square/], ["Can robots contact each other?", /damage/i], ["What number of artifacts can a robot hold?", /G408/], ["How do I contact the team?", /surgesteel1@/], ["What is a servo?", /exact position/], ["mecanum vs tank drive", /angled rollers.*sideways/s], ["What does PID mean?", /proportional/], ["How long is autonomous?", /30 seconds/], ["When is kickoff?", /September/], ["What motors can we use?", /R501/], ["How many artifacts can a robot hold?", /more than 3/], ["How do I turn on dark mode?", /sun or moon/], ["How do I make the text bigger?", /Aa/], ["My motor won't spin", /port/], ["What is autonomous in DECODE?", /OBELISK|MOTIF/], ["How much does a robot cost?", /registration/], ["How many points is a HIVE TIP?", /20 points/], ["Can middle schoolers join?", /^(?!.*scooter).*7–12/s], ["How do I get to the pit tools?", /Pit screen/], ["What is the Think Award?", /portfolio/]]) {
+    const a = await p.evaluate(async (x) => JSON.stringify(await (window.SteelAI.forget(), window.SteelAI.answer(x))), q);
     if (!want.test(a)) bad("Steel AI", `unexpected answer to "${q}"`);
   }
   await done();
@@ -117,6 +119,16 @@ await test("Rule finder and quiz work on the FTC page", async () => {
   await p.locator("#season-tools [data-start]").click(); await p.locator(".fx-opts button").first().click(); await p.locator(".fx-opts .ok").waitFor();
   await done();
 });
+await test("The word list and the event boxes take what people really type", async () => {
+  const { p, done } = await open("ftc.html", "Word list"), box = p.locator(".fx-gloss input"); await box.scrollIntoViewIfNeeded();
+  for (const [q, want] of [["servo", "Servo"], ["encodr", "Encoder"], ["what is swerve", "Swerve drive"], ["mecanums", "Mecanum wheels"], ["dq", "Disqualified (DQ)"]]) {
+    await box.fill(q); const top = await p.evaluate(() => [...document.querySelectorAll(".glossary > div:not([hidden])")].sort((a, b) => a.style.order - b.style.order)[0]?.querySelector("dt").textContent); if (top !== want) bad("Word list", `"${q}" shows ${top || "nothing"} first, not ${want}`);
+  }
+  await box.fill("pollen"); await p.locator(".fx-gloss .fx-link").click(); await p.locator(".ai").getByText("POLLEN").first().waitFor({ timeout: 6000 }).catch(() => bad("Word list", "Steel AI didn't answer for a missing word")); await done();
+  const s = await open("calculator.html#scout", "Event boxes"); await s.p.waitForFunction(() => !!window.ScoutData);
+  for (const [q, want] of [["uspacoq1", "USPACOQ1 0"], [" USPA COQ1 ", "USPACOQ1 0"], ["https://ftcscout.org/events/2025/USPACOQ1/rankings", "USPACOQ1 2025"], ["https://ftc-events.firstinspires.org/2025/USPACOQ1", "USPACOQ1 2025"], ["", " 0"]]) { const got = await s.p.evaluate((t) => { const r = window.ScoutData.readCode(t); return `${r.code} ${r.year}`; }, q); if (got !== want) bad("Event boxes", `"${q}" was read as "${got}"`); }
+  await s.done();
+});
 
 await test("Find anything opens pages, tools, and games", async () => {
   const { p, done } = await open("index.html", "Find anything");
@@ -129,6 +141,43 @@ await test("Find anything opens pages, tools, and games", async () => {
   await done();
 });
 
+await test("Find anything understands everyday words, little words, plurals, and typos", async () => {
+  const { p, done } = await open("index.html", "Find anything"); await p.keyboard.press("Control+k"); const box = p.locator("#find-dialog .find-input"); await box.fill("hive"); await p.locator("#find-list li", { hasText: "BIOBUZZ" }).first().waitFor({ timeout: 8000 }).catch(() => bad("Find anything", "past and current games aren't in the results"));
+  for (const [q, want] of [["how do I join", "Join the team"], ["calendar", "Team calendar"], ["into the deep", "INTO THE DEEP"], ["font size", "Accessibility"], ["offline", "Arcade"], ["loops", "Loop"], ["kilavolt", "Kilovolt"], ["rules", "Rules and manuals"], ["cad", "CAD"]]) {
+    await box.fill(q); const got = await p.locator("#find-list li").first().textContent(); if (!got.includes(want)) bad("Find anything", `"${q}" finds ${got} first, not ${want}`);
+  }
+  await box.fill("2048"); if ((await p.locator("#find-list li").count()) !== 1) bad("Find anything", "a made-up number finds pages"); await done();
+});
+await test("Lessons: notes light up code, Try it runs, and the questions finish the lesson", async () => {
+  const { p, done } = await open("codelab.html#learn-motors", "Lessons");
+  await p.locator(".cl-notes button").nth(2).click();
+  if ((await p.locator(".cl-line.lit").count()) < 1) bad("Lessons", "a note doesn't light up its lines");
+  await p.locator(".cl-try [data-run]").click();
+  if (!/Now for the task/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", "running the first program doesn't point to the task");
+  await p.locator(".cl-try [data-show]").click();
+  if (!/You did it/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", "Show me doesn't finish the task");
+  await p.locator(".cl-try textarea").fill("left.setPowr(1);"); await p.locator(".cl-try [data-run]").click();
+  if (!/stopped at line 1/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", "a mistake doesn't say which line");
+  if (await p.locator('.cl-side [data-l="motors"].done').count()) bad("Lessons", "the lesson is finished before the questions are answered");
+  await p.locator('[data-q3="0"] [data-a="1"]').click();
+  if (!/Not quite/.test(await p.locator('[data-q3="0"] .cl-why').innerText())) bad("Lessons", "a wrong answer says nothing");
+  for (const [q, a] of [[0, 0], [1, 2], [2, 1]]) await p.locator(`[data-q3="${q}"] [data-a="${a}"]`).click();
+  if (!(await p.locator('.cl-side [data-l="motors"].done').count())) bad("Lessons", "answering all three doesn't finish the lesson");
+  await p.reload();
+  if (!/All three right/.test(await p.locator("[data-qhead]").innerText())) bad("Lessons", "the answers aren't remembered");
+  for (const id of await p.evaluate(() => window.CODELAB.LESSONS.map((l) => l.id))) {
+    await p.evaluate((h) => { location.hash = `learn-${h}`; }, id); await p.locator(`.cl-side [data-l="${id}"].on`).waitFor();
+    if (await p.locator(".cl-try [data-show]").count()) { await p.locator(".cl-try [data-show]").click(); if (!/You did it/.test(await p.locator(".cl-try-out").innerText())) bad("Lessons", `${id}: Show me doesn't finish the task`); }
+  }
+  await done();
+});
+await test("Find anything knows FTC words and lessons", async () => {
+  const { p, done } = await open("index.html", "Find anything");
+  await p.keyboard.press("Control+k"); await p.locator("#find-dialog .find-input").fill("encoder"); const word = p.locator("#find-list li", { hasText: "FTC word" }).first(); await word.waitFor();
+  if ((await p.locator("#find-list li").count()) < 3) bad("Find anything", "Code Lab lessons aren't in the results"); await word.click(); await p.waitForURL(/ftc\.html#word-/);
+  await p.waitForFunction(() => { const r = document.querySelector(".fx-gloss")?.getBoundingClientRect(); return r && r.top >= 0 && r.top < innerHeight; }, null, { timeout: 8000 }).catch(() => bad("Find anything", "the word list isn't on screen after picking a word"));
+  await done();
+});
 await test("The subteam quiz gives a result", async () => {
   const { p, done } = await open("team.html", "Subteam quiz");
   await p.locator("#subteam-quiz [data-go]").click();
@@ -151,11 +200,43 @@ if (!LIVE) {
       v.forEach((x) => bad(`${pg} [${theme}]`, x)); await done();
     }
   });
-  await test("Every page fits a phone, even with the largest text", async () => {
+  await test("Accessibility rules also pass after opening things", async () => {
+    const steps = { "codelab.html#drive-own": ["#panel-drive [data-go]", "#panel-drive [data-pause]", "#panel-drive .cl-own-help summary"], "arcade/autonomous.html": [".game-menu [data-primary]", "[data-add]", "[data-add]"], "ftc.html": ["#ask-ai, .ai-fab, [data-ai-open]"], "calculator.html#mt-bot": [], "calculator.html#mt-scout": [], "calculator.html#mt-sheet": [], "calculator.html#mt-day": [], "calculator.html#mt-time": [], "calculator.html#mt-port": [] };
+    for (const theme of ["dark", "light"]) for (const [pg, clicks] of Object.entries(steps)) {
+      const { p, done } = await open(pg, pg, { theme }); await p.waitForTimeout(400);
+      await p.addStyleTag({ content: "*{animation:none!important;transition:none!important}.reveal{opacity:1!important;transform:none!important}.site-header{position:static!important}" });
+      for (const c of clicks) { await p.locator(c).first().click({ timeout: 4000 }).catch(() => bad(pg, `couldn't click ${c}`)); await p.waitForTimeout(250); }
+      await p.evaluate(() => { document.querySelectorAll("main details").forEach((d) => { d.open = true; }); scrollTo(0, 0); }); await p.evaluate(axeSrc); await p.waitForTimeout(150);
+      const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((x) => `${x.help} (${x.id}), ${x.nodes.length}×, e.g. ${x.nodes[0].target.join(" ")}`));
+      v.forEach((x) => bad(`${pg} [${theme}]`, x)); await done();
+    }
+  });
+  await test("No text is cut off on the smallest phone with the largest text", async () => {
+    for (const pg of ["index.html", "team.html", "ftc.html", "codelab.html#learn-classes", "arcade/autonomous.html", "arcade/pitcrew.html", "calculator.html#calculator", "calculator.html#timer", "calculator.html#portfolio"]) {
+      const { p, done } = await open(pg, pg, { width: 320, height: 700, a11y: { text: 2, read: true } }); await p.waitForTimeout(500);
+      const cut = await p.evaluate(async () => {
+        document.querySelectorAll("main details").forEach((d) => { d.open = true; }); document.querySelectorAll("main input[type=number]").forEach((e) => { if (e.offsetParent) { e.value = e.max && +e.max < 9999 ? e.max : "9999"; e.dispatchEvent(new Event("input", { bubbles: true })); } }); await new Promise((r) => setTimeout(r, 300));
+        const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode())) {
+          const s = n.data.trim(), e = n.parentElement; if (!s || (!e.offsetParent && getComputedStyle(e).position !== "fixed") || e.closest(".sr-only, script, style, noscript, svg, .skip-link, .trophy-pop, .marquee, [class*=marquee], [aria-hidden=true]")) continue;
+          const g = document.createRange(); g.selectNodeContents(n); const q = [...g.getClientRects()].find((r) => r.width > 2 && r.right > innerWidth); let right = document.documentElement.clientWidth, skip = false;
+          for (let x = e; x && x !== document.documentElement; x = x.parentElement) { const c = getComputedStyle(x); if (c.visibility === "hidden" || c.opacity === "0" || c.textOverflow === "ellipsis" || (/auto|scroll/.test(c.overflowX) && x.scrollWidth > x.clientWidth + 1)) { skip = true; break; } if (/hidden|clip/.test(c.overflowX)) right = Math.min(right, x.getBoundingClientRect().right); }
+          const far = Math.max(...[...g.getClientRects()].map((r) => r.right), 0); if (!skip && (q || far > right + 1.5)) out.push(`"${s.slice(0, 40)}" by ${Math.round(far - right)}px`);
+        }
+        return out;
+      });
+      cut.forEach((x) => bad(pg, `cut off: ${x}`)); await done();
+    }
+  });
+  await test("Every page fits every screen, even with the largest text", async () => {
+    // Larger text zooms the page, so laptops are checked too (site.js, fitLayout)
     for (const a11y of [null, { text: 2, read: true }]) for (const pg of PAGES) {
       const { p, done } = await open(pg, pg, { width: 360, height: 780, a11y });
-      const over = await p.evaluate(() => { scrollTo(500, 0); return scrollX; });
-      if (over > 1) bad(`${pg} on a phone${a11y ? " with large text" : ""}`, `scrolls sideways by ${Math.round(over)}px`); await done();
+      for (const width of a11y ? [360, 320, 768, 1024, 1280] : [360, 320, 1024]) {
+        await p.setViewportSize({ width, height: 780 }); const over = await p.evaluate(() => { scrollTo({ left: 500, top: 0, behavior: "instant" }); return scrollX; });
+        if (over > 1) bad(`${pg}, ${width}px wide${a11y ? " with large text" : ""}`, `scrolls sideways by ${Math.round(over)}px`);
+      }
+      await done();
     }
   });
   let clicks = 0;
@@ -212,8 +293,42 @@ if (!LIVE) {
       for (const v of await p.locator("#sheets [data-view]").evaluateAll((l) => [...new Set(l.map((b) => b.dataset.view))])) {
         await p.locator(`#sheets [data-view="${v}"]`).first().click(); await p.waitForTimeout(400);
         for (const x of await p.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), ${z.nodes.length}×, e.g. ${z.nodes[0].target.join(" ")}`))) bad(`Scouting sheets, ${v} (${label})`, x);
-        const over = await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }); if (over > 1) bad(`Scouting sheets, ${v} (${label})`, `scrolls sideways by ${Math.round(over)}px`);
+        const over = await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }); if (over > 1) bad(`Scouting sheets, ${v} (${label})`, `scrolls sideways by ${Math.round(over)}px`);
       }
+      await done();
+    }
+  });
+  await test("Code Lab: running, pausing, resetting, and shared code", async () => {
+    const W = "Code Lab", { p, done } = await open("codelab.html#drive", W), P = p.locator("#panel-drive"), code = P.locator(".cl-editor textarea");
+    const nap = (n) => `public class T extends LinearOpMode {\n  public void runOpMode() {\n    waitForStart();\n    sleep(${n});\n  }\n}`;
+    const time = () => P.locator("[data-time]").innerText(), ready = async (why) => { if (await P.locator("[data-play]").isDisabled() || await P.locator("[data-go]").isDisabled() || !(await P.locator("[data-stop]").isDisabled())) bad(W, `the Run button is stuck after ${why}`); };
+    await code.fill(nap(20000)); await P.locator("[data-go]").click(); await p.waitForTimeout(1200);
+    await P.locator("[data-pause]").click(); await p.waitForTimeout(150); const t = await time(); await p.waitForTimeout(500); if ((await time()) !== t || !/PAUSED/.test(await P.locator("[data-state]").innerText())) bad(W, "Pause doesn't stop the clock during sleep()");
+    await P.locator("[data-home]").click(); await ready("putting the robot back mid-run");
+    await P.locator("[data-go]").click(); await p.waitForTimeout(500); await p.locator("#tab-write").click(); await p.locator("#tab-drive").click(); await ready("switching tabs mid-run");
+    await P.locator("[data-reset]").click(); await P.locator("[data-reset]").click(); if ((await code.inputValue()).includes("20000")) bad(W, "Start over didn't work"); await P.locator("[data-before]").click(); if (!(await code.inputValue()).includes("20000")) bad(W, "the old code didn't come back");
+    // a shared link never replaces your own code
+    const id = await p.evaluate(() => JSON.parse(localStorage.getItem("ss-codelab")).cur.drive), link = "p" + Buffer.from(nap(777)).toString("base64url");
+    await p.evaluate((h) => { location.hash = h; }, `share=drive.${id}.${link}`); await P.locator("[data-shared]").waitFor(); if (!(await code.inputValue()).includes("777")) bad(W, "the shared code didn't open");
+    await code.fill(nap(778)); await P.locator("[data-mine]").click(); if (!(await code.inputValue()).includes("20000")) bad(W, "editing shared code lost your own");
+    // "Your own code": wheels come from the names, the gamepad follows the kind of program, and the start spot is kept
+    await p.evaluate(() => { location.hash = "drive-own"; }); await P.locator("[data-parts]").waitFor(); if (!(await P.locator("[data-pad]").count())) bad(W, "the open field's TeleOp example has no gamepad");
+    await code.fill('@Autonomous public class T extends LinearOpMode { public void runOpMode() { DcMotor a = hardwareMap.get(DcMotor.class, "leftDrive"), b = hardwareMap.get(DcMotor.class, "rightDrive"), c = hardwareMap.get(DcMotor.class, "arm"); waitForStart(); a.setPower(0.5); b.setPower(0.5); c.setPower(0.3); sleep(600); } }');
+    await P.locator('[data-start="x"]').fill("40"); await P.locator('[data-start="x"]').press("Tab"); await P.locator("[data-go]").click(); await P.locator("[data-result]:not([hidden])").waitFor({ timeout: 9000 }).catch(() => bad(W, "a pasted program never finished"));
+    const parts = await P.locator("[data-parts]").innerText(), pose = await P.locator("[data-pose]").innerText(); if (!/left wheels[\s\S]*right wheels[\s\S]*arm/.test(parts) || !/^x 40/.test(pose) || /y 20\.0/.test(pose)) bad(W, `a pasted program didn't drive: ${pose}, ${parts.replace(/\s+/g, " ")}`);
+    if (await P.locator("[data-pad]").count()) bad(W, "an autonomous still shows the gamepad"); await P.locator("[data-close]").click(); await P.locator(".cl-field").click({ position: { x: 60, y: 60 } }); if ((await P.locator('[data-start="x"]').inputValue()) === "40") bad(W, "tapping the field doesn't move the start");
+    // Escape, then Tab, leaves the editor
+    await code.focus(); await p.keyboard.press("Tab"); if (!(await code.evaluate((e) => document.activeElement === e))) bad(W, "Tab should indent in the editor"); await p.keyboard.press("Escape"); await p.keyboard.press("Tab"); if (await code.evaluate((e) => document.activeElement === e)) bad(W, "the keyboard can't leave the editor");
+    // a passing drill, with code that also changes its input
+    await p.locator("#tab-write").click(); const wr = p.locator("#panel-write"); await wr.locator("[data-run]").waitFor(); await wr.locator("[data-run]").click(); await wr.locator("[data-sol]").click(); await wr.locator("[data-use]").click(); await wr.locator("[data-run]").click(); if (!/All tests passed/.test(await wr.locator(".cl-results").innerText())) bad(W, "the drill's own solution doesn't pass");
+    await done();
+  });
+  await test("Games: buttons work with the keyboard, and shortcuts are left alone", async () => {
+    for (const g of GAMES) {
+      const { p, done } = await open(g, g, { width: 1100, height: 800 }), start = p.locator(".game-menu [data-primary]"); await start.waitFor(); await p.waitForTimeout(300);
+      await start.focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Space"); await p.waitForTimeout(500);
+      if (await p.locator(".game-menu:visible").count()) bad(g, "Space on the Start button didn't start the game");
+      await p.locator('[data-act="settings"]').first().focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Enter"); await p.locator("[data-quit]").waitFor({ timeout: 4000 }).catch(() => bad(g, "Enter on the settings button didn't open it"));
       await done();
     }
   });
@@ -245,7 +360,7 @@ if (!LIVE) {
       for (const t of await R.locator("[data-tool]").evaluateAll((l) => l.map((b) => b.dataset.tool))) {
         await R.locator(`[data-tool="${t}"]`).click(); await p.waitForTimeout(150); const text = await R.innerText(); if (/undefined|NaN|\[object/.test(text)) bad(where, `${t} shows a broken value`);
         for (const x of await p.evaluate(async () => (await window.axe.run("#robotcalc", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${t}`, x);
-        const over = await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }); if (over > 1) bad(`${where}, ${t}`, `scrolls sideways by ${Math.round(over)}px`);
+        const over = await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }); if (over > 1) bad(`${where}, ${t}`, `scrolls sideways by ${Math.round(over)}px`);
       }
       await R.locator('[data-tool="find"]').click(); const motor = await R.locator(".rc-table tr.best th").first().innerText(); await R.locator("[data-take]").first().click(); if (!motor.includes((await R.locator("[data-motor] option:checked").innerText()).trim())) bad(where, "Open doesn't carry the motor over");
       await R.locator('[data-tool="dt"]').click(); await R.locator('[data-k="dt.motors"]').fill("2"); await R.locator("[data-loadrobot]").click(); await R.locator('[data-tool="dt"]').click(); if ((await R.locator('[data-k="dt.motors"]').inputValue()) !== "4") bad(where, "opening a saved robot doesn't bring its numbers back");
@@ -259,13 +374,45 @@ if (!LIVE) {
       "ss-scout-cache:2025:TEST": JSON.stringify({ season: 2025, code: "TEST", name: "Test event", start: "2025-12-01", end: "2025-12-01", teams: T.map((n) => ({ n, name: `Team <b>${n}</b>`, opr: 20 })), matches: [{ n: 1, level: "Quals", red: [27254, 101], blue: [102, 103], rs: 70, bs: 30 }, { n: 2, level: "Quals", red: [101, 102], blue: [27254, 103], rs: null, bs: null }], fetched: 1 }) };
     for (const [where, o] of [["scouting plans", {}], ["scouting plans (light phone, large text)", { theme: "light", width: 360, height: 780, a11y: { text: 2, read: true } }]]) {
       const { p, done } = await open("calculator.html?season=2025#sheets", where, { ...o, storage }), H = p.locator("#sheets"); await p.evaluate(axeSrc); await p.addStyleTag({ content: "*{animation:none!important;transition:none!important}.reveal{opacity:1!important;transform:none!important}" });
-      const check = async (v) => { for (const x of await p.evaluate(async () => (await window.axe.run("#sheets", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); const over = await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }); if (over > 1) bad(`${where}, ${v}`, `scrolls sideways by ${Math.round(over)}px`); if (/undefined|NaN/.test(await H.innerText())) bad(`${where}, ${v}`, "shows a broken value"); };
+      const check = async (v) => { for (const x of await p.evaluate(async () => (await window.axe.run("#sheets", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); const over = await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }); if (over > 1) bad(`${where}, ${v}`, `scrolls sideways by ${Math.round(over)}px`); if (/undefined|NaN/.test(await H.innerText())) bad(`${where}, ${v}`, "shows a broken value"); };
       const tab = (v) => H.locator(`[role="tab"][data-view="${v}"]`).click();
       await tab("picks"); await H.locator(".sh-picks li").first().waitFor(); const first = () => H.locator(".sh-picks li .sh-teambtn > b").first().innerText(); if ((await H.locator(".sh-picks li").count()) !== 3) bad(where, "the pick list should have the three other teams, without the typo"); const best = await first(); await H.locator('.sh-picks [data-mark="gone"]').first().click(); if ((await first()) === best) bad(where, "a taken team stays on top"); await check("pick list");
       await tab("plan"); await H.locator(".sh-winbar").waitFor(); if (!/Q2/.test(await H.locator("[data-planm] option:checked").innerText()) || !/Our chance/.test(await H.locator(".sh-win").innerText())) bad(where, "the plan should open on our next match"); await H.locator("[data-plannote]").fill("Start on the left"); await check("match plan"); await H.locator("[data-printplan]").click(); if (!/Start on the left/.test(await p.locator(".sh-paper").evaluate((e) => e.textContent))) bad(where, "the printed plan has no notes"); await p.evaluate(() => dispatchEvent(new Event("afterprint")));
       await tab("check"); const issues = await H.locator(".sh-issues").first().innerText(); for (const w of ["999 wasn't in match 1", "Two scouts disagree about 101"]) if (!issues.includes(w)) bad(where, `the check misses: ${w}`); await check("data check"); await H.locator("[data-pitfor]").first().click(); if (!(await H.locator('[data-m="t"]').inputValue())) bad(where, "the pit sheet doesn't get the team number");
       await tab("results"); await H.locator("[data-open]").first().click(); await H.locator(".sh-trend, .sc-dlg").first().waitFor(); await check("team details"); await done();
     }
+  });
+  await test("Event scouting keeps what you type, and checks shared notes", async () => {
+    const T = [27254, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111], day = new Date(), today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    const answer = (code, bump = 0) => ({ data: { eventByCode: code === "NONE" ? null : { name: `Event ${code}`, code, start: today, end: today, location: {}, teams: T.map((n, i) => ({ teamNumber: n, team: { name: `Team ${n}` }, stats: { rank: i + 1, rp: 2, wins: 1, losses: 0, ties: 0, qualMatchesPlayed: 1, opr: { totalPointsNp: 60 - i + bump, autoPoints: i, dcPoints: 40 - i }, avg: {}, max: {} } })), matches: [{ matchNum: 1, tournamentLevel: "Quals", series: 0, scheduledStartTime: new Date().toISOString(), teams: [27254, 101, 102, 103].map((n, i) => ({ teamNumber: n, alliance: i < 2 ? "Red" : "Blue" })), scores: null }] } } });
+    for (const [where, o] of [["event scouting", {}], ["event scouting (light phone, large text)", { theme: "light", width: 360, height: 780, a11y: { text: 2, read: true } }]]) {
+      const { p, done } = await open("calculator.html#scout", where, o), H = p.locator("#scout"), dlg = H.locator("dialog[open]"), slow = { SLOW: 900 }; let bump = 0;
+      await p.route(/api\.ftcscout\.org/, async (r) => { const m = /code:\\?"(\w+)/.exec(r.request().postData() || ""); if (!m) return r.fulfill({ status: 500, body: "" }); await new Promise((ok) => setTimeout(ok, slow[m[1]] || 0)); return r.fulfill({ json: answer(m[1], bump), headers: { "access-control-allow-origin": "*" } }); });
+      const check = async (v) => { await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("#scout", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); const over = await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }); if (over > 1) bad(`${where}, ${v}`, `scrolls sideways by ${Math.round(over)}px`); if (/undefined|NaN|null/.test(await H.innerText())) bad(`${where}, ${v}`, "shows a broken value"); };
+      const load = async (c) => { await H.locator('[name="code"]').fill(c); await H.locator("[data-form] button").click(); }, tab = (v) => H.locator(`[role="tab"][data-view="${v}"]`).click();
+      await p.addStyleTag({ content: "*{animation:none!important;transition:none!important}" }); await load("NONE"); await H.locator(".sc-err", { hasText: "no event NONE" }).waitFor(); await check("a wrong code");
+      await p.evaluate(() => { window.EventScout.open(2025, "SLOW"); window.EventScout.open(2025, "FAST"); }); await H.locator("h2", { hasText: "Event FAST" }).waitFor(); await p.waitForTimeout(1200); if (!/Event FAST/.test(await H.locator("h2").first().innerText())) bad(where, "a slow answer replaces the event that was picked after it");
+      await H.locator("[data-q]").fill("10"); await H.locator('tr[data-team="103"]').click(); await dlg.locator('[data-k="text"]').fill("Tall <b>lift</b>"); await dlg.locator("[data-mtext]").fill("Dropped a piece"); await dlg.locator('[data-flag="want"]').click(); if ((await dlg.locator("[data-mtext]").inputValue()) !== "Dropped a piece") bad(where, "a half-written match note is lost when you tap a button");
+      bump = 7; await p.evaluate(() => window.EventScout.refresh()); await p.waitForTimeout(300); if (!(await dlg.count()) || (await dlg.locator("[data-mtext]").inputValue()) !== "Dropped a piece") bad(where, "new numbers close the card you're writing on"); await check("a team's card");
+      await dlg.locator('[value="close"]').click(); if ((await H.locator("[data-q]").inputValue()) !== "10") bad(where, "adding a note clears the search"); if (!(await H.locator('tr[data-team="103"]').innerText()).includes("64.0")) bad(where, "the new numbers never show"); if (!(await p.evaluate(() => document.activeElement?.dataset?.team === "103"))) bad(where, "closing a card loses your place");
+      await H.locator('tr[data-team="103"]').click(); if (!/Dropped a piece/.test(await dlg.locator(".sc-mnotes").innerText())) bad(where, "a match note that wasn't added is thrown away"); await p.keyboard.press("Escape");
+      for (const v of ["brief", "matches", "proj", "alli", "share"]) { await tab(v); await check(v); }
+      await tab("alli"); if ((await H.locator("[data-k]").inputValue()) !== "4") bad(where, "12 teams should mean 4 alliances");
+      await tab("picks"); await check("pick list"); const bar = H.locator('[data-w="auto"]'); await bar.evaluate((e) => { window.keepBar = e; for (const v of [0.5, 1.5, 2]) { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); } }); if (!(await p.evaluate(() => window.keepBar.isConnected && window.keepBar.nextElementSibling.textContent === "2×"))) bad(where, "the sliders can't be dragged");
+      await H.locator('[data-pick="101"]').click(); await H.locator('[data-pick="102"]').click(); await H.locator("[data-clearpicks]").click(); if (await H.locator(".sc-picks .picked").count()) bad(where, "Clear doesn't clear"); await H.locator("[data-unclear]").click(); if ((await H.locator(".sc-picks .picked").count()) !== 2) bad(where, "Undo doesn't bring back crossed-off teams");
+      const link = await p.evaluate(() => window.ScoutData.pack({ key: "2025:FAST", from: "Sam", notes: { 104: { text: "From a link", rel: 1e9, strong: "x", evil: 1 }, "<img>": { text: "no" }, ["__proto__"]: { text: "no" } } })); await p.evaluate((l) => { location.hash = `scout-notes=${l}`; }, link); await H.locator("[data-view]").first().waitFor(); await p.waitForTimeout(500);
+      const got = await p.evaluate(() => JSON.parse(localStorage.getItem("ss-scout")).notes["2025:FAST"]); if (got[104]?.text !== "From a link" || got[104].rel > 5 || got[104].evil || got["<img>"] || {}.text) bad(where, `notes from a link aren't read safely: ${JSON.stringify(got).slice(0, 200)}`); await tab("picks"); await check("after a link");
+      const wrong = await p.evaluate(() => window.ScoutData.pack({ key: "nope", notes: { 1: { text: "x" } } })); await p.evaluate((l) => { location.hash = `scout-notes=${l}`; }, wrong); await p.waitForTimeout(300); if (!/#scout$/.test(p.url())) bad(where, "a broken link stays in the address");
+      await done();
+    }
+  });
+  await test("Editing a saved scouting sheet keeps the one you were filling in", async () => {
+    const storage = { "ss-sheets": JSON.stringify({ year: 2025, view: "match", ev: {}, by: "A", entries: [{ id: "aaaa", y: 2025, k: "p", ev: "", t: 101, m: 0, a: "", by: "A", at: 1e12, v: { drive: 0 } }, { id: "bbbb", y: 2025, k: "m", ev: "", t: 101, m: 1, a: "red", by: "A", at: 1e12, v: { driver: 4 } }] }) };
+    const { p, done } = await open("calculator.html?season=2025#sheets", "editing a sheet", { storage }), H = p.locator("#sheets"), got = () => p.evaluate(() => JSON.parse(localStorage.getItem("ss-sheets"))); await H.locator('[data-m="t"]').fill("202"); await H.locator('[data-go="robot"]').click(); await H.locator('[data-f="driver"] [data-rate="5"]').click();
+    const edit = async () => { await H.locator('[role="tab"][data-view="results"]').click(); await H.locator('[data-open="101"]').click(); await H.locator('[data-edit="bbbb"]').evaluate((b) => b.click()); await H.locator(".sh-editing").waitFor(); };
+    await H.locator('[role="tab"][data-view="results"]').click(); await H.locator('[data-open="101"]').click(); if (!/Mecanum/.test(await H.locator("dialog").evaluate((d) => d.textContent))) bad("editing a sheet", "the first choice in a list isn't shown in a team's details"); await p.keyboard.press("Escape");
+    await edit(); await H.locator("[data-cancel]").click(); if ((await H.locator('[data-m="t"]').inputValue()) !== "202") bad("editing a sheet", "Stop editing loses the sheet from before"); await edit(); await H.locator("[data-save]").click(); await H.locator('[role="tab"][data-view="match"]').click();
+    const d = await got(); if (d.draft["2025:match"].t !== 202 || d.draft["2025:match"].v.driver !== 5 || d.entries.length !== 2 || Object.keys(d.held || {}).length) bad("editing a sheet", `saving an edit loses the sheet from before: ${JSON.stringify(d.draft)}`); await done();
   });
   await test("Match timer and scoring both alliances", async () => {
     for (const o of [{}, { theme: "light", width: 375, height: 780 }]) {
@@ -286,6 +433,35 @@ if (!LIVE) {
       await p.locator("#calc-log-form button").click(); await p.locator("#mt-tab-time").click(); if (!/40 points/.test(await p.locator(".tm-runs li").innerText())) bad("Match timer", "the score wasn't added to the run"); await done();
     }
   });
+  await test("Pit, inspection and playoffs", async () => {
+    const day = new Date(), today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`, soon = (m) => new Date(Date.now() + m * 60000).toISOString(), T = [27254, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111];
+    const q = (n, red, blue, rs, bs, m) => ({ n, level: "Quals", series: 0, red, blue, rs, bs, time: soon(m) }), po = (s, red, blue, rs, bs) => ({ n: s, level: "DoubleElim", series: s, red, blue, rs, bs, time: soon(-5) });
+    const event = (extra) => ({ "ss-scout": JSON.stringify({ last: { season: 2025, code: "TEST" } }), "ss-scout-cache:2025:TEST": JSON.stringify({ season: 2025, code: "TEST", name: "Test <b>event</b>", start: today, end: today, teams: T.map((n, i) => ({ n, name: `Team <b>${n}</b>`, opr: 60 - i * 3, auto: 8, dc: 12, rank: i + 1, w: 1, l: 0, t: 0, played: 1 })), matches: [q(1, [27254, 101], [102, 103], 70, 30, -60), q(2, [102, 103], [27254, 101], null, null, 25), ...extra], fetched: Date.now() }) });
+    for (const [where, o] of [["pit", {}], ["pit (light phone, large text)", { theme: "light", width: 360, height: 780, a11y: { text: 2, read: true } }]]) {
+      const { p, done } = await open("calculator.html#day-pit", where, { ...o, storage: event([]) }), E = p.locator("#pitcrew"), B = (n) => E.locator(".pc-bat", { hasText: n }), calm = async () => { await p.evaluate(axeSrc); await p.addStyleTag({ content: "*{animation:none!important;transition:none!important}.reveal{opacity:1!important;transform:none!important}" }); };
+      const check = async (v) => { for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); const over = await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }); if (over > 1) bad(`${where}, ${v}`, `scrolls sideways by ${Math.round(over)}px`); if (/undefined|NaN|null/.test(await E.innerText())) bad(`${where}, ${v}`, "shows a broken value"); if (SHOTS) await p.screenshot({ path: `${SHOTS}/${o.width ? "ph" : "wide"}-${v.replace(/\W+/g, "-")}.png`, fullPage: true }); };
+      await calm(); await E.locator("[data-addbat]").waitFor(); await check("empty pit");
+      for (const n of ["B1", "B2 <b>x</b>", "B1"]) { await E.locator("[data-addbat] input").fill(n); await E.locator("[data-addbat] button").click(); } if ((await E.locator(".pc-bat").count()) !== 2) bad(where, "the same battery can be added twice");
+      if (!/No battery is ready/.test(await E.locator(".pc-best").innerText())) bad(where, "doesn't say that nothing is charged"); for (const n of ["B1", "B2"]) { await B(n).locator('[data-to="charging"]').click(); await B(n).locator('[data-to="ready"]').click(); }
+      for (const [n, v] of [["B1", "12.9"], ["B2", "13.4"]]) { await B(n).locator(".pc-more summary").click(); await B(n).locator("[data-volts]").fill(v); await B(n).locator("[data-volts]").press("Enter"); await B(n).locator("[data-volts]").blur(); }
+      if (!/Use B2 .* next for Q2/.test(await E.locator(".pc-best").innerText())) bad(where, `suggests the wrong battery: ${await E.locator(".pc-best").innerText()}`); await B("B2").locator('.tm-row > [data-to="robot"]').click(); await B("B1").locator('.tm-row > [data-to="robot"]').click(); if (!/Needs charging/.test(await B("B2").innerText()) || !/used in 1 match/.test(await B("B2").innerText())) bad(where, "two batteries are in the robot at once");
+      await B("B2").locator('[data-to="charging"]').click(); await B("B2").locator('[data-to="ready"]').click(); await B("B2").locator("[data-addv]").click(); await p.keyboard.type("12.1"); await p.keyboard.press("Enter"); await B("B2").locator("[data-volts]").blur(); if (!/Too low/.test(await B("B2").innerText()) || !/Charge it/.test(await B("B2").locator(".primary").innerText()) || !/13\.4, 12\.1 V/.test(await B("B2").locator(".pc-hist").textContent())) bad(where, "a low battery isn't handled right");
+      for (const t of ["Chain <i>off</i>", "Loose wire"]) { await E.locator('[data-addfix] [name="t"]').fill(t); if (t === "Loose wire" && (await E.locator('[data-addfix] [name="p"]').inputValue()) !== "Wiring") bad(where, "doesn't guess the part"); await E.locator("[data-addfix] button").click(); } if ((await E.locator('[data-addfix] [name="m"]').inputValue()) !== "Q1") bad(where, "doesn't fill in the last match"); if (!/2 still broken/.test(await p.locator('[data-pane="pit"]').innerText())) bad(where, "the button doesn't count repairs");
+      await E.locator(".pc-rep", { hasText: "Chain" }).locator('[data-to="fixed"]').click(); await E.locator(".pc-rep", { hasText: "Chain" }).locator("[data-how]").fill("New tensioner"); await E.locator(".pc-rep", { hasText: "Chain" }).locator("[data-how]").blur(); await check("pit"); await E.locator(".pc-rep", { hasText: "Loose" }).locator("[data-rmfix]").click(); await E.locator("[data-undo]").click(); if ((await E.locator(".pc-rep").count()) !== 2) bad(where, "Undo doesn't bring back a repair");
+      await p.reload(); await calm(); if (!/New tensioner/.test(await E.locator("[data-how]").evaluateAll((l) => l.map((x) => x.value).join()))) bad(where, "how it was fixed isn't kept"); if (!/In the robot/.test(await B("B1").innerText())) bad(where, "batteries aren't kept");
+      await p.locator('[data-pane="check"]').click(); const n = await E.locator("[data-check]").count(); for (let i = 0; i < 5; i++) await E.locator("[data-check]").nth(i).check(); if (!(await E.locator("[data-icount]").innerText()).startsWith("5 of")) bad(where, "doesn't count ticks"); for (const [i, v] of [["0", "18"], ["1", "17.5"], ["2", "18.25"]]) await E.locator(`[data-size="start"][data-i="${i}"]`).fill(v); if (!/height is 0.25 in. over/i.test(await E.locator('[data-verdict="start"]').innerText())) bad(where, "the size checker is wrong"); await check("inspection");
+      await E.locator("[data-left]").check(); if ((await E.locator("[data-check]").count()) !== n - 5) bad(where, "Show only what's left doesn't work"); await E.locator("[data-left]").uncheck(); await E.locator("[data-clearcheck]").click(); if (await E.locator("[data-check]:checked").count()) bad(where, "Start over doesn't clear"); await E.locator("[data-undo]").click(); if ((await E.locator("[data-check]:checked").count()) !== 5) bad(where, "Undo doesn't bring the ticks back");
+      await p.locator('[data-pane="play"]').click(); if (!/should have 4/.test(await E.innerText())) bad(where, "suggests the wrong number of alliances"); await check("choosing a bracket"); await E.locator('[data-start="4"]').click(); await E.locator("[data-ranks]").click(); if (!/Next: M1 on red, against alliance 4 \(103\)/.test(await E.innerText()) || !/Win and you play M4 on red.*Lose and you play M3 on red/s.test(await E.innerText())) bad(where, `our path is wrong: ${(await E.locator(".tm-card").first().innerText()).slice(0, 250)}`);
+      const w = (m, c) => E.locator(`[data-win="${m}"][data-c="${c}"]`).click(); await w(1, "blue"); await w(2, "red"); await w(3, "red"); await check("bracket"); if (!/Next: M5/.test(await E.innerText())) bad(where, "doesn't follow us to the lower bracket"); await w(1, "red"); if (!/cleared 1 later result/.test(await E.innerText())) bad(where, "changing a result keeps one that can't have happened"); await E.locator("[data-undo]").click(); if (!/Next: M5/.test(await E.innerText())) bad(where, "Undo doesn't put the bracket back");
+      await w(4, "red"); await w(5, "blue"); await w(6, "blue"); await w(7, "blue"); if (!/We won the event/.test(await E.innerText())) bad(where, "doesn't notice that we won"); await p.locator('[data-pane="next"]').click(); await p.locator("#eventday .ed-next").waitFor(); if (await E.isVisible()) bad(where, "both screens show at once");
+      const bar = p.locator(".pc-bar"), text = await bar.innerText(); for (const w of [/B1.*is in the robot/, /Still broken: Loose wire/, /Inspection: 17 checks left/]) if (!w.test(text)) bad(where, `From the pit doesn't say ${w}: ${text}`); if (/Playoffs/.test(text)) bad(where, "From the pit shows playoffs that are over"); await p.evaluate(() => scrollTo(0, 0)); await check("next match with the pit");
+      await p.evaluate(() => { const d = JSON.parse(localStorage.getItem("ss-pit")); d.items["b.b1"].m = "Q1"; d.items["b.b2"] = undefined; d.items["b.b3"] = { n: "B3", s: "ready", at: 1, v: 13.6 }; localStorage.setItem("ss-pit", JSON.stringify(d)); }); await p.reload(); await calm();
+      if (!/B1 is still in the robot from Q1. Swap in B3/.test(await bar.innerText())) bad(where, `doesn't notice an old battery: ${await bar.innerText()}`); await check("old battery"); await bar.locator("[data-bat]").click(); if (!/B3 \(13.6 V\) is in the robot/.test(await bar.innerText())) bad(where, "Swapped doesn't work"); if (!(await p.evaluate(() => document.activeElement.closest(".pc-bar")))) bad(where, "the focus is lost after Swapped"); await bar.locator('[data-pane-go="check"]').click(); if ((await E.locator('[data-size="start"][data-i="2"]').inputValue()) !== "18.25") bad(where, "the robot's size isn't kept"); await done();
+    }
+    { const { p, done } = await open("calculator.html#day-playoffs", "playoffs from FTCScout", { storage: event([po(1, [27254, 101], [106, 107], 90, 40), po(2, [102, 103], [104, 105], 60, 60), po(2, [102, 103], [104, 105], 60, 70)]) }), E = p.locator("#pitcrew"); await E.locator('[data-start="4"]').click(); const t = await E.innerText();
+      if (!/filled in already/.test(t) || !/Next: M4 on red, against alliance 3 \(104 \+ 105\)/.test(t) || (await E.locator("[data-us='1']").getAttribute("aria-pressed")) !== "true") bad("playoffs from FTCScout", `not read correctly: ${t.slice(0, 250)}`); await done(); }
+    { const items = { "p.size": 8, "p.us": 2 }; for (const [i, c] of [[1, "red"], [2, "red"], [3, "red"], [4, "red"], [8, "red"]]) items[`p.m${i}`] = c; const { p, done } = await open("calculator.html#day-playoffs", "bracket on a phone", { width: 390, height: 844, storage: { "ss-pit": JSON.stringify({ items }) } }); await p.locator(".pc-game.soon").first().waitFor(); const x = await p.evaluate(() => { const g = document.querySelector(".pc-game.soon").getBoundingClientRect(); return g.left >= 0 && g.right <= innerWidth; }); if (!x) bad("bracket on a phone", "doesn't open at our next match"); await p.locator('[data-pane="next"]').click(); if (!/Playoffs: M11 on blue/.test(await p.locator(".pc-bar").innerText())) bad("bracket on a phone", `From the pit is wrong: ${await p.locator(".pc-bar").innerText()}`); await done(); }
+  });
   await test("Event day, checklist and practice log", async () => {
     const day = new Date(), pad = (n) => String(n).padStart(2, "0"), today = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, soon = (m) => new Date(Date.now() + m * 60000).toISOString(), T = [27254, 101, 102, 103], names = "Team <b>x</b>";
     const match = (n, red, blue, rs, bs, m) => ({ n, level: "Quals", series: 0, red, blue, rs, bs, time: soon(m) }), at = (back, h) => new Date(day.getFullYear(), day.getMonth(), day.getDate() - back, h).getTime(), run = (back, n, avg, o) => ({ at: at(back, 9) + n, y: 2026, mode: "full", full: true, secs: 158, taps: [10, 20], n, avg, best: avg - 1, ...o });
@@ -294,14 +470,14 @@ if (!LIVE) {
       "ss-timer-runs": JSON.stringify([run(8, 4, 14, { tag: "Ana", score: 60 }), run(8, 5, 12, { tag: "Ben" }), run(1, 7, 9, { tag: "Ana", score: 90, note: "=New claw" }), run(1, 8, 8, { tag: "Ben" })]), "ss-timer": JSON.stringify({ year: 2026 }) };
     for (const [where, o] of [["event day", {}], ["event day (light phone, large text)", { theme: "light", width: 360, height: 780, a11y: { text: 2, read: true } }]]) {
       const { p, done } = await open("calculator.html#day", where, { ...o, storage }), E = p.locator("#eventday"); await p.evaluate(axeSrc); await p.addStyleTag({ content: "*{animation:none!important;transition:none!important}.reveal{opacity:1!important;transform:none!important}" });
-      const check = async (v) => { for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); const over = await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }); if (over > 1) bad(`${where}, ${v}`, `scrolls sideways by ${Math.round(over)}px`); };
+      const check = async (v) => { for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); const over = await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }); if (over > 1) bad(`${where}, ${v}`, `scrolls sideways by ${Math.round(over)}px`); };
       await E.locator(".ed-next").waitFor(); const text = await E.innerText(); for (const w of ["Next: Q2", "Blue alliance", "in 25 minutes", "Great <i>lift</i>", "Team <b>x</b>", "Q5", "35 min after", "Won", "70–30"]) if (!text.includes(w)) bad(where, `doesn't show "${w}"`); if (/undefined|NaN/.test(text)) bad(where, "shows a broken value"); await check("next match");
       const n = await E.locator("[data-tick]").count(); for (let i = 0; i < n; i++) await E.locator("[data-tick]").nth(i).check(); if (!/Ready for Q2/.test(await E.locator(".ed-ready").innerText())) bad(where, "a finished checklist doesn't say Ready"); await p.reload(); await E.locator("[data-tick]").first().waitFor(); await p.evaluate(axeSrc); await p.addStyleTag({ content: "*{animation:none!important;transition:none!important}.reveal{opacity:1!important;transform:none!important}" }); if ((await E.locator("[data-tick]:checked").count()) !== n) bad(where, "the ticks aren't kept");
       await E.locator("[data-reset]").click(); if (await E.locator("[data-tick]:checked").count()) bad(where, "Reset doesn't clear the ticks"); await E.locator("[data-unreset]").click(); if ((await E.locator("[data-tick]:checked").count()) !== n) bad(where, "Undo reset doesn't work"); await E.locator("[data-reset]").click();
       await E.locator("[data-edit]").click(); await E.locator('[data-add="field"] input').fill("Wave <b>hi</b>"); await E.locator('[data-add="field"] button').click(); await E.locator("[data-del]").first().click(); await E.locator("[data-down]").first().click(); await check("editing the checklist"); await E.locator("[data-edit]").click();
       const items = await E.locator(".ed-item").allInnerTexts(); if (items.length !== n || items.at(-1) !== "Wave <b>hi</b>" || !items[1].startsWith("No loose wires")) bad(where, `editing gave ${items.length} items: ${items.slice(0, 2).join(" | ")}`);
       await E.locator('[data-team="101"]').click(); await p.locator("#scout dialog[open]").waitFor(); if (!(await p.locator("#scout dialog textarea").inputValue()).includes("Great")) bad(where, "Notes opens the wrong team"); await p.keyboard.press("Escape"); await p.locator("#mt-tab-day").click(); await E.locator("[data-brief]").click(); await p.locator("#scout .sc-brief-head").waitFor();
-      await p.locator("#mt-tab-day").click(); await E.locator("[data-leave]").click(); await E.locator("[data-code]").waitFor(); await check("picking an event"); await E.locator('[name="code"]').fill("??"); await E.locator("[data-code] button").click(); if (!/letters and numbers/.test(await E.locator(".ed-err").innerText())) bad(where, "a wrong code isn't explained");
+      await p.locator("#mt-tab-day").click(); await E.locator("[data-leave]").click(); await E.locator("[data-code]").waitFor(); await check("picking an event"); await E.locator('[name="code"]').fill("??"); await E.locator("[data-code] button").click(); if (!/Type an event code/.test(await E.locator(".ed-err").innerText())) bad(where, "a wrong code isn't explained");
       await p.locator("#mt-tab-time").click(); const L = p.locator(".tm-log"), stats = async () => (await L.locator(".tm-stats b").allInnerTexts()).join("|"); if ((await stats()) !== "4|6|10.8s|75") bad(where, `the practice log says ${await stats()}`); if ((await L.locator(".tm-weeks .good").count()) !== 3) bad(where, "week to week doesn't show the improvement");
       for (const k of ["avg", "score", "n"]) { await L.locator(`[data-chart="${k}"]`).click(); await L.locator(".tm-chart svg").waitFor(); } await check("practice log"); await L.locator("[data-only]").selectOption("Ben"); if ((await stats()) !== "2|6.5|10.0s|–") bad(where, `Ben's log says ${await stats()}`);
       const [file] = await Promise.all([p.waitForEvent("download"), L.locator("[data-csv]").click()]); if (!/practice-runs/.test(file.suggestedFilename())) bad(where, "the practice log doesn't download"); await done();
@@ -312,10 +488,10 @@ if (!LIVE) {
     const socks = new Map(), meet = (ws) => { const id = new URL(ws.url()).searchParams.get("id"); socks.set(id, ws); ws.onMessage((t) => { const m = JSON.parse(t), to = socks.get(m.dst); if (m.dst) (to || ws).send(JSON.stringify(to ? { ...m, src: id } : { type: "EXPIRE", src: m.dst })); }); ws.onClose(() => { if (socks.get(id) === ws) socks.delete(id); }); ws.send('{"type":"OPEN"}'); };
     const today = new Date().toISOString().slice(0, 10), T = [27254, 101, 102, 103], ev = JSON.stringify({ season: 2025, code: "TEST", name: "Test event", start: today, end: today, teams: T.map((n, i) => ({ n, name: `Team ${n}`, opr: 20 + i, auto: 8, dc: 12, rank: i + 1, w: 1, l: 0, t: 0, played: 1 })), matches: [{ n: 2, level: "Quals", series: 0, red: [102, 103], blue: [27254, 101], rs: null, bs: null, time: new Date(Date.now() + 9e5).toISOString() }], fetched: Date.now() });
     const sheet = (id, t, by, at) => ({ id, y: 2025, k: "m", ev: "TEST", t, m: 1, a: "red", by, at, v: {} }), dev = (scout, sheets, extra = {}) => ({ "ss-timer": JSON.stringify({ year: 2026, voice: "off" }), "ss-scout-cache:2025:TEST": ev, "ss-scout": JSON.stringify({ last: { season: 2025, code: "TEST" }, notes: { "2025:TEST": scout } }), "ss-sheets": JSON.stringify({ year: 2025, ev: { 2025: "TEST" }, entries: sheets }), ...extra });
-    const A = await open("404.html", "team room, host", { storage: dev({ 101: { text: "Host saw a lift" } }, [sheet("host-1", 101, "Ana", 1000)]) }), B = await open("404.html", "team room, phone", { width: 390, height: 844, theme: "light", storage: dev({ 101: { text: "Phone saw a claw", rel: 4 } }, [sheet("phone-1", 102, "Ben", 1000)], { "ss-checklist": JSON.stringify({ items: null, done: ["wires"] }) }) }), Z = await open("404.html", "team room, third", { width: 390, height: 844 });
+    const A = await open("404.html", "team room, host", { storage: dev({ 101: { text: "Host saw a lift" } }, [sheet("host-1", 101, "Ana", 1000)]) }), B = await open("404.html", "team room, phone", { width: 390, height: 844, theme: "light", storage: dev({ 101: { text: "Phone saw a claw", rel: 4 } }, [sheet("phone-1", 102, "Ben", 1000)], { "ss-checklist": JSON.stringify({ items: null, done: ["wires"] }), "ss-pit": JSON.stringify({ items: { "b.old": { n: "Old", s: "ready", at: 5 }, "i.size": true } }) }) }), Z = await open("404.html", "team room, third", { width: 390, height: 844 });
     for (const x of [A, B, Z]) await x.p.routeWebSocket(/peerjs\.com/, meet); const a = A.p, b = B.p, z = Z.p, R = (p) => p.locator("#teamroom");
     const saved = (p, k) => p.evaluate((q) => JSON.parse(localStorage.getItem(q) || "null"), k), until = async (what, fn) => { for (let i = 0; i < 60; i++) { if (await fn().catch(() => false)) return; await new Promise((r) => setTimeout(r, 100)); } bad("Team room", what); };
-    const axe = async (p, what) => { await p.waitForTimeout(500); await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((q) => `${q.help} (${q.id}), e.g. ${q.nodes[0].target.join(" ")}`))) bad(what, x); if (await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }) > 1) bad(what, "scrolls sideways"); };
+    const axe = async (p, what) => { await p.waitForTimeout(500); await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((q) => `${q.help} (${q.id}), e.g. ${q.nodes[0].target.join(" ")}`))) bad(what, x); if (await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }) > 1) bad(what, "scrolls sideways"); };
     await a.goto(`${BASE}calculator.html#sheets`); await R(a).locator('[data-form="start"]').click(); await axe(a, "Starting a room"); await R(a).locator('[name="name"]').fill("Ana <b>"); await R(a).locator("form .primary").click(); await R(a).locator('[data-form="people"]').click(); const code = (await R(a).locator(".tr-join p b").last().innerText()).trim(); if (!/^[A-Z]{6}$/.test(code)) bad("Team room", `the code is "${code}"`);
     await b.goto(`${BASE}calculator.html?team=${code}#sheets`); await R(b).locator('[name="name"]').fill("Ben"); await axe(b, "Joining a room"); await R(b).locator("form .primary").click(); await R(b).locator('[data-form="people"]').waitFor();
     // What each device had before ends up on both
@@ -324,6 +500,11 @@ if (!LIVE) {
     // A new sheet, a note, and a tick while connected
     await b.locator('#sheets [data-m="t"]').fill("103"); await b.locator("#sheets [data-save]").first().click(); await until("a new sheet doesn't reach the host", async () => (await saved(a, "ss-sheets")).entries.some((e) => e.t === 103)); if (!/103/.test(await R(a).locator(".tr-news").innerText())) bad("Team room", "the host isn't told about a new sheet");
     await b.locator("#mt-tab-day").click(); await b.locator('#eventday [data-tick="battery"]').check(); await a.locator("#mt-tab-day").click(); await until("a tick doesn't reach the host", () => a.locator('#eventday [data-tick="battery"]').isChecked()); await a.locator("#eventday [data-reset]").click(); await until("a reset doesn't reach the phone", async () => !(await b.locator('#eventday [data-tick="battery"]').isChecked()));
+    // The pit: both phones' batteries and repairs are kept, an old inspection isn't, and changes go both ways
+    const P = (p) => p.locator("#pitcrew"); await until("the phone's own battery is lost or not shared", async () => (await saved(a, "ss-pit")).items["b.old"]?.n === "Old"); if ((await saved(a, "ss-pit")).items["i.size"]) bad("Team room", "an old inspection tick from a phone lands on the team's list");
+    await b.locator('[data-pane="pit"]').click(); await P(b).locator("[data-addbat] input").fill("B1"); await P(b).locator("[data-addbat] button").click(); await a.locator('[data-pane="pit"]').click(); await until("a new battery doesn't reach the host", () => P(a).locator(".pc-bat", { hasText: "B1" }).isVisible());
+    await P(b).locator('[data-addfix] [name="t"]').fill("Half-typed"); await P(a).locator(".pc-bat", { hasText: "B1" }).locator('[data-to="charging"]').click(); await until("a change on the host doesn't reach the phone", async () => (await saved(b, "ss-pit")).items["b.b1"].s === "charging"); if ((await P(b).locator('[data-addfix] [name="t"]').inputValue()) !== "Half-typed") bad("Team room", "news from another phone wipes out what someone is typing");
+    await P(a).locator('[data-rmbat="old"]').evaluate((x) => x.click()); await until("removing a battery doesn't reach the phone", async () => !(await saved(b, "ss-pit")).items["b.old"]);
     // A third person, robots shared out, and the host's page reloading
     await z.goto(`${BASE}calculator.html#sheets`); await R(z).locator('[data-form="join"]').click(); await R(z).locator('[name="name"]').fill("Cam"); await R(z).locator('[name="code"]').fill(code.toLowerCase()); await R(z).locator("form .primary").click(); await until("the third device doesn't catch up", async () => (await saved(z, "ss-sheets"))?.entries?.length === 3);
     await R(a).locator("[data-share]").click(); await until("sharing out robots doesn't work", async () => (await saved(b, "ss-sheets")).seat === "red1" && (await saved(z, "ss-sheets")).seat === "red2"); await axe(a, "People in the room");
@@ -341,7 +522,7 @@ if (!LIVE) {
   await test("Kilovolt's List Rush and science prompts", async () => {
     for (const [where, o] of [["Kilovolt", {}], ["Kilovolt (phone)", { width: 375, height: 800 }]]) {
       const { p, done } = await open("arcade/kilovolt.html", where, { ...o, storage: { "ss-kilovolt-opts": JSON.stringify({ topics: ["places"], length: 7 }) } }), O = p.locator(".overlay:not([hidden])"), add = async (x) => { await p.locator("#kv-in").fill(x); await p.keyboard.press("Enter"); };
-      const check = async (v) => { await p.waitForTimeout(500); await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); if (await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }) > 1) bad(`${where}, ${v}`, "scrolls sideways"); };
+      const check = async (v) => { await p.waitForTimeout(500); await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); if (await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }) > 1) bad(`${where}, ${v}`, "scrolls sideways"); };
       await O.locator("[data-rush]").click(); await check("lists"); if ((await O.locator("[data-list]").count()) < 200) bad(where, "List Rush has too few lists"); await O.locator("[data-find]").fill("zzzz"); if (!/No list matches/.test(await O.locator("[data-none]").innerText())) bad(where, "a search with no results isn't explained"); await O.locator("[data-find]").fill("planet in"); await p.evaluate(() => new Promise((r) => { scrollTo({ top: 1500, behavior: "smooth" }); setTimeout(() => { document.querySelector('[data-list="s-planets"]').click(); r(); }, 80); })); await p.waitForTimeout(1500); /* picked while the page was still gliding */ if (!(await p.locator(".kv-timer").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight; }))) bad(where, "the clock is off the screen when a list starts");
       await add("Mars"); await add("mars"); if (!/already have/.test(await p.locator(".kv-hint").innerText())) bad(where, "a repeat isn't explained"); await add("Pluto"); if (!/isn't on our list/.test(await p.locator(".kv-hint").innerText())) bad(where, "a wrong answer isn't explained"); await add("Satrun"); if ((await p.locator("[data-got]").innerText()) !== "2") bad(where, "found the wrong number of planets"); await check("List Rush");
       await p.locator("[data-stop]").click(); if (!/2 of 8/.test(await O.innerText()) || !/Uranus/.test(await O.innerText())) bad(where, "the List Rush result is wrong"); await check("List Rush result"); await O.locator("[data-primary]").click(); for (const x of ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]) await add(x); await O.getByText("You named every one!").waitFor();
@@ -401,7 +582,7 @@ if (!LIVE) {
   await test("Kilovolt's Short Circuit, A to Z, and Pass and Play", async () => {
     await Promise.all([["Kilovolt modes", {}], ["Kilovolt modes (phone)", { width: 375, height: 800 }]].map(async ([where, o]) => {
       const { p, done } = await open("arcade/kilovolt.html", where, o), O = p.locator(".overlay:not([hidden])"), add = async (x) => { await p.locator("#kv-in").fill(x); await p.keyboard.press("Enter"); }, hint = () => p.locator(".kv-hint").innerText();
-      const check = async (v) => { await p.waitForTimeout(500); if (SHOTS) await p.screenshot({ path: `${SHOTS}/${o.width ? "phone" : "wide"}-${v.replace(/\W+/g, "-")}.png`, fullPage: true }); await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); if (await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }) > 1) bad(`${where}, ${v}`, "scrolls sideways"); };
+      const check = async (v) => { await p.waitForTimeout(500); if (SHOTS) await p.screenshot({ path: `${SHOTS}/${o.width ? "phone" : "wide"}-${v.replace(/\W+/g, "-")}.png`, fullPage: true }); await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(`${where}, ${v}`, x); if (await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }) > 1) bad(`${where}, ${v}`, "scrolls sideways"); };
       await check("menu");
       // Every Short Circuit question, many times over: exactly one of the four must be wrong
       for (const x of await p.evaluate(() => { const out = new Set(), k = window.KilovoltTest, fits = (n, id) => { const r = k.match(n, id); return !!r?.fits && !r.fuzzy; }; for (const id of Object.keys(window.KilovoltOdd)) for (let i = 0; i < 25; i++) { const q = k.modes().question(id, i % 2 ? 1 : 0.25); if (!q) { out.add(`${id} makes no question`); continue; } for (const a of q.options) if (fits(a.name, id) !== !a.odd) out.add(`${id}: ${a.name}`); if (new Set(q.options.map((a) => a.name)).size !== 4) out.add(`${id} repeats an answer`); } return [...out]; })) bad(where, `Short Circuit: ${x}`);
@@ -429,12 +610,96 @@ if (!LIVE) {
     };
     for (let i = 0; i < GAMES.length; i += 3) await Promise.all(GAMES.slice(i, i + 3).map(one)); await ctx.close();
   });
+  await test("Games fill a phone held sideways, with their buttons beside them", async () => {
+    const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true }); await ctx.route("**/*", async (route) => { const u = new URL(route.request().url()); return u.origin === origin ? route.fulfill(await answer(u.pathname)) : route.abort(); });
+    for (const pg of GAMES.filter((g) => !/kilovolt/.test(g))) {
+      const p = await ctx.newPage(); p.on("pageerror", (e) => bad(pg, e.message)); await p.goto(BASE + pg); await p.locator("[data-primary]").first().click({ timeout: 4000 }).catch(() => {}); await p.waitForTimeout(900);
+      for (const full of [false, true]) {
+      if (full) { await p.evaluate(() => { Element.prototype.requestFullscreen = undefined; document.querySelector("[data-act=fullscreen]").click(); }); await p.waitForTimeout(400); }
+      const r = await p.evaluate(() => { const box = (e) => e.getBoundingClientRect(), s = box(document.querySelector("#game .stage")), t = [...document.querySelectorAll("#game .touch-pad button, #game [data-fire], #game .tool-btn, #game .code-actions button")].filter((b) => b.offsetParent).map(box); return { w: s.width, h: s.height, top: s.top, bottom: s.bottom, off: t.filter((q) => q.top < -2 || q.bottom > innerHeight + 2 || q.right > innerWidth + 2).length, msg: (() => { const m = document.querySelector("#game [data-msg]"); return !!m.textContent && box(m).bottom > s.top + 2; })(), over: t.filter((q) => q.left < s.right - 2 && q.right > s.left && q.top < s.bottom - 2 && q.bottom > s.top).length, H: innerHeight, W: innerWidth }; });
+      if (r.top < -2 || r.bottom > r.H + 2) bad(pg, `sideways, the game isn't all on the screen (${Math.round(r.top)} to ${Math.round(r.bottom)} of ${r.H})`); if (Math.max(r.w / r.W, r.h / r.H) < 0.5) bad(pg, `sideways, the game is tiny (${Math.round(r.w)}×${Math.round(r.h)})`); if (r.off) bad(pg, `sideways, ${r.off} buttons are off the screen`); if (r.over) bad(pg, "sideways, buttons cover the game"); if (r.msg) bad(pg, "in full screen, the game covers its message");
+      } await p.close();
+    }
+    await ctx.close();
+  });
+  await test("The 3D field says so when the connection hangs", async () => {
+    const { p, done } = await open("ftc.html#every-game", "3D field on bad Wi-Fi"); await p.route(/jsdelivr|cdnjs/, () => new Promise(() => {}));
+    await p.goto(`${BASE}ftc.html?x=1`); await p.locator("#field3d").scrollIntoViewIfNeeded(); await p.locator("#field3d .field3d-status button").waitFor({ timeout: 25000 }).catch(() => bad("3D field on bad Wi-Fi", "it says Loading forever")); await done();
+  });
+  await test("Event scouting copes with slow or odd answers from FTCScout", async () => {
+    const where = "Slow FTCScout", ev = (n) => ({ season: 2025, code: "TESTEV", name: n, start: "2026-01-10", end: "2026-01-10", where: "", fetched: Date.now() - 6e6, teams: [{ n: 27254, name: "Steel Surge", rank: 1, opr: 50, src: "event", played: 1 }, { n: 100, name: "Others", rank: 2, opr: 40, src: "event", played: 1 }], matches: [] });
+    const teams = [{ teamNumber: 27254, team: null, stats: null }, { teamNumber: 100, team: { name: "Others" }, stats: null }, null], odd = { "no matches": { teams, matches: null }, "no teams": { teams: null, matches: [] }, "matches without teams or scores": { teams, matches: [{ matchNum: 1, tournamentLevel: "Quals", series: 0, scheduledStartTime: null, teams: null, scores: null }] } };
+    for (const [name, reply] of [["hanging", null], ...Object.entries(odd)]) {
+      const { p, done } = await open("calculator.html?season=2025", `${where}: ${name}`);
+      await p.evaluate(([e, r]) => { localStorage.setItem("ss-scout", JSON.stringify({ last: { season: 2025, code: "TESTEV", name: "x" } })); if (!r) localStorage.setItem("ss-scout-cache:2025:TESTEV", JSON.stringify(e)); }, [ev("Saved copy"), !!reply]);
+      await p.route(/api\.ftcscout\.org/, (r) => (!reply ? new Promise(() => {}) : r.request().url().includes("graphql") ? r.fulfill({ contentType: "application/json", body: JSON.stringify({ data: { eventByCode: { name: "Odd event", code: "TESTEV", start: null, end: null, location: null, ...reply } } }) }) : r.fulfill({ status: 404, body: "" })));
+      await p.goto(`${BASE}calculator.html?season=2025&x=${encodeURIComponent(name)}#scout`); 
+      const shown = await p.locator("#scout .sc-head h2").textContent({ timeout: 4000 }).catch(() => ""); if (shown !== (reply ? "Odd event" : "Saved copy")) bad(`${where}: ${name}`, `the event isn't shown (${shown || "nothing"})`);
+      else for (const v of await p.locator("#scout [data-view]").all()) { await v.click(); await p.waitForTimeout(60); }
+      await done();
+    }
+  });
+  await test("Work done in two tabs is all kept", async () => {
+    const ctx = await browser.newContext({ serviceWorkers: "block" }), where = "Two tabs"; await ctx.route("**/*", async (route) => { const u = new URL(route.request().url()); return u.origin === origin ? route.fulfill(await answer(u.pathname)) : route.abort(); });
+    const tabs = []; for (const at of ["sheets", "sheets", "day", "day", "day-inspection", "day-inspection"]) { const p = await ctx.newPage(); p.on("pageerror", (e) => bad(where, e.message)); await p.goto(`${BASE}calculator.html?season=2025#${at}`); await p.waitForTimeout(500); tabs.push(p); }
+    const sheet = async (p, t) => { await p.locator('#sheets [data-m="t"]').fill(String(t)); await p.locator('#sheets [data-m="m"]').fill("4"); await p.locator("#sheets [data-save]").click(); await p.waitForTimeout(150); };
+    await sheet(tabs[0], 111); await sheet(tabs[1], 222); await sheet(tabs[0], 333);
+    const tick = async (p, sel, i) => { await p.locator(sel).nth(i).check({ force: true }); await p.waitForTimeout(150); }; await tick(tabs[2], "[data-tick]", 0); await tick(tabs[3], "[data-tick]", 1); await tick(tabs[2], "[data-tick]", 2);
+    const insp = ".pc input[type=checkbox][data-i], .pc li input[type=checkbox], .pc fieldset input[type=checkbox]"; await tick(tabs[4], insp, 1); await tick(tabs[5], insp, 2);
+    const s = await tabs[1].evaluate(() => ({ t: JSON.parse(localStorage.getItem("ss-sheets")).entries.map((e) => e.t).sort().join(), done: JSON.parse(localStorage.getItem("ss-checklist")).done.length, pit: Object.keys(JSON.parse(localStorage.getItem("ss-pit")).items).filter((k) => k.startsWith("i.")).length }));
+    if (s.t !== "111,222,333") bad(where, `sheets were lost (left: ${s.t})`); if (s.done !== 3) bad(where, `${s.done} of 3 checklist ticks are left`); if (s.pit !== 2) bad(where, `${s.pit} of 2 inspection ticks are left`);
+    if ((await tabs[3].locator("[data-tick]:checked").count()) !== 3) bad(where, "the other tab doesn't show the new ticks"); await ctx.close();
+  });
+  await test("Printing uses dark text on white, whatever the theme", async () => {
+    for (const [page, sel] of [["calculator.html#day-inspection", "#main h2, #main li, #main label"], ["codelab.html#learn-loops", ".cl-lesson h2, .cl-lesson p, .cl-view .lc *"], ["ftc.html", "#main h2, #main p"]]) {
+      const { p, done } = await open(page, `${page} on paper`); await p.evaluate(() => dispatchEvent(new Event("beforeprint"))); await p.emulateMedia({ media: "print" }); await p.waitForTimeout(200);
+      const pale = await p.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.offsetParent && e.textContent.trim() && !e.closest(".field3d, button, a")).map((e) => { const m = getComputedStyle(e).color.match(/[\d.]+/g).map(Number); return [e.textContent.trim().slice(0, 30), 0.3 * m[0] + 0.59 * m[1] + 0.11 * m[2]]; }).filter((x) => x[1] > 150).slice(0, 3), sel);
+      if (pale.length) bad(`${page} on paper`, `text too pale to read: ${pale.map((x) => x[0]).join(" / ")}`);
+      await p.emulateMedia({ media: "screen" }); await p.evaluate(() => dispatchEvent(new Event("afterprint"))); if ((await p.evaluate(() => document.documentElement.dataset.theme)) !== "dark") bad(`${page} on paper`, "the theme doesn't come back"); await done();
+    }
+  });
+  await test("Damaged saved data never breaks a page", async () => {
+    // Everything this site saved on the device comes back as junk, the way it might after an old version or a full disk
+    const pages = ["index.html", "team.html", "ftc.html", "calculator.html", "codelab.html", "arcade.html", "sponsors.html", "trophies.html", ...GAMES], jobs = pages.flatMap((p) => ["null", "5", "[null]", '{"a":null}'].map((j) => [p, j]));
+    await Promise.all([0, 1, 2, 3].map(async () => { for (let j; (j = jobs.shift()); ) {
+      const [page, junk] = j, where = `${page} with saved data ${junk}`, ctx = await browser.newContext({ serviceWorkers: "block" });
+      await ctx.addInitScript((junk) => { const get = Storage.prototype.getItem, set = Storage.prototype.setItem, own = new Set(); Storage.prototype.setItem = function (k, v) { own.add(k); return set.call(this, k, v); }; Storage.prototype.getItem = function (k) { return !own.has(k) && /^(ss-|steel)/.test(k) ? junk : get.call(this, k); }; }, junk);
+      await ctx.route("**/*", async (route) => { const u = new URL(route.request().url()); return u.origin === origin ? route.fulfill(await answer(u.pathname)) : route.abort(); });
+      const p = await ctx.newPage(); p.on("pageerror", (e) => bad(where, `script error: ${e.message.split("\n")[0]}`)); p.on("console", (m) => { if (m.type() === "error" && /page error/.test(m.text())) bad(where, m.text().split("\n")[0]); });
+      await p.goto(BASE + page).catch(() => {}); await p.waitForTimeout(400); const play = p.locator(".overlay.is-menu [data-primary]"); if (GAMES.includes(page) && (await play.isVisible().catch(() => false))) { await play.click(); await p.waitForTimeout(200); }
+      await ctx.close();
+    } }));
+  });
+  await test("Offline pages stay whole after an update", async () => {
+    // Its own small server, so a "new version" of the site can come out in the middle of a visit
+    const V1 = (await readFile(path.join(ROOT, "sw.js"), "utf8")).match(/VERSION = "(\w+)"/)[1]; let v = V1, extra = "";
+    const srv = http.createServer(async (q, r) => {
+      const u = new URL(q.url, "http://x"), a = await answer(u.pathname); let body = a.body;
+      if (/\.html$|\/$|sw\.js$/.test(u.pathname)) body = String(body).replaceAll(V1, v);
+      if (u.pathname === "/content/glossary.json" && extra) { const g = JSON.parse(body); g.words.push({ g: "code", t: extra, x: "A word added later." }); body = JSON.stringify(g); }
+      r.writeHead(a.status, a.headers).end(body);
+    });
+    await new Promise((ok) => srv.listen(0, "127.0.0.1", ok)); const site = `http://127.0.0.1:${srv.address().port}/`, ctx = await browser.newContext(), where = "Offline after an update";
+    const saved = async (p, ver) => { for (let i = 0; i < 200; i++) { if (await p.evaluate(async (n) => (await caches.keys()).filter((k) => k.startsWith("ss-core-")).join() === "ss-core-" + n && (await navigator.serviceWorker.getRegistration())?.active?.state === "activated" && !!navigator.serviceWorker.controller, ver)) return; await p.waitForTimeout(300); } throw new Error(`version ${ver} was never saved`); };
+    const ask = async (p) => { await p.waitForFunction(() => !!window.SteelAI, null, { timeout: 15000 }); return p.evaluate(async () => { const g = await (await fetch("content/glossary.json" + (document.querySelector("script[src*='?v=']").src.match(/\?v=.*/) || [""])[0])).json(); return g.words.at(-1).t; }); };
+    try {
+      let p = await ctx.newPage(); await p.goto(site + "index.html"); await saved(p, V1); await p.reload(); await p.goto(site + "codelab.html"); await ask(p);
+      extra = "Zigzag gear"; if ((await ask(p)) !== extra) bad(where, "an edited word list isn't picked up until the next version");
+      v = "newer123"; await p.goto(site + "team.html"); await saved(p, v); await p.waitForTimeout(300); await p.close(); await ctx.setOffline(true); srv.closeAllConnections?.();
+      for (const page of ["index.html", "codelab.html", "team.html", ""]) {
+        p = await ctx.newPage(); const missing = []; p.on("requestfailed", (r) => { if (r.url().startsWith(site) && /\.(js|css|json)/.test(r.url())) missing.push(r.url().slice(site.length)); });
+        await p.goto(site + page, { waitUntil: "load" }); await p.waitForTimeout(400); const src = await p.locator("script[src*='site.js']").first().getAttribute("src");
+        if (!src.includes(v)) bad(where, `${page || "the home page"} is still the old copy`); if (missing.length) bad(where, `${page || "the home page"} can't load ${missing.slice(0, 3).join(", ")}`);
+        if (page === "codelab.html" && (await ask(p)) !== extra) bad(where, "the newest word list isn't kept"); await p.close();
+      }
+    } finally { await ctx.close(); srv.close(); srv.closeAllConnections?.(); }
+  });
   await test("The path planner checks for crashes", async () => {
     const plan = (pts, name) => ({ id: name, y: 2026, name, s: { routes: [{ h: 90, pts }] } });
     for (const [where, o] of [["path planner", {}], ["path planner (light phone)", { theme: "light", width: 375, height: 800 }]]) {
       const { p, done } = await open("calculator.html?season=2026#planner", where, { ...o, storage: { "ss-sheets": JSON.stringify({ year: 2026, plans: [plan([[-40, -62], [-40, -10], [0, -10, "S", 1]], "Crash"), plan([[-50, -62], [-50, 30]], "Clear"), plan([[-50, 10], [-50, 0]], "Friend"), plan([[-50, -62], [-50, 60], [-45, -60]], "Long")] }) } }), H = p.locator("#sheets"), found = H.locator("[data-found]");
       await found.locator("li").first().waitFor(); if (!/Hits the HIVE frame/.test(await found.innerText())) bad(where, `says "${await found.innerText()}"`); await found.locator("[data-showat]").first().click(); if (!/public class Crash extends OpMode/.test(await H.locator("[data-code]").innerText())) bad(where, "no Pedro Pathing code"); await H.locator('[data-lib="rr"]').click(); if (!/actionBuilder/.test(await H.locator("[data-code]").innerText())) bad(where, "no Road Runner code");
-      await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(where, x); if (await p.evaluate(() => { scrollTo(500, scrollY); const x = scrollX; scrollTo(0, scrollY); return x; }) > 1) bad(where, "scrolls sideways");
+      await p.evaluate(axeSrc); for (const x of await p.evaluate(async () => (await window.axe.run("main", { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })).violations.map((z) => `${z.help} (${z.id}), e.g. ${z.nodes[0].target.join(" ")}`))) bad(where, x); if (await p.evaluate(() => { scrollTo({ left: 500, top: scrollY, behavior: "instant" }); const x = scrollX; scrollTo({ left: 0, top: scrollY, behavior: "instant" }); return x; }) > 1) bad(where, "scrolls sideways");
       await H.locator('[data-openplan="Clear"]').click(); await found.locator(".ok").waitFor(); await H.locator("[data-partner]").selectOption("Friend"); await found.locator("li").first().waitFor(); if (!/Runs into your partner/.test(await found.innerText())) bad(where, "doesn't see the partner"); await H.locator("[data-partner]").selectOption(""); await found.locator(".ok").waitFor();
       await H.locator('[data-openplan="Long"]').click(); await H.locator('[data-bot="v"]').fill("6"); await found.locator("li").first().waitFor(); if (!/autonomous is 30 s/.test(await found.innerText())) bad(where, "a slow robot isn't called too slow"); await done();
     }
@@ -534,6 +799,13 @@ if (!LIVE) {
       }
       await p.waitForFunction(() => !document.querySelector(".ai-tour")); await done();
     });
+  await test("Banners and events last through their final evening", async () => {
+    const c = JSON.parse(await readFile(path.join(ROOT, "content/content.json"), "utf8")); c.controls = { ...c.controls, banner: true, bannerText: "Open house tonight", bannerUntil: "2026-12-29" }; c.calendar = [{ title: "Tonight", date: "2026-12-29", time: "20:00" }]; contentOverride = c;
+    try { for (const [at, n] of [[new Date(2026, 11, 29, 20), 1], [new Date(2026, 11, 30, 1), 0]]) {
+      const { p, done } = await open("team.html", "Last evening", { at }); await p.locator(".member").first().waitFor();
+      if ((await p.locator(".site-banner").count()) !== n) bad("Last evening", `the banner is ${n ? "gone too early" : "still up the next day"}`); if ((await p.locator(".cal-event", { hasText: "Tonight" }).count()) !== n) bad("Last evening", `the event is ${n ? "gone too early" : "still listed the next day"}`); await done();
+    } } finally { contentOverride = null; }
+  });
   await test("Editor changes save and show up on the site", async () => {
     const c = JSON.parse(await readFile(path.join(ROOT, "content/content.json"), "utf8"));
     c.dev = { ...c.dev, passcodeHash: createHash("sha256").update(TEST_PASS).digest("hex") }; contentOverride = c;
@@ -546,7 +818,17 @@ if (!LIVE) {
     await p.locator('.ed-item.open [data-k="title"] input').last().fill("ROBOTTESTPOST");
     await p.locator(".ed-item.open").last().locator('[data-a="dup"]').click();
     await p.waitForFunction(() => (localStorage.getItem("ss-draft") || "").includes("ROBOTTESTPOST (copy)"));
-    await p.goto(BASE + "media.html?preview=1"); await p.getByText("ROBOTTESTPOST", { exact: true }).first().waitFor({ state: "attached" });
+    // Reordering keeps the keyboard focus, and closing the tab right after typing keeps the last words
+    await p.locator(".ed-item").last().locator('[data-a="up"]').focus(); await p.keyboard.press("Enter");
+    if (!(await p.evaluate(() => document.activeElement.matches('[data-a="up"]')))) bad("Editor", "moving an item loses the keyboard focus");
+    // Ctrl+Z works right after flipping a switch
+    await p.click('#nav [data-sec="controls"]'); const sw = p.locator('[data-k="weekly"] input'), was = await sw.isChecked(); await sw.focus(); await p.keyboard.press("Space"); await p.waitForTimeout(700); await p.keyboard.press("Control+z");
+    if ((await p.locator('[data-k="weekly"] input').isChecked()) !== was) bad("Editor", "Ctrl+Z doesn't undo a switch");
+    // Publishing warns about template blanks and private details
+    await p.click('#nav [data-sec="updates"]'); await p.locator(".ed-add").last().click(); const box = p.locator(".ed-item.open").last(); await box.locator('[data-k="title"] input').fill("Recap: [event name]"); await box.locator('[data-k="body"] textarea').fill("Call 555-555-0123 or write to someone@example.com");
+    await p.click("#publish"); await p.waitForSelector("#pub-checks.warn"); const warns = await p.locator("#pub-checks").innerText();
+    for (const w of ["[event name]", "phone number", "isn't the team's"]) if (!warns.includes(w)) bad("Editor", `no publish warning about ${w}`);
+    await p.waitForTimeout(500); await p.goto(BASE + "media.html?preview=1"); await p.getByText("ROBOTTESTPOST", { exact: true }).first().waitFor({ state: "attached" });
     await done(); contentOverride = null;
   });
 }

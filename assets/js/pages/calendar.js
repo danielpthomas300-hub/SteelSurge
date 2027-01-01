@@ -5,14 +5,14 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const { $, EVENT_KINDS, ICON, MONTHS, esc, fmtDate, initReveal, pages, parseDate, toast } = window.SS._;
+  const { $, EVENT_KINDS, ICON, MONTHS, esc, fmtDate, initReveal, isoDay, pages, parseDate, toast } = window.SS._;
 
   /* ---------------- Season calendar ----------------
      Competitions come from FTCScout as soon as the team registers; the team adds
      everything else (demos, kickoff parties, open houses) in the editor. */
   const dayOnly = (d) => String(d || "").slice(0, 10);
   function calendarEvents(c, ftc) {
-    const today = new Date().toISOString().slice(0, 10), place = (...p) => p.filter(Boolean).join(" · ");
+    const today = isoDay(), place = (...p) => p.filter(Boolean).join(" · ");
     const comps = (ftc?.upcoming || []).map((e) => ({ id: `ftc-${e.season}-${e.code}`, title: e.name, start: dayOnly(e.start), end: dayOnly(e.end || e.start), place: place(e.venue, [e.city, e.state].filter(Boolean).join(", ")),
       kind: EVENT_KINDS[e.type] || "Competition", comp: true, link: `https://ftcscout.org/events/${e.season}/${e.code}`, detail: `FTC team ${c.team.number} (${c.team.name}) is competing. Follow it live on FTCScout.` }));
     const own = (c.calendar || []).filter((e) => e.date && e.title).map((e, i) => ({ id: `ss-${e.date}-${i}`, title: e.title, start: dayOnly(e.date), end: dayOnly(e.end || e.date), time: e.time || "", endTime: e.endTime || "", place: e.place || "",

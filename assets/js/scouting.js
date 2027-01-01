@@ -21,13 +21,14 @@
   const RM = window.RoomModel, TR = window.TeamRoom, ledgers = {}, ledger = (key) => (ledgers[key] ||= new RM.Ledger(S.led?.[key])), flat = (key) => RM.Notes.flat(S.notes[key], S.picks[key]);
   const roomKey = () => (TR?.scope?.ev ? `${TR.scope.y}:${TR.scope.ev}` : "");
   function noteChanges(key) { if (!RM || !key) return; const first = !S.led?.[key], keys = ledger(key).scan(flat(key), Date.now(), first); (S.led ||= {})[key] = ledger(key).m; if (keys.length && key === roomKey()) TR.changed("notes", keys); }
-  const save = () => { if (ev) noteChanges(evKey()); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  const kept = window.Saved.keep(KEY, { state: () => S, mine: ["last", "view", "sort", "onlyOurs"], came: () => { if (ev && started && !inUse()) draw(); } });
+  const save = () => { kept.pull(); if (ev) noteChanges(evKey()); kept.save(); };
   TR?.register("notes", {
     have() { const k = roomKey(); if (!k) return []; noteChanges(k); return ledger(k).have(); }, get(keys) { const k = roomKey(); return k ? ledger(k).get(keys, flat(k)) : []; },
     put(items) {
       const key = roomKey(); if (!key) return []; noteChanges(key); const L = ledger(key), notes = (S.notes[key] ||= {}), picks = (S.picks[key] ||= {}), now = flat(key);
       const got = items.filter((q) => { const v = RM.Notes.clean(q.k, q.x); if (v === undefined || !L.wants(q.k, q.at, v)) return false; const keep = /\.text$/.test(q.k) && L.unshared(q.k) ? RM.both(v, now[q.k]) : v; q.x = v; L.took(q.k, q.at, v); RM.Notes.set(notes, picks, q.k, keep); return true; });
-      if (got.length) { noteChanges(key); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} if (ev && evKey() === key) { const f = document.activeElement; if (started && !$("[data-dialog]", host)?.open && !(host.contains(f) && f.matches("input, textarea, select"))) draw(); tell(); } }
+      if (got.length) { noteChanges(key); kept.save(); if (ev && evKey() === key) { if (started && !inUse()) draw(); else { waiting = true; tell(); } } }
       return got;
     },
   });
@@ -81,10 +82,15 @@
   fromHash(); addEventListener("hashchange", fromHash);
 
   /* ---------------- Data from FTCScout ---------------- */
+  /** Venue Wi-Fi can hang without ever failing, so give up after a while. */
+  async function ask(url, opts = {}, secs = 15) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), secs * 1000);
+    try { const r = await fetch(url, { ...opts, signal: c.signal }); if (!r.ok) throw new Error(`FTCScout answered ${r.status}`); return await r.json(); }
+    catch (e) { throw c.signal.aborted ? new Error("FTCScout is taking too long to answer. Check the internet connection and try again.") : e instanceof TypeError ? new Error("Couldn't reach FTCScout. Check the internet connection and try again.") : e; } finally { clearTimeout(t); }
+  }
   async function gql(query) {
-    const r = await fetch(`${API}/graphql`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) });
-    if (!r.ok) throw new Error(`FTCScout answered ${r.status}`);
-    const j = await r.json(); if (j.errors?.length) throw new Error(j.errors[0].message);
+    const j = await ask(`${API}/graphql`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) });
+    if (j.errors?.length) throw new Error(j.errors[0].message);
     return j.data;
   }
   let team = 27254;
@@ -101,26 +107,26 @@
       matches { matchNum tournamentLevel series scheduledStartTime teams { teamNumber alliance } scores { ... on MatchScores${season} { red { totalPoints } blue { totalPoints } } } } } }`);
     const ev = d?.eventByCode;
     if (!ev) throw new Error(`FTCScout has no event ${code.toUpperCase()} in the ${seasonLabel(season)} season. Check the code on ftcscout.org.`);
-    const teams = ev.teams.map((t) => ({
+    const teams = (ev.teams || []).filter((t) => t?.teamNumber).map((t) => ({
       n: t.teamNumber, name: t.team?.name || "", rank: t.stats?.rank ?? null, rp: t.stats?.rp ?? null, tb1: t.stats?.tb1 ?? null, tb2: t.stats?.tb2 ?? null, w: t.stats?.wins ?? null, l: t.stats?.losses ?? null, t: t.stats?.ties ?? null, played: t.stats?.qualMatchesPlayed ?? 0,
       opr: t.stats?.opr?.totalPointsNp ?? null, auto: t.stats?.opr?.autoPoints ?? null, dc: t.stats?.opr?.dcPoints ?? null, avg: t.stats?.avg?.totalPointsNp ?? null, max: t.stats?.max?.totalPointsNp ?? null, src: t.stats ? "event" : null,
     }));
     // Teams without results here yet: use their best numbers from the season so far
     const missing = teams.filter((t) => t.opr == null);
     await pool(missing, 8, async (t) => {
-      const q = await (await fetch(`${API}/rest/v1/teams/${t.n}/quick-stats?season=${season}`)).json();
-      if (q?.tot) { t.opr = q.tot.value; t.auto = q.auto?.value ?? null; t.dc = (q.dc?.value ?? 0) + (q.eg?.value ?? 0); t.src = "season"; }
+      const q = await ask(`${API}/rest/v1/teams/${t.n}/quick-stats?season=${season}`, {}, 8);
+      if (q?.tot) { t.opr = q.tot.value ?? null; t.auto = q.auto?.value ?? null; t.dc = (q.dc?.value ?? 0) + (q.eg?.value ?? 0); t.src = "season"; }
     });
     const matches = (ev.matches || []).map((m) => ({
       n: m.matchNum, level: m.tournamentLevel, series: m.series, time: m.scheduledStartTime,
-      red: m.teams.filter((x) => x.alliance === "Red").map((x) => x.teamNumber), blue: m.teams.filter((x) => x.alliance === "Blue").map((x) => x.teamNumber),
+      red: (m.teams || []).filter((x) => x.alliance === "Red").map((x) => x.teamNumber), blue: (m.teams || []).filter((x) => x.alliance === "Blue").map((x) => x.teamNumber),
       rs: m.scores?.red?.totalPoints ?? null, bs: m.scores?.blue?.totalPoints ?? null,
-    })).sort((a, b) => (a.level === b.level ? a.n - b.n : a.level === "Quals" ? -1 : 1));
+    })).sort((a, b) => (a.level === b.level ? (a.series || 0) - (b.series || 0) || a.n - b.n : a.level === "Quals" ? -1 : 1));
     return { season, code: ev.code, name: ev.name, start: ev.start, end: ev.end, where: [ev.location?.venue, ev.location?.city, ev.location?.state].filter(Boolean).join(", "), teams, matches, fetched: Date.now() };
   }
 
   /* ---------------- Notes on this device ---------------- */
-  let ev = null, refreshTimer = 0;
+  let ev = null, refreshTimer = 0, asked = 0, waiting = false; // asked: counts requests, so a slow answer to an old one is ignored
   const evKey = () => `${ev.season}:${ev.code}`;
   const notesFor = (n) => ((S.notes[evKey()] ||= {})[n] ||= {});
   const hasNotes = (n) => { const x = S.notes[evKey()]?.[n]; return !!x && Object.values(x).some((v) => (Array.isArray(v) ? v.length : v)); };
@@ -134,8 +140,10 @@
     if (shared) await importNotes(shared[1]);
     if (S.last) open(S.last.season, S.last.code, true); else picker();
   }
+  // A notes link opened while this page is already open
+  addEventListener("hashchange", async () => { const m = started && location.hash.match(/^#scout-notes=([\w-]+)$/); if (m && (await importNotes(m[1]))) open(S.last.season, S.last.code); });
   async function picker(err = "") {
-    clearInterval(refreshTimer); ev = null; EventScout.busy = false; EventScout.error = err; tell();
+    clearInterval(refreshTimer); asked++; ev = null; EventScout.busy = false; EventScout.error = err; tell();
     host.innerHTML = `
       <div class="sc-card sc-pick">
         <h2>Pick an event</h2>
@@ -156,31 +164,51 @@
       $$("[data-ev]", box).forEach((b) => b.addEventListener("click", () => { const [y, c] = b.dataset.ev.split(":"); open(Number(y), c); }));
     } catch { const box = $("[data-ours]", host); if (box) box.innerHTML = `<span class="muted">Couldn't reach FTCScout for the team's events. You can still type a code.</span>`; }
   }
+  /** What someone typed for an event: "uspacoq1", "USPA COQ1", or a whole FTCScout or FIRST event link. */
+  function readCode(text) {
+    const t = String(text || "").trim(), link = t.match(/(?:ftcscout\.org\/events|firstinspires\.org)\/(20\d\d)\/([a-z0-9]+)/i);
+    return link ? { code: link[2].toUpperCase(), year: +link[1] } : { code: t.toUpperCase().replace(/[^A-Z0-9]/g, ""), year: 0 };
+  }
   async function open(season, code, quiet = false) {
-    ev = null; EventScout.busy = true; EventScout.error = ""; tell();
+    const typed = readCode(code); code = typed.code; season = typed.year || season; if (!code) return picker("Type an event code, like USPACOQ1.");
+    const mine = ++asked; clearInterval(refreshTimer); ev = null; EventScout.busy = true; EventScout.error = ""; tell();
     host.innerHTML = `<div class="sc-card sc-loading"><span class="sc-spin"></span> Loading ${esc(code.toUpperCase())} from FTCScout…</div>`;
     const cacheKey = `ss-scout-cache:${season}:${code.toUpperCase()}`;
+    let cached = null; try { cached = JSON.parse(localStorage.getItem(cacheKey)); if (!Array.isArray(cached?.teams) || !Array.isArray(cached.matches) || !cached.code) cached = null; } catch {}
+    if (cached) { ev = cached; ev.offline = false; ev.checking = true; ready(); } // show the saved copy right away, and swap in the new numbers when they come
     try {
-      ev = await loadEvent(season, code);
+      const got = await loadEvent(season, code); if (mine !== asked) return; ev = got;
       try { localStorage.setItem(cacheKey, JSON.stringify(ev)); } catch {}
     } catch (e) {
-      let cached = null; try { cached = JSON.parse(localStorage.getItem(cacheKey)); } catch {}
-      if (cached) { ev = cached; ev.offline = true; }
-      else { if (quiet) S.last = null; save(); return picker(e.message || "Couldn't load that event."); }
+      if (mine !== asked) return;
+      if (cached) { ev.offline = true; ev.checking = false; }
+      else { if (quiet && /has no event/.test(e.message)) S.last = null; save(); return picker(e.message || "Couldn't load that event."); }
     }
-    S.last = { season: ev.season, code: ev.code, name: ev.name }; save();
-    draw();
+    if (cached && inUse()) { waiting = true; tell(); $("[data-src]", host)?.replaceChildren(...srcLine()); } else ready();
     clearInterval(refreshTimer);
-    const today = new Date().toISOString().slice(0, 10);
+    const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; // the date here, not in London
     if (ev.start && ev.start <= today && today <= (ev.end || ev.start)) refreshTimer = setInterval(() => { if (!document.hidden) refresh(true); }, 180000);
   }
+  function ready() {
+    if (S.capsFor !== evKey()) { S.capsFor = evKey(); S.captains = window.PitModel?.size(ev.teams.length) || 4; } // how many alliances an event this size has
+    S.last = { season: ev.season, code: ev.code, name: ev.name }; save();
+    draw();
+  }
   async function refresh(quiet = false) {
-    try { const fresh = await loadEvent(ev.season, ev.code); ev = fresh; try { localStorage.setItem(`ss-scout-cache:${ev.season}:${ev.code}`, JSON.stringify(ev)); } catch {} draw(); if (!quiet) toast("Updated from FTCScout"); }
-    catch { if (!quiet) toast("Couldn't reach FTCScout. Showing the saved copy."); }
+    if (!ev) return; const mine = asked;
+    try {
+      const fresh = await loadEvent(ev.season, ev.code); if (mine !== asked) return; ev = fresh; try { localStorage.setItem(`ss-scout-cache:${ev.season}:${ev.code}`, JSON.stringify(ev)); } catch {}
+      if (inUse()) { waiting = true; tell(); } else draw(); if (!quiet) toast("Updated from FTCScout");
+    } catch { if (!quiet && mine === asked) toast("Couldn't reach FTCScout. Showing the saved copy."); }
   }
 
+  /** Is someone reading a team's card or typing here? Then new numbers wait, so nothing they're doing disappears. */
+  const inUse = () => { const f = document.activeElement; return !!$("[data-dialog]", host)?.open || (host.contains(f) && f.matches("input:not([type=checkbox]), textarea, select")); };
+  const catchUp = () => setTimeout(() => { if (waiting && ev && !inUse()) draw(); }, 0);
+  host.addEventListener("focusout", catchUp);
+  const srcLine = () => (ev.offline || ev.checking ? [`${ev.offline ? "Offline: " : "Checking FTCScout for new results. "}showing the copy saved ${new Date(ev.fetched).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. `] : []);
   function draw() {
-    EventScout.busy = false; tell();
+    waiting = false; EventScout.busy = false; tell();
     const ours = ev.teams.some((t) => t.n === team), seasonSrc = ev.teams.some((t) => t.src === "season"), anyEvent = ev.teams.some((t) => t.src === "event");
     host.innerHTML = `
       <div class="sc-card sc-head">
@@ -190,7 +218,7 @@
           <button type="button" class="btn sm" data-refresh>${I.refresh} Refresh</button>
           <button type="button" class="btn ghost sm" data-change>Change event</button>
         </div>
-        <p class="sc-src">${ev.offline ? `<b>Offline:</b> showing the copy saved ${new Date(ev.fetched).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. ` : ""}${anyEvent ? "Stats are from matches at this event" : "No matches played here yet, so stats are each team's best from the season so far"}${anyEvent && seasonSrc ? " (teams marked · haven't played here yet, so their season numbers are shown)" : ""}. Data from <a href="https://ftcscout.org/events/${ev.season}/${esc(ev.code)}" target="_blank" rel="noopener">FTCScout</a>.</p>
+        <p class="sc-src"><span data-src>${srcLine().join("")}</span>${anyEvent ? "Stats are from matches at this event" : "No matches played here yet, so stats are each team's best from the season so far"}${anyEvent && seasonSrc ? " (teams marked · haven't played here yet, so their season numbers are shown)" : ""}. Data from <a href="https://ftcscout.org/events/${ev.season}/${esc(ev.code)}" target="_blank" rel="noopener">FTCScout</a>.</p>
       </div>
       <div class="sc-views" role="tablist" aria-label="Scouting views">${[["teams", "Teams"], ...(ours ? [["brief", "Next match"]] : []), ["matches", ours ? "Our matches" : "Matches"], ["proj", "Projection"], ["alli", "Alliances"], ["picks", "Pick list"], ["share", "Share notes"]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.view === k}" data-view="${k}">${l}</button>`).join("")}</div>
       <div class="sc-body" data-body></div>
@@ -203,14 +231,15 @@
 
   /* ---- Teams ---- */
   const COLS = [["n", "Team"], ["rank", "Rank"], ["rec", "W-L-T"], ["opr", "OPR"], ["auto", "Auto"], ["dc", "TeleOp"], ["low", "Low"], ["cons", "Steady"], ["max", "Best"]];
+  const find = { q: "", noted: false }; // the search stays while notes are added
   function viewTeams() {
     const body = $("[data-body]", host);
     body.innerHTML = `
-      <div class="sc-tools"><input class="input" type="search" placeholder="Search team number or name" data-q aria-label="Search teams"><label class="sc-check"><input type="checkbox" data-noted> Only teams I've noted</label></div>
+      <div class="sc-tools"><input class="input" type="search" placeholder="Search team number or name" data-q value="${esc(find.q)}" aria-label="Search teams"><label class="sc-check"><input type="checkbox" data-noted${find.noted ? " checked" : ""}> Only teams I've noted</label></div>
       <div class="sc-table-wrap"><table class="sc-table"><thead><tr>${COLS.map(([k, l]) => `<th scope="col"><button type="button" data-sort="${k}" class="${S.sort[0] === k ? "on" : ""}">${l}${S.sort[0] === k ? (S.sort[1] > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}<th scope="col"><span class="sr-only">Notes</span></th></tr></thead><tbody data-rows></tbody></table></div>
       <p class="fine">OPR estimates how many points a team adds to its alliance per match (penalties left out). <b>Low</b> and <b>Steady</b> show how much a team's matches swing: each match is estimated as their alliance's score minus their partners' OPR. Tap a team to add notes.</p>`;
     const rows = () => {
-      const q = $("[data-q]", body).value.trim().toLowerCase(), noted = $("[data-noted]", body).checked, [k, dir] = S.sort;
+      const q = (find.q = $("[data-q]", body).value).trim().toLowerCase(), noted = (find.noted = $("[data-noted]", body).checked), [k, dir] = S.sort;
       const val = (t) => (k === "n" ? t.n : k === "rank" ? (t.rank ?? 9999) : k === "rec" ? (t.w ?? -1) * 100 - (t.l ?? 0) : k === "low" ? (consOf(t.n)?.low ?? -9999) : k === "cons" ? (consOf(t.n)?.score ?? -9999) : t[k] ?? -9999);
       const list = ev.teams.filter((t) => (!q || String(t.n).includes(q) || t.name.toLowerCase().includes(q)) && (!noted || hasNotes(t.n)))
         .sort((a, b) => (val(a) - val(b)) * dir || a.n - b.n);
@@ -231,7 +260,8 @@
   /* ---- One team: stats + notes ---- */
   function teamDialog(n) {
     const t = ev.teams.find((x) => x.n === n); if (!t) return;
-    const dlg = $("[data-dialog]", host), nt = notesFor(n);
+    const dlg = $("[data-dialog]", host), nt = notesFor(n), draft = dlg.open && dlg.dataset.n === String(n) ? { t: $("[data-mtext]", dlg)?.value || "", m: $("[data-mnum]", dlg)?.value } : null; // a match note that's half written stays when the card is drawn again
+    dlg.dataset.n = n;
     const opt = (k, list) => list.map((o) => `<option${nt[k] === o ? " selected" : ""}>${esc(o)}</option>`).join("");
     const STR = ["Autonomous", "TeleOp scoring", "Endgame", "Driving", "Defense", "Consistency"];
     const mine = ev.matches.filter((m) => m.red.includes(n) || m.blue.includes(n));
@@ -256,17 +286,19 @@
         <div class="sc-addm"><input class="input" type="number" min="1" placeholder="Match" data-mnum aria-label="Match number" value="${mine.find((m) => m.rs == null)?.n || ""}"><input class="input" placeholder="What did they do?" data-mtext aria-label="Match note"><button type="button" class="btn sm" data-addm>Add</button></div></div>
       ${mine.length ? `<details class="sc-their"><summary>${mine.length} match${mine.length === 1 ? "" : "es"} at this event</summary><div>${mine.map(matchRow).join("")}</div></details>` : ""}
     </form>`;
-    const upd = () => { save(); if (S.view === "teams") viewTeams(); };
+    if (draft?.t) { $("[data-mtext]", dlg).value = draft.t; $("[data-mnum]", dlg).value = draft.m; }
+    const upd = () => { save(); waiting = true; }; // the page behind the card catches up when it closes
     $$("[data-k]", dlg).forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => { nt[el.dataset.k] = el.value; upd(); }));
     $$("[data-flag]", dlg).forEach((b) => b.addEventListener("click", () => { const k = b.dataset.flag; nt[k] = !nt[k]; if (nt[k]) nt[k === "want" ? "avoid" : "want"] = false; save(); teamDialog(n); upd(); }));
     $$("[data-strong]", dlg).forEach((b) => b.addEventListener("click", () => { const x = b.dataset.strong; nt.strong = (nt.strong || []).includes(x) ? nt.strong.filter((y) => y !== x) : [...(nt.strong || []), x]; b.classList.toggle("on"); b.setAttribute("aria-pressed", String(b.classList.contains("on"))); upd(); }));
     $$("[data-rate]", dlg).forEach((b) => b.addEventListener("click", () => { const r = Number(b.dataset.rate); nt.rel = nt.rel === r ? 0 : r; $$("[data-rate]", dlg).forEach((x) => x.classList.toggle("on", Number(x.dataset.rate) <= nt.rel)); upd(); }));
-    const addM = () => { const text = $("[data-mtext]", dlg).value.trim(); if (!text) return; (nt.matches ||= []).push({ m: Number($("[data-mnum]", dlg).value) || null, text, at: Date.now() }); save(); teamDialog(n); upd(); setTimeout(() => $("[data-mtext]", $("[data-dialog]", host))?.focus(), 30); };
+    const addM = () => { const text = $("[data-mtext]", dlg).value.trim(); if (!text) return; (nt.matches ||= []).push({ m: Number($("[data-mnum]", dlg).value) || null, text, at: Date.now() }); $("[data-mtext]", dlg).value = ""; save(); teamDialog(n); upd(); setTimeout(() => $("[data-mtext]", $("[data-dialog]", host))?.focus(), 30); };
     $("[data-addm]", dlg).addEventListener("click", addM);
     $("[data-mtext]", dlg).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addM(); } });
     $$("[data-del-m]", dlg).forEach((b) => b.addEventListener("click", () => { nt.matches.splice(Number(b.dataset.delM), 1); save(); teamDialog(n); upd(); }));
     $$(".sc-their [data-team]", dlg).forEach((b) => b.addEventListener("click", () => teamDialog(Number(b.dataset.team))));
     dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+    dlg.onclose = () => { const i = $("[data-mtext]", dlg); if (i?.value.trim()) { (nt.matches ||= []).push({ m: Number($("[data-mnum]", dlg).value) || null, text: i.value.trim(), at: Date.now() }); i.value = ""; upd(); toast("Your match note was saved too."); } if (waiting) { const y = $(".sc-table-wrap", host)?.scrollLeft; draw(); const w = $(".sc-table-wrap", host); if (w && y) w.scrollLeft = y; $(`[data-body] [data-team="${n}"]`, host)?.focus({ preventScroll: true }); } };
     if (!dlg.open) dlg.showModal();
   }
 
@@ -321,7 +353,7 @@
           <div><span class="sc-label">${done ? "Qualifications are finished" : `${P.played} of ${P.total} qualification matches played`}</span>
             <h3>${ours && me ? (done ? `Steel Surge finished #${me.mid}` : `Steel Surge projects to finish about #${me.mid}`) : "Projected final rankings"}</h3>
             ${ours && me && !done ? `<p class="muted">Likely between #${me.lo} and #${me.hi}. Chance to be in the top ${K} (an alliance captain): <b>${pc(me.top)}</b>.</p>` : ""}</div>
-          <label class="sc-captains"><span>Alliance captains</span><select class="input select" data-k>${[4, 6, 8].map((k) => `<option value="${k}"${k === K ? " selected" : ""}>Top ${k}</option>`).join("")}</select></label>
+          <label class="sc-captains"><span>Alliance captains</span><select class="input select" data-k>${[2, 4, 6, 8].map((k) => `<option value="${k}"${k === K ? " selected" : ""}>Top ${k}</option>`).join("")}</select></label>
         </div>
         ${!done && ours && P.keys.length ? `<div class="sc-keys"><span class="sc-label">Our matches that matter most</span>${P.keys.map((k) => `
           <div class="sc-key"><b class="sc-key-m">${lab(k.m)}</b><div><p>${list(k.m.red.includes(team) ? k.m.red : k.m.blue)} <span class="muted">vs</span> ${list(k.m.red.includes(team) ? k.m.blue : k.m.red)}</p>
@@ -445,7 +477,7 @@
     const chips = (teams) => teams.map((n) => `<button type="button" class="sc-chip${n === team ? " us" : ""}${taken.has(n) ? " taken" : ""}" data-team="${n}"><b>${n}</b><small>${fmt1(oprOf(n))}</small></button>`).join("");
     const controls = `
       <div class="sc-card sc-al-controls">
-        <label class="sc-captains"><span>Alliances</span><select class="input select" data-k>${[4, 6, 8].map((k) => `<option value="${k}"${k === K ? " selected" : ""}>${k}</option>`).join("")}</select></label>
+        <label class="sc-captains"><span>Alliances</span><select class="input select" data-k>${[2, 4, 6, 8].map((k) => `<option value="${k}"${k === K ? " selected" : ""}>${k}</option>`).join("")}</select></label>
         <label class="sc-captains"><span>Teams per alliance</span><select class="input select" data-size>${[2, 3].map((k) => `<option value="${k}"${k === size ? " selected" : ""}>${k}</option>`).join("")}</select></label>
         ${ours ? `<label class="sc-captains"><span>Plan as</span><select class="input select" data-seed><option value="0">Projected (#${projRank})</option>${Array.from({ length: K }, (_, i) => `<option value="${i + 1}"${seed === i + 1 ? " selected" : ""}>Captain #${i + 1}</option>`).join("")}</select></label>` : ""}
         <p class="fine">Captains are the top ${K} of the ${project(K).left ? "projected" : "final"} ranking. Other captains are assumed to pick the highest-OPR team left. Teams you cross off in the <b>Pick list</b> count as taken (${taken.size}).</p>
@@ -494,6 +526,7 @@
   }
 
   /* ---- Pick list ---- */
+  let cleared = null; // the crossed-off teams from before Clear, for Undo
   function viewPicks() {
     const body = $("[data-body]", host), W = S.weights;
     const score = (t) => {
@@ -504,8 +537,7 @@
       const cs = consOf(t.n)?.score; if (W.cons && cs != null) s += (cs - 50) * 0.3 * W.cons;
       return s;
     };
-    const list = ev.teams.filter((t) => t.n !== team).map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s);
-    const ps = S.picks[evKey()] ||= {};
+    const ps = S.picks[evKey()] ||= {}, ranked = () => ev.teams.filter((t) => t.n !== team).map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s);
     body.innerHTML = `
       <div class="sc-card sc-weights">
         <p>Rank partners by what <b>your</b> robot needs. If you're strong in TeleOp, weigh autonomous more.</p>
@@ -517,14 +549,18 @@
         </div>
         <p class="fine">“My notes” adds your reliability stars, ★ partners, and what your scouting sheets say about drivers, autonomous, and fouls. It drops teams marked Avoid. “Consistency” favors teams whose matches don't swing much. Cross teams off as they're picked during selection.</p>
       </div>
-      <ol class="sc-picks">${list.map(({ t, s }, i) => `<li class="${ps[t.n] || ""}"><span class="sc-rankno">${i + 1}</span><button type="button" class="sc-pname" data-team="${t.n}"><b>${t.n}</b><small>${esc(t.name)}</small></button>
+      <ol class="sc-picks"></ol>
+      <div class="sc-foot"><button type="button" class="btn ghost sm" data-clearpicks>Clear crossed-off teams</button>${cleared && cleared.key === evKey() ? ' <button type="button" class="btn sm" data-unclear>Undo</button>' : ""}</div>`;
+    const rows = () => { $(".sc-picks", body).innerHTML = ranked().map(({ t, s }, i) => `<li class="${ps[t.n] || ""}"><span class="sc-rankno">${i + 1}</span><button type="button" class="sc-pname" data-team="${t.n}"><b>${t.n}</b><small>${esc(t.name)}</small></button>
         <span class="sc-pstat">Auto ${fmt1(t.auto)} · TeleOp ${fmt1(t.dc)}${consOf(t.n)?.score != null ? ` · ${steadyLabel(consOf(t.n).score)}` : ""}${S.notes[evKey()]?.[t.n]?.rel ? ` · ${"★".repeat(S.notes[evKey()][t.n].rel)}` : ""}${mySheets(t.n)?.n ? ` · Your sheets: ${fmt1(mySheets(t.n).total)} pts` : ""}</span><b class="sc-pscore">${fmt1(s)}</b>
-        <span class="sc-pbtns"><button type="button" class="btn sm ghost" data-pick="${t.n}" data-st="picked" title="Picked by someone">${ps[t.n] === "picked" ? "Undo" : "Taken"}</button></span></li>`).join("")}</ol>
-      <div class="sc-foot"><button type="button" class="btn ghost sm" data-clearpicks>Clear crossed-off teams</button></div>`;
-    $$("[data-w]", body).forEach((r) => r.addEventListener("input", () => { S.weights[r.dataset.w] = Number(r.value); save(); viewPicks(); $(`[data-w="${r.dataset.w}"]`, host)?.focus(); }));
-    $$("[data-pick]", body).forEach((b) => b.addEventListener("click", () => { const n = b.dataset.pick; ps[n] = ps[n] === "picked" ? "" : "picked"; save(); viewPicks(); }));
-    $$("[data-team]", body).forEach((b) => b.addEventListener("click", () => teamDialog(Number(b.dataset.team))));
-    $("[data-clearpicks]", body).addEventListener("click", () => { S.picks[evKey()] = {}; save(); viewPicks(); });
+        <span class="sc-pbtns"><button type="button" class="btn sm ghost" data-pick="${t.n}" data-st="picked" title="Picked by someone">${ps[t.n] === "picked" ? "Undo" : "Taken"}</button></span></li>`).join(""); }; rows();
+    $$("[data-w]", body).forEach((r) => r.addEventListener("input", () => { S.weights[r.dataset.w] = Number(r.value); r.nextElementSibling.textContent = `${r.value}×`; save(); rows(); })); // the slider itself stays put, so it can be dragged
+    $(".sc-picks", body).addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return; if (b.dataset.team) return teamDialog(Number(b.dataset.team));
+      const n = b.dataset.pick; ps[n] = ps[n] === "picked" ? "" : "picked"; save(); rows(); $(`[data-pick="${n}"]`, body)?.focus({ preventScroll: true });
+    });
+    $("[data-clearpicks]", body).addEventListener("click", () => { if (!Object.values(ps).some(Boolean)) return; cleared = { key: evKey(), was: ps }; S.picks[evKey()] = {}; save(); viewPicks(); $("[data-unclear]", body)?.focus(); });
+    $("[data-unclear]", body)?.addEventListener("click", () => { S.picks[cleared.key] = cleared.was; cleared = null; save(); viewPicks(); });
   }
 
   /* ---- Sharing notes between scouts (no server: the notes ride in the link) ---- */
@@ -535,7 +571,10 @@
     return "p" + b64u.enc(bytes);
   }
   async function unpack(t) { const bytes = b64u.dec(t.slice(1)); const raw = t[0] === "z" ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer() : bytes; return JSON.parse(new TextDecoder().decode(raw)); }
+  /** Notes from a link or a file could hold anything, so only what our notes can really contain is kept. */
+  function tidy(notes) { const out = {}, no = {}; for (const [k, v] of Object.entries(RM.Notes.flat(notes, {}))) { const c = RM.Notes.clean(k, v); if (c != null) RM.Notes.set(out, no, k, c); } return out; }
   function merge(key, incoming) {
+    if (!/^20\d\d:[A-Z0-9]{2,20}$/.test(key)) throw new Error("bad event"); incoming = tidy(incoming);
     const mine = S.notes[key] ||= {}; let n = 0;
     for (const [team, x] of Object.entries(incoming || {})) {
       const m = mine[team] ||= {};
@@ -557,17 +596,17 @@
       const n = merge(data.key, data.notes); const [y, c] = data.key.split(":");
       S.last = { season: Number(y), code: c }; save();
       history.replaceState(null, "", "#scout");
-      toast(`Added notes on ${n} team${n === 1 ? "" : "s"} from ${data.from || "another scout"}.`);
-    } catch { toast("That notes link looks broken."); }
+      toast(`Added notes on ${n} team${n === 1 ? "" : "s"} from ${String(data.from || "another scout").slice(0, 30)}.`); return true;
+    } catch { history.replaceState(null, "", "#scout"); toast("That notes link looks broken."); return false; }
   }
   function viewShare() {
     const body = $("[data-body]", host), notes = S.notes[evKey()] || {}, count = Object.keys(notes).filter((n) => hasNotes(Number(n))).length;
     body.innerHTML = `<div class="sc-card sc-share">
       <h3>Share notes with your other scouts</h3>
-      <p class="muted">There's no server, so notes stay on each phone. To combine them, send a link: when a teammate opens it, your notes are <b>added</b> to theirs (nothing is overwritten).</p>
+      <p class="muted">Notes stay on each phone. In a team room (the bar at the top of this page) they're shared as you type. Without one, send a link: when a teammate opens it, your notes are <b>added</b> to theirs (nothing is overwritten).</p>
       <p><b>${count}</b> team${count === 1 ? "" : "s"} with notes on this phone for ${esc(ev.name)}.</p>
       <label class="field"><span>Your name (shows when they import)</span><input class="input" data-from maxlength="30" value="${esc(S.from || "")}" placeholder="e.g. Nathan"></label>
-      <div class="sc-share-btns"><button type="button" class="btn primary" data-sharelink ${count ? "" : "disabled"}>${I.link} Copy notes link</button><button type="button" class="btn" data-dl ${count ? "" : "disabled"}>Download a backup</button><label class="btn ghost">Import a backup<input type="file" accept=".json,application/json" hidden data-ul></label></div>
+      <div class="sc-share-btns"><button type="button" class="btn primary" data-sharelink ${count ? "" : "disabled"}>${I.link} Copy notes link</button><button type="button" class="btn" data-dl ${count ? "" : "disabled"}>Download a backup</button><label class="btn ghost">Import a backup<input type="file" accept=".json,application/json" class="sr-only" data-ul></label></div>
       <p class="fine">Links include only scouting notes for this event, never anything else on your phone.</p></div>`;
     $("[data-from]", body).addEventListener("input", (e) => { S.from = e.target.value.trim(); save(); });
     $("[data-sharelink]", body).addEventListener("click", async () => {
@@ -581,5 +620,5 @@
     });
   }
   /* Shared with the scouting sheets (sheets.js) */
-  window.ScoutData = { loadEvent, ourEvents, pack, unpack, team: () => team };
+  window.ScoutData = { loadEvent, readCode, ourEvents, pack, unpack, team: () => team };
 })();

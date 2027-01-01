@@ -125,7 +125,7 @@
       } catch { if (t === my) fail(); }
     }
     $("form", host).addEventListener("submit", async (e) => {
-      e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return show(us); if (/^\d{1,6}$/.test(q)) return show(+q); const t = ++my; busy();
+      e.preventDefault(); const q = e.target.q.value.trim().replace(/^(ftc)?\s*(team)?\s*(number|no\.?)?\s*#?\s*(\d{1,6})$/i, "$4"); if (!q) return show(us); // "#27254" and "team 27254" are the number if (/^\d{1,6}$/.test(q)) return show(+q); const t = ++my; busy();
       try { const l = (await gql(`{ t: teamsSearch(region:All, limit:12, searchText:${JSON.stringify(q)}) { number name location { city state country } } }`)).t; if (t !== my) return; if (l.length === 1) return show(l[0].number); out.innerHTML = l.length ? `<ul class="fx-pickteam">${l.map((x) => `<li><button type="button" data-team="${x.number}"><b>${x.number}</b> ${esc(x.name)}<small>${esc(place(x.location))}</small></button></li>`).join("")}</ul>` : `<p class="muted">No team called "${esc(q)}". Try its number.</p>`; } catch { if (t === my) fail(); }
     });
     out.addEventListener("click", (e) => { const b = e.target.closest("[data-team]"); if (b) show(+b.dataset.team); if (e.target.closest("[data-us]")) show(us); });
@@ -168,8 +168,27 @@
 
   /* ---------------- Glossary search and the page menu ---------------- */
   function glossary() {
-    const dl = $(".glossary"); if (!dl) return; const f = document.createElement("div"); f.className = "fx-search fx-gloss"; f.innerHTML = `<label class="grow"><span>Find a word</span><input class="input" type="search" maxlength="40" autocomplete="off"></label><p class="fine" role="status"></p>`; dl.before(f);
-    $("input", f).addEventListener("input", (e) => { const q = e.target.value.trim().toLowerCase(); let n = 0; $$(":scope > div", dl).forEach((d) => { d.hidden = !!q && !d.textContent.toLowerCase().includes(q); if (!d.hidden) n++; }); $("p", f).textContent = !q ? "" : n ? `${n} word${n === 1 ? "" : "s"}` : "Not in our glossary. Steel AI may know it."; });
+    const dl = $(".glossary"); if (!dl) return;
+    let groups = []; try { groups = JSON.parse(dl.dataset.groups); } catch {}
+    const rows = $$(":scope > div", dl), f = document.createElement("div"); f.className = "fx-search fx-gloss";
+    f.innerHTML = `<label class="grow"><span>Find a word</span><input class="input" type="search" maxlength="40" autocomplete="off"></label>
+      <div class="fx-chips" role="group" aria-label="Kind of word">${[...groups, ["", `All ${rows.length}`]].map(([id, name]) => `<button type="button" class="chip" data-g="${esc(id)}">${esc(name)}</button>`).join("")}</div><p class="fine" role="status"></p>`;
+    dl.before(f);
+    const input = $("input", f), note = $("p", f); let group = groups[0]?.[0] || "";
+    const items = rows.map((d) => ({ d, title: $("dt", d).textContent, sub: $("dd", d)?.textContent || "", words: d.dataset.also || "" })); // same search as Find anything: plurals, little words, and typos are fine
+    const draw = () => {
+      const q = input.value.trim(), hits = q ? window.SS.findMatches(items, q).map((x) => x.d) : [], n = hits.length;
+      rows.forEach((d) => { const at = hits.indexOf(d); d.hidden = q ? at < 0 : !!group && d.dataset.g !== group; d.style.order = q && at >= 0 ? at - rows.length : ""; });
+      $$("[data-g]", f).forEach((b) => b.setAttribute("aria-pressed", String(!q && b.dataset.g === group)));
+      note.textContent = q ? (n ? `${n} word${n === 1 ? "" : "s"}` : "Not in our word list. ") : "";
+      if (q && !n && window.SteelAI) { const b = document.createElement("button"); b.type = "button"; b.className = "fx-link"; b.textContent = `Ask Steel AI about "${q}"`; b.addEventListener("click", () => window.SteelAI.ask(`What is ${q}?`)); note.append(b); }
+    };
+    input.addEventListener("input", draw);
+    $$("[data-g]", f).forEach((b) => b.addEventListener("click", () => { group = b.dataset.g; input.value = ""; draw(); }));
+    draw();
+    // ftc.html#word-encoder (from the site search) opens the list on that word
+    const toWord = () => { const m = location.hash.match(/^#word-([a-z0-9-]+)$/), dt = m && $$("dt", dl).find((x) => x.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === m[1]); if (!dt) return; input.value = dt.textContent; draw(); f.scrollIntoView({ block: "center", behavior: "instant" }); };
+    addEventListener("hashchange", toWord); toWord(); document.addEventListener("ss:ready", () => setTimeout(toWord, 60)); // again once the live parts above have their real size
   }
   function menu() {
     const nav = $(".ftc-nav"); if (!nav) return; const links = $$("a", nav), secs = links.map((a) => $(a.getAttribute("href"))).filter(Boolean), row = nav.firstElementChild; let cur = null, raf = 0;

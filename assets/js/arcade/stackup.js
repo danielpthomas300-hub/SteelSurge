@@ -47,10 +47,10 @@
       if (s.blitz) { // keep going, on a wider block
         const w = Math.max(prev.w, BW0 * 0.6); prev.x = clamp(prev.x + prev.w / 2 - w / 2, MIN_X, MAX_X - w); prev.w = w; prev.flash = 1;
         s.combo = 0; s.left -= 5; Sound.miss(); game.shake(6); game.floaters.add("−5 seconds", W / 2, y - 30, C.danger, 22); updateHud();
-        const run = s; setTimeout(() => { if (s === run && !s.over) spawn(); }, 250); return;
+        game.later(() => { if (!s.over) spawn(); }, 250); return;
       }
       Sound.boom(); game.shake(10);
-      return setTimeout(endRun, 800);
+      return game.later(endRun, 800);
     }
     const perfect = Math.abs(m.x - prev.x) <= s.tol;
     let x = left, w = overlap;
@@ -77,7 +77,7 @@
     if (level() === 4 && h >= 20) game.trophy("su-extreme");
     if (h % 10 === 0) { game.floaters.add(`${h} HIGH`, W / 2, rowY(s.blocks.length - 1) - 30, C.amber, 24); Sound.win(); }
     s.moving = null; updateHud();
-    setTimeout(() => { if (!s.over) spawn(); }, 120);
+    game.later(() => { if (!s.over) spawn(); }, 120);
   }
 
   function endRun() {

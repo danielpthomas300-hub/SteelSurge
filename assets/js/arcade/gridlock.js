@@ -102,7 +102,7 @@
     const lim = moveLimit();
     game.setMessage(lim ? `${window.Arcade.levelName()}: dock every robot within ${lim} moves${window.Arcade.level() === 4 ? " (no hints or undo)" : ""}. Par is ${L.par}.` : (!extra && HINTS[li]) || `${extra === "daily" ? "Today's board. Everyone gets this one. " : ""}Dock every robot in ${L.par} moves for 3 stars.`);
     game.start();
-    if (window.Arcade.level() === 0) setTimeout(() => !won && hint(true), 400);
+    if (window.Arcade.level() === 0) game.later(() => !won && hint(true), 400);
   }
   const updateMoves = () => { const lim = L ? moveLimit() : 0; game.setHud("moves", lim ? `${history.length}/${lim}` : String(history.length)); };
 
@@ -194,7 +194,7 @@
     const moves = history.length, stars = starsFor(moves), kind = extra, geo = layout(), day = kind === "daily" ? game.dailyDone() : null;
     if (!day) { prog.random = (prog.random || 0) + 1; saveProg(); if (prog.random >= 10) game.trophy("gl-random"); }
     Sound.win(); game.shake(3); pos.forEach((q, i) => { const [cx, cy] = cellCenter(geo, q[0], q[1]); game.particles.burst(cx, cy, { n: 30, color: ROBOT_COLORS[i], speed: 320, life: 0.9, size: 4 }); });
-    setTimeout(() => {
+    game.later(() => {
       if (extra !== kind || !won) return;
       game.showOverlay(`<span class="kicker">${day ? "Daily board" : "Random board"}</span><h2>${stars === 3 ? "Perfect!" : "Docked!"}</h2><div class="stars">${STAR(true)}${STAR(stars >= 2)}${STAR(stars >= 3)}</div>
         <p>${moves} move${moves === 1 ? "" : "s"} · par ${L.par}${stars < 3 ? ` — can you do it in ${L.par}?` : ""}</p>${day ? `<p>Daily streak: <b>${day.streak} day${day.streak === 1 ? "" : "s"}</b>. A new board comes out tomorrow.</p>` : `<p>${prog.random} random board${prog.random === 1 ? "" : "s"} solved so far.</p>`}
@@ -218,7 +218,7 @@
     pos.forEach((q, i) => { const [cx, cy] = cellCenter(geo, q[0], q[1]); game.particles.burst(cx, cy, { n: 30, color: ROBOT_COLORS[i], speed: 320, life: 0.9, size: 4 }); });
     if (game.race) { game.raceSolved(moves <= L.par ? 50 : Math.max(0, 50 - (moves - L.par) * 10)); game.raceNext(() => load((li + 1) % LEVELS.length), 700); return; }
     const last = li === LEVELS.length - 1;
-    setTimeout(() => {
+    game.later(() => {
       game.showOverlay(`
         <span class="kicker">Level ${li + 1} complete</span>
         <h2>${stars === 3 ? "Perfect!" : stars === 2 ? "Nice work" : "Docked!"}</h2>
@@ -243,7 +243,7 @@
     }).join("");
     const total = Object.values(prog.stars).reduce((a, b) => a + b, 0);
     game.showOverlay(`<span class="kicker">Gridlock</span><h2>Choose a level</h2><p>${total} of ${LEVELS.length * 3} stars collected</p><div class="level-grid">${btns}</div>
-      <div class="overlay-actions"><button class="btn primary" data-primary>${prog.stars[top] != null ? "Replay" : "Play"} level ${top + 1}</button></div>`, { onPrimary: () => load(top) });
+      <div class="overlay-actions"><button class="btn primary" data-primary>${prog.stars[top] != null ? "Replay" : "Play"} level ${top + 1}</button>${game.running && !won ? '<button class="btn" data-keep>Keep playing</button>' : ""}</div>`, { onPrimary: () => load(top) });
     game.overlay.querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => { Sound.select(); load(+b.dataset.level); }));
   }
 

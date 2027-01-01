@@ -39,8 +39,8 @@
     window.SS._.subteamQuiz?.(c, team, apply); // pages/subteam-quiz.js
     if (location.hash === "#quiz" || location.hash.startsWith("#quiz=")) requestAnimationFrame(() => $("#quiz")?.scrollIntoView({ block: "start" }));
     // Links from search (team.html#member-name) go straight to that person
-    const showMember = () => { const el = /^#member-/.test(location.hash) && document.getElementById(location.hash.slice(1)); if (!el) return; el.classList.add("in", "flash"); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); setTimeout(() => el.classList.remove("flash"), 2200); };
-    requestAnimationFrame(showMember); addEventListener("hashchange", showMember);
+    const showMember = () => { const el = /^#member-/.test(location.hash) && document.getElementById(location.hash.slice(1)); if (!el) return; if (el.classList.contains("hidden")) apply("all"); el.classList.add("in", "flash"); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); setTimeout(() => el.classList.remove("flash"), 2200); };
+    requestAnimationFrame(showMember); addEventListener("hashchange", () => { const d = location.hash.slice(1).toLowerCase(); if (depts.some((x) => x.toLowerCase() === d)) { apply(d); bar.scrollIntoView({ block: "center" }); } else showMember(); });
 
     const values = c.values || [];
     $("#values").hidden = !values.length;

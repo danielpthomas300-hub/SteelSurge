@@ -74,7 +74,16 @@ test("Kilovolt: one typo is forgiven from 4 letters, swapped letters count as on
   eq(answer("f-awards", "inspyre"), "Inspire Award (typo)");
 });
 test("Kilovolt: too many typos, wrong first letters, and short misspellings are rejected", () => {
-  eq(answer("f-parts", "amr"), "none"); eq(answer("g-2022", "xyzzy"), "none"); eq(answer("g-2022", "pone"), "none");
+  eq(answer("f-parts", "amr"), "none"); eq(answer("g-2022", "xyzzy"), "none"); eq(answer("g-2022", "zone"), "none");
+});
+test("Kilovolt: everyday answers a player would really type are accepted", () => {
+  const typed = {
+    "f-parts": "chassis,camera,control hub,grabber,hood,bucket,standoff", "f-programs": "ftc,frc,fll,worlds", "f-events": "states,worlds,awards ceremony", "f-code": "github,vs code,vuforia",
+    "f-sdk": "public,void,class,int,return,true", "b-make": "cut,drill,weld,glue,3d print,saw", "b-tools": "sandpaper,glue gun,mill", "c-breakfast": "coffee,milk,orange juice,fried egg", "c-sandwich": "breakfast sandwich,chicken parm,steak",
+    "n-animals": "boar,seal", "n-bugs": "stick bug,inchworm", "n-weather": "hot,cold,windy,snowstorm", "m-files": "word,c,php", "m-os": "mac,mint", "m-keys": "up,power,hashtag", "e-school": "lunch,recess,us history", "e-feelings": "hungry,good,sick",
+    "g-2025": "ball,purple ball,pattern", "g-2018": "gold,silver", "g-2022": "pole", "m-topics": "ratios,integrals,pythagorean theorem", "s-units": "day,year,cup",
+  };
+  for (const [id, list] of Object.entries(typed)) for (const a of list.split(",")) ok(!/none|typo/.test(answer(id, a)), `${id}: "${a}" should count`);
 });
 test("Kilovolt: a typo equally close to two answers isn't guessed", () => {
   const items = ["Rover", "Roves"].map((name, rank) => ({ name, rank, keys: KM.answerKeys(name) }));
@@ -409,6 +418,56 @@ test("Team: the subteam quiz is complete and balanced", () => {
   });
 }
 
+/* ---------------- Pit, inspection, playoffs ---------------- */
+{
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), P = require(path.join(ROOT, "assets/js/pit-model.js")), docs = JSON.parse(read("content/manuals/2026.json")).docs, all = docs.map((d) => d.x).join(" ");
+  test("Playoffs: every bracket ends, plays the right number of matches, and nobody is out before two losses", () => {
+    let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const [K, lo, hi] of [[2, 2, 3], [4, 6, 7], [6, 10, 11], [8, 14, 15]]) for (let i = 0; i < 1500; i++) {
+      const r = {}; let b = P.bracket(K, r); while (!b.champion) { ok(b.next.length, `${K} alliances: the bracket got stuck`); const m = b.next[Math.floor(rnd() * b.next.length)]; r[m.id] = rnd() < 0.5 ? "red" : "blue"; b = P.bracket(K, r); }
+      const n = b.matches.filter((m) => m.winner).length; ok(n >= lo && n <= hi, `${K} alliances: ${n} matches`); for (let a = 1; a <= K; a++) ok(a === b.champion ? (b.losses[a] || 0) < 2 : b.losses[a] === 2, `${K} alliances: alliance ${a} lost ${b.losses[a] || 0}`);
+    }
+  });
+  test("Playoffs: the 8-alliance bracket matches Table 13-6 of the manual", () => {
+    // [match, where the winner goes, where the loser goes], copied from the table
+    for (const [m, w, l] of [[1, "7 red", "5 red"], [2, "7 blue", "5 blue"], [3, "8 red", "6 red"], [4, "8 blue", "6 blue"], [5, "10 blue", "out"], [6, "9 blue", "out"], [7, "11 red", "9 red"], [8, "11 blue", "10 red"], [9, "12 blue", "out"], [10, "12 red", "out"], [11, "14 red", "13 red"], [12, "13 blue", "out"], [13, "14 blue", "out"]])
+      for (const [win, want] of [[true, w], [false, l]]) { const a = P.after(8, m, "red", win); eq(a === "out" ? a : `${a.match} ${a.color}`, want, `M${m} ${win ? "winner" : "loser"}`); }
+    eq([4, 10, 11, 20, 21, 40, 41, 64].map(P.size), [2, 2, 4, 4, 6, 6, 8, 8], "alliances for each number of teams");
+  });
+  test("Playoffs: alliances and results can be read from the matches that were played", () => {
+    let seed = 9; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const K of P.SIZES) for (let i = 0; i < 60; i++) {
+      const res = {}, games = []; let b = P.bracket(K, res), stop = Math.floor(rnd() * 16);
+      while (!b.champion && stop-- > 0) { const m = b.next[0], red = rnd() < 0.5, g = { series: Math.min(m.id, b.final), red: [m.red * 10, m.red * 10 + 1], blue: [m.blue * 10, m.blue * 10 + 1] }; if (rnd() < 0.2) games.push({ ...g, rs: 50, bs: 50 }); games.push({ ...g, rs: red ? 90 : 40, bs: red ? 40 : 90 }); res[m.id] = red ? "red" : "blue"; b = P.bracket(K, res); }
+      const got = P.fill(K, games); ok(got, `${K} alliances: couldn't read ${games.length} games`); eq(got.res, res, `${K} alliances:`); for (const a in got.teams) eq(got.teams[a], [a * 10, a * 10 + 1], `alliance ${a}'s teams:`);
+    }
+    eq(P.fill(4, [{ series: 1, red: [1, 2], blue: [3, 4], rs: 9, bs: 1 }, { series: 3, red: [1, 2], blue: [5, 6], rs: 9, bs: 1 }]), null, "matches that don't fit the bracket:");
+  });
+  test("Pit: suggests the right battery", () => {
+    const b = (id, s, v, u = 0, at = 1) => ({ id, n: id, s, v, u, at }), best = (...l) => P.batteries(l).best?.id;
+    eq(best(b("a", "used"), b("b", "charging")), undefined, "none ready:"); eq(best(b("a", "ready", 13.1), b("b", "ready", 13.6)), "b", "highest voltage:"); eq(best(b("a", "ready", null, 3), b("b", "ready", null, 1)), "b", "least used:"); eq(best(b("a", "ready", 12.1), b("b", "robot", 13)), undefined, "too low:");
+    eq(P.batteries([b("a", "ready", 13.5), b("b", "ready", 13.5), b("c", "ready", 13)]).weak.map((x) => x.id), ["c"], "weak battery:");
+  });
+  test("Pit: notices a battery that's fading or left in the robot, and guesses the part", () => {
+    let b = { id: "a", n: "B1", s: "ready", v: null, u: 0, at: 1 }; const charge = (v) => { b = { ...b, v: null }; b = { ...b, ...P.reading(b, v) }; };
+    charge(13.6); b = { ...b, ...P.reading(b, 13.5) }; eq([b.v, b.h], [13.5, [13.5]], "measuring twice on one charge:"); b = { ...b, ...P.reading(b, null) }; eq([b.v, b.h], [null, []], "clearing it:");
+    for (const v of [13.6, 13.5, 13.4]) charge(v); eq(P.batteries([b]).fading, [], "too early to tell:"); charge(13.1); eq(P.batteries([b]).fading.length, 1, "fading:"); for (let i = 0; i < 9; i++) charge(13.3); eq([b.h.length, P.fades(b.h)], [8, false], "steady again:");
+    eq(P.reading({ s: "used", h: [13] }, 12.2), { v: 12.2, h: [13] }, "after a match it isn't a charged reading:"); eq(P.clean("b.x", { ...b, h: [13, "x", 99, null] }).h, [13], "readings from other devices:");
+    const r = { s: "robot", m: "Q1" }; eq([P.stale(r, "Q2"), P.stale(r, "Q1"), P.stale(r, ""), P.stale({ ...r, m: "" }, "Q2"), P.stale({ ...r, s: "used" }, "Q2"), P.stale(null, "Q2")], [true, false, false, false, false, false], "left in:");
+    eq([[], [{ n: "B9" }, { n: "B10" }], [{ n: "Blue" }], [{ n: "Red-2" }]].map(P.nextLabel), ["B1", "B11", "B1", "Red-3"], "next label:");
+    eq(["Loose wire on the claw", "Left lift chain came off", "Wheel is wobbly", "Autonomous crashed", "Intake jammed", "Flywheel is slow", "It broke", "Farm"].map(P.guess), ["Wiring", "Arm or lift", "Drivetrain", "Code", "Intake", "Shooter", null, null], "part:");
+  });
+  test("Inspection: every rule number and size limit is in the saved manual", () => {
+    const src = read("assets/js/pit-crew.js"), rules = [...src.slice(src.indexOf("const CHECKS"), src.indexOf("];", src.indexOf("const CHECKS"))).matchAll(/"([RI]\d{3}(?:, [RI]\d{3})*)"/g)].flatMap((m) => m[1].split(", ")); ok(rules.length >= 20, "couldn't read the list");
+    for (const r of [...rules, "I303"]) ok(docs.some((d) => d.r === r), `${r} isn't in the manual`);
+    for (const t of ["18 in. (45.70 cm) wide, by 18 in. (45.70 cm) long, by 18 in. (45.70 cm) high", "18 in. (45.70 cm) by 24 in. (61.0 cm) by 29 in. (73.65 cm) tall", "6.5 inches (16.5 cm) wide", "approximately 2.25 in.", "limited to a total of 8 motors and 8 servos", "3ft wide, 1ft 6in deep and 2 ft tall", "20A ATM mini blade fuse"]) ok(all.includes(t), `the manual doesn't say "${t}"`);
+    eq([P.fits("start", 18, 18, 18).ok, P.fits("start", 18.1, 10, 10).ok, P.fits("grown", 24, 18, 29).ok, P.fits("grown", 19, 24, 20).ok, P.fits("grown", 18, 18, 29.5).ok, P.fits("start", 0, 1, 1)], [true, false, true, false, false, null], "size checker:");
+  });
+  test("Pit: things from other devices are checked before they're saved", () => {
+    const c = P.clean; eq([c("b.x", { n: "B1", s: "ready", at: 5, v: 99, evil: 1 }), c("b.x", { n: "", s: "ready" }), c("b.x", { n: "B", s: "toString" }), c("r.x", { t: "Chain", s: "open", p: "<b>", at: 5 }).p, c("p.m17", "red"), c("p.m3", "green"), c("p.size", 5), c("p.a1", [1, "x"]), c("i.a", "yes"), c("__proto__", {}), c("b.x", null)], [{ n: "B1", s: "ready", at: 5, v: null, u: 0, m: "", h: [] }, undefined, undefined, "Something else", undefined, undefined, undefined, [1, 0], undefined, undefined, null], "cleaned values:");
+  });
+}
+
 /* ---------------- Seasons ---------------- */
 test("Seasons: every game has a page, calculator, 3D field, and manual that agree", () => {
   const read = (f) => require("fs").readFileSync(path.join(ROOT, f), "utf8"), json = (f) => JSON.parse(read(f));
@@ -483,6 +542,8 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
   });
   test("Rule finder: finds rules by topic in every manual", () => {
     for (const m of json("content/manuals/index.json")) { const r = FM.finder(json(`content/manuals/${m.year}.json`).docs)("robot size", 10); ok(r.length >= 3, `${m.name}: only ${r.length} results for "robot size"`); }
+    const now = FM.finder(json("content/manuals/2026.json").docs); // words students use that the manual doesn't
+    for (const [q, r] of [["how many pollen can i hold", "G407"], ["preload", "G304"], ["defense", "G4"], ["autonomous penalty", ""], ["artificial intelligence", "A201"], ["dq", ""], ["refs", ""], ["appeal", "T30"]]) { const l = now(q, 5); ok(l.length && (!r || l.some((x) => String(x.d.r).startsWith(r))), `"${q}" should find ${r || "something"}, got ${l.map((x) => x.d.r || x.d.s).join(", ") || "nothing"}`); }
   });
 }
 
@@ -504,7 +565,7 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
   test("Event day: finds the next match and where the day is up to", () => {
     const D = require(path.join(ROOT, "assets/js/scout-model.js")), T = (h, m = 0) => new Date(2026, 10, 14, h, m).getTime(), iso = (h, m) => new Date(T(h, m)).toISOString();
     const ev = { start: "2026-11-14", end: "2026-11-14", matches: [{ n: 1, red: [1, 2], blue: [3, 4], rs: 50, bs: 40, time: iso(10) }, { n: 3, red: [5, 6], blue: [1, 7], rs: null, bs: null, time: iso(11) }, { n: 4, red: [5, 6], blue: [2, 7], rs: null, bs: null, time: iso(11, 10) }, { n: 6, red: [1, 6], blue: [3, 7], rs: null, bs: null, time: iso(11, 25) }] };
-    const d = D.day(ev, 1, T(10, 30)); eq([d.state, d.next.n, d.later.length, d.later[0].gap, d.total], ["next", 3, 1, 25, 3]); eq([d.played[0].r, d.played[0].us, d.played[0].them], ["W", 50, 40]); eq(D.day(ev, 4, T(12)).state, "done"); eq(D.day(ev, 9, T(9)).state, "waiting");
+    const d = D.day(ev, 1, T(10, 30)); eq([d.state, d.next.n, d.later.length, d.later[0].gap, d.total], ["next", 3, 1, 25, 3]); eq([d.played[0].r, d.played[0].us, d.played[0].them], ["W", 50, 40]); eq(D.day(ev, 4, T(12)).state, "done"); { const at = (h) => new Date(T(h)).toISOString(), l = [{ n: 1, level: "Quals", red: [1, 2], blue: [3, 4], rs: null, bs: null, time: at(9) }, { n: 2, level: "Quals", red: [1, 2], blue: [3, 4], rs: 5, bs: 4, time: at(10) }, { n: 3, level: "Quals", red: [1, 2], blue: [3, 4], rs: null, bs: null, time: at(13) }]; eq(D.day({ ...ev, matches: l }, 1, T(12)).next.n, 3); eq(D.day({ ...ev, matches: l.slice(0, 1) }, 1, T(12)).next.n, 1); } // a match that was never scored isn't next eq(D.day(ev, 9, T(9)).state, "waiting");
     eq(D.day(ev, 1, new Date(2026, 10, 15, 9).getTime()).state, "over"); const b = D.day({ ...ev, matches: [] }, 1, new Date(2026, 10, 11, 9).getTime()); eq([b.state, b.days], ["before", 3]);
     eq([D.until(iso(11), T(10, 59)), D.until(iso(11), T(10, 15)), D.until(iso(12, 5), T(10)), D.until(iso(11), T(9)), D.until(iso(11), T(11, 5)), D.until(iso(9), T(11))], ["in 1 minute", "in 45 minutes", "in 2 h 5 min", "in 2 h", "scheduled for now", "should have been played"]);
   });
@@ -611,6 +672,9 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
     eq(N.rank(rows, { ...zero, auto: 5 })[0].t, 1); eq(N.rank(rows, { ...zero, teleop: 5 })[0].t, 2); ok(N.rank(rows).every((r) => r.score >= 0 && r.score <= 100)); ok(N.rank(rows, zero).every((r) => r.score === 0));
     near(N.rank(rows, { ...zero, driver: 5 })[0].score, 50); ok(N.rank(rows)[0].watch.some((w) => /only 2 sheets/.test(w)));
   });
+  test("Scouting sheets: answers of the wrong kind can't break the results page", () => {
+    const e = M.cleanEntry({ id: "abcd", y: 2025, k: "m", t: 5, m: 1, at: 1, v: { trouble: 5, laps: ["x", 3, -1], driver: "9", minor: [1], x: 2 } }); eq(e.v, { laps: [3], x: 2 }); const s = M.summary(secs, [e, M.cleanEntry({ ...e, id: "abce", v: { trouble: "No-show" } })]); eq(s.n, 2); ok(M.describe(s).every((w) => !/NaN|undefined/.test(w)));
+  });
   test("Match plan: sheets and OPR blend, and the better side is favored", () => {
     near(N.estimate(S([E("a", 1, 1, "red", 2, 0), E("b", 1, 2, "red", 2, 0)]), 30).mean, 20); near(N.estimate(null, 30).mean, 30); eq(N.estimate(null, null), null);
     const e = (mean) => ({ mean, sd: 10 }); near(N.predict([e(20)], [e(20)]).win, 0.5, 1e-6); ok(N.predict([e(50)], [e(20)]).win > 0.95); eq(N.predict([e(50)], [null]).win, null);
@@ -668,6 +732,22 @@ test("Seasons: every game has a page, calculator, 3D field, and manual that agre
   test("Path planner: turned rectangles touch only when they really do", () => { const c = (x, y, h) => PM.corners({ x, y, h }, 18, 18); ok(PM.touch(c(0, 0, 0), c(17, 0, 0)) && !PM.touch(c(0, 0, 0), c(19, 0, 0)) && PM.touch(c(0, 0, 0), c(20, 0, 45)) && !PM.touch(c(0, 0, 45), c(19, 19, 45))); });
   test("Path planner: Pedro Pathing and Road Runner code", () => { const r = { h: 90, pts: [[-40, -62], [-40, -10], [0, -10, "S", 1.5], [-40, -10, "S", 0], [40, -10, "E", 0]] }, j = PM.pedro(r, { name: '4 piece "best" auto' }); for (const w of ["poses.of(32, 10, 90); // start", "public class Auto4PieceBestAuto extends", "line(p0, p1)", "Path toScore2()", "waitMs(1500)", ".constant(p0)", "follow(follower, toPark())"]) ok(j.includes(w), `missing ${w}`); eq((j.match(/\{/g) || []).length, (j.match(/\}/g) || []).length); eq((j.match(/\(/g) || []).length, (j.match(/\)/g) || []).length); ok(PM.pedro(r, { follow: true }).includes(".tangent()")); ok(/strafeToLinearHeading/.test(PM.roadRunner(r, { follow: true }))); eq(PM.pedro({ h: 0, pts: [[0, 0]] }), ""); });
 }
+
+{
+  const { merge } = require(path.join(ROOT, "assets/js/saved.js")), J = (x) => JSON.parse(JSON.stringify(x)), m3 = (b, m, t, skip) => merge(J(b), J(m), J(t), skip);
+  const b = { entries: [{ id: "a", at: 1 }, { id: "b", at: 1 }, { id: "c", at: 1, n: 0 }], notes: { 7: { text: "hi" } }, done: ["x", "y"], view: "one", size: 1 };
+  test("Two tabs: both tabs' new sheets are kept", () => { const m = J(b), t = J(b); m.entries.push({ id: "m", at: 5 }); t.entries.push({ id: "t", at: 6 }); eq(m3(b, m, t).entries.map((e) => e.id), ["a", "b", "c", "m", "t"]); });
+  test("Two tabs: deleting in one tab stays deleted, in both directions", () => { const m = J(b), t = J(b); m.entries.splice(0, 1); t.entries.splice(1, 1); eq(m3(b, m, t).entries.map((e) => e.id), ["c"]); });
+  test("Two tabs: an edit beats a delete, and the newer edit wins", () => { const m = J(b), t = J(b); m.entries[2] = { id: "c", at: 3, n: 1 }; t.entries.splice(2, 1); eq(m3(b, m, t).entries.at(-1).n, 1); const t2 = J(b); t2.entries[2] = { id: "c", at: 9, n: 2 }; eq(m3(b, m, t2).entries[2].n, 2); eq(m3(b, t2, m).entries[2].n, 2); });
+  test("Two tabs: notes, ticks, and settings mix; a tab's own screen doesn't", () => { const m = J(b), t = J(b); m.notes[7].drive = "tank"; t.notes[7].text = "fast"; t.notes[8] = { text: "new" }; m.done = ["x"]; t.done = ["x", "y", "z"]; t.view = "two"; t.size = 2; eq(m3(b, m, t, ["view"]), { ...b, notes: { 7: { text: "fast", drive: "tank" }, 8: { text: "new" } }, done: ["x", "z"], size: 2 }); });
+  test("Two tabs: nothing changes when only this tab changed, and objects stay the same ones", () => { const m = J(b); m.notes[9] = { text: "me" }; const was = J(m), inner = m.notes; merge(J(b), m, J(b)); eq(m, was); ok(m.notes === inner); merge(J(b), m, { ...J(b), notes: { 7: { text: "x" } } }); ok(m.notes === inner && inner[7].text === "x"); });
+  test("Two tabs: a list of robots, and a first save from nothing", () => { eq(m3([], [{ id: 1, at: 1 }], [{ id: 2, at: 1 }]).length, 2); eq(m3(null, { a: 1 }, { b: 2 }), { a: 1, b: 2 }); });
+}
+test("Scripts load on older iPhones (before iOS 16.4)", () => {
+  const files = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.js$/.test(f.name) ? [`${d}/${f.name}`] : []));
+  // One pattern the browser can't read stops the whole file; the rest are functions those phones don't have
+  for (const f of files("assets/js")) { const m = /\(\?<[=!]|\.(toSorted|toReversed|toSpliced)\(|\b(Object|Map)\.groupBy\(|Promise\.withResolvers|\bstatic \{/.exec(fs.readFileSync(path.join(ROOT, f), "utf8")); ok(!m, `${f} uses ${m?.[0]}`); }
+});
 
 console.log(failures.length ? `\nFeature tests: ${passed} passed, ${failures.length} failed\n\n  ✗ ${failures.join("\n  ✗ ")}\n` : `Feature tests: ${passed} passed, 0 failed.`);
 process.exit(failures.length ? 1 : 0);

@@ -123,7 +123,9 @@
   /** One team's day at an event. now: a time in ms.
       state: "before" (hasn't started), "waiting" (no schedule yet), "next" (a match is coming), "done" (all played), "over" (the event has ended). */
   function day(ev, team, now) {
-    const mine = ev.matches.filter((m) => m.red.includes(team) || m.blue.includes(team)), played = mine.filter((m) => m.rs != null && m.bs != null), left = mine.filter((m) => !(m.rs != null && m.bs != null));
+    const t = (m) => (m.time ? new Date(m.time).getTime() : 0), mine = ev.matches.filter((m) => m.red.includes(team) || m.blue.includes(team)), played = mine.filter((m) => m.rs != null && m.bs != null);
+    // A match without a score, when a later one has been scored, was missed or never posted. It isn't what's next.
+    const left = mine.filter((m) => !(m.rs != null && m.bs != null) && !(t(m) && t(m) < now && played.some((p) => p.level === m.level && t(p) > t(m))));
     const at = (d, h) => new Date(`${d}T${h}`).getTime(), start = ev.start ? at(ev.start, "00:00:00") : null, end = ev.end || ev.start ? at(ev.end || ev.start, "23:59:59") : null, over = end != null && now > end;
     const state = over ? "over" : left.length ? "next" : mine.length ? "done" : start != null && now < start ? "before" : "waiting";
     const result = (m) => { const us = m.red.includes(team) ? m.rs : m.bs, them = m.red.includes(team) ? m.bs : m.rs; return { us, them, r: us > them ? "W" : us < them ? "L" : "T" }; };

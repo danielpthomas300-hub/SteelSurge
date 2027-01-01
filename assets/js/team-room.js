@@ -88,7 +88,7 @@
     host.className = `tr tr-${state}`; let h = "";
     if (state === "off") {
       const evs = eventsHere();
-      h = `<div class="tr-bar"><div class="tr-what"><b>Team room</b><span>Share sheets, notes, and the checklist live between your phones and laptops.</span></div>${able ? `<div class="tr-acts"><button type="button" class="btn sm" data-form="start" aria-expanded="${opened === "start"}">Start a room</button><button type="button" class="btn sm" data-form="join" aria-expanded="${opened === "join"}">Join a room</button></div>` : "<span>This browser can't connect to other devices.</span>"}</div>
+      h = `<div class="tr-bar"><div class="tr-what"><b>Team room</b><span>Keep sheets, notes, the pit, and the playoffs the same on all your phones and laptops.</span></div>${able ? `<div class="tr-acts"><button type="button" class="btn sm" data-form="start" aria-expanded="${opened === "start"}">Start a room</button><button type="button" class="btn sm" data-form="join" aria-expanded="${opened === "join"}">Join a room</button></div>` : "<span>This browser can't connect to other devices.</span>"}</div>
         ${err ? `<p class="tr-err" role="alert">${esc(err)}</p>` : ""}
         ${opened === "start" ? `<form class="tr-form" data-start>${nameBox(myName())}<label>Event <select class="input" name="ev">${evs.map((e, i) => `<option value="${i}">${esc(e.name || e.ev)}</option>`).join("")}<option value="-1">No event, just practicing</option></select></label><button class="btn primary">Start the room</button><p>${evs.length ? "" : "At a competition? Open your event in Event day first, then start the room. "}Keep this page open on this device. A laptop works best.</p></form>` : ""}
         ${opened === "join" ? `<form class="tr-form" data-join>${nameBox(myName())}<label>Room code <input class="input tr-code" name="code" maxlength="8" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="6 letters" value="${esc(want)}"></label><button class="btn primary">Join the room</button><p>Your sheets and notes for this event are shared with everyone in the room. Everyone can see the first name you type.</p></form>` : ""}`;
@@ -111,7 +111,7 @@
     else if ("copy" in d) navigator.clipboard?.writeText(link()).then(() => toast("Link copied. Send it to your team."), () => prompt("Copy this link:", link()));
   });
   host.addEventListener("submit", (e) => {
-    e.preventDefault(); const f = e.target, name = M.cleanName(f.elements.name.value); if (!name) { err = "Type a first name so your team knows who's who."; f.elements.name.value = ""; return; }
+    e.preventDefault(); const f = e.target, name = M.cleanName(f.elements.name.value); if (!name) { err = "Type a first name so your team knows who's who."; f.elements.name.value = ""; toast(err); f.elements.name.focus(); return; }
     if ("start" in f.dataset) { const v = eventsHere()[+f.elements.ev.value]; document.activeElement?.blur(); open({ name, scope: v ? { y: v.y, ev: v.ev, name: v.name || v.ev } : { y: season(), ev: "", name: "" } }); }
     else { const c = C.cleanCode(f.elements.code.value, LEN); want = c; document.activeElement?.blur(); if (!C.validCode(c, LEN)) { err = "Room codes are 6 letters, with no vowels."; return draw(); } tries = 0; join({ code: c, name, seat: "", first: true }); }
   });

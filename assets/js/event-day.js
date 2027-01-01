@@ -24,7 +24,7 @@
     ["color", "field", "The right alliance color is picked in our code"], ["auto", "field", "The autonomous OpMode is selected, with the 30-second timer on"], ["init", "field", "INIT is pressed, with no errors on the screen"], ["pads", "field", "Both gamepads work"],
   ].map(([id, g, t]) => ({ id, g, t }));
   const C = (() => { let c; try { c = JSON.parse(localStorage.getItem(KEY)); } catch {} const items = Array.isArray(c?.items) ? c.items.filter((x) => x && typeof x.t === "string" && GROUPS[x.g]) : null; return { items, done: Array.isArray(c?.done) ? c.done : [], led: c?.led }; })();
-  const items = () => C.items || START, own = () => (C.items ||= START.map((x) => ({ ...x }))), keepIt = () => { try { localStorage.setItem(KEY, JSON.stringify(C)); } catch {} }, save = () => { noteTicks(); keepIt(); };
+  const items = () => C.items || START, own = () => (C.items ||= START.map((x) => ({ ...x }))), kept = window.Saved.keep(KEY, { state: () => C, came: () => { before = null; if (!editing) redraw(); } }), keepIt = () => { kept.save(); }, save = () => { noteTicks(); keepIt(); };
   // In a team room, the list and its ticks are the same on every device
   const RM = window.RoomModel, TR = window.TeamRoom, L = RM && new RM.Ledger(C.led), flat = () => RM.Ticks.flat(C.items, C.done);
   function noteTicks() { if (!L) return; const keys = L.scan(flat(), now(), !C.led); C.led = L.m; if (keys.length) TR?.changed("check", keys); }
@@ -82,7 +82,7 @@
   function row(m, right, cls = "") { const red = m.red.includes(X.team), l = red ? m.red : m.blue, o = red ? m.blue : m.red; return `<li class="${cls}"><b>${esc(X.label(m))}</b><span class="ed-dot ${red ? "red" : "blue"}">${red ? "Red" : "Blue"}</span><span class="ed-who">with ${l.filter((n) => n !== X.team).join(", ") || "nobody"} against ${o.join(", ")}</span><span class="ed-right">${right}</span></li>`; }
   function event() {
     const box = $("[data-event]"); if (X.off) { box.innerHTML = ""; return; } const ev = X.event;
-    if (!ev) { if (X.busy) box.innerHTML = '<section class="tm-card" role="status"><p>Loading the event…</p></section>'; else if (!$("[data-code]")) choose(); return; }
+    if (!ev) { if (X.busy) box.innerHTML = '<section class="tm-card" role="status"><p>Loading the event…</p></section>'; else if (!$("[data-code]") || (X.error && $(".ed-err")?.textContent !== X.error)) { const was = $('[name="code"]'), typed = was?.value, at = was && box.contains(document.activeElement); choose(); if (typed) $('[name="code"]').value = typed; if (at) $('[name="code"]').focus(); } return; }
     const us = ev.teams.find((t) => t.n === X.team), d = D.day(ev, X.team, now()), m = d.next, best = (l) => l.length ? l[0] : null;
     const head = `<section class="tm-card"><div class="ed-top"><h2>${esc(ev.name)}</h2><div class="tm-row"><button type="button" class="btn sm" data-refresh>Refresh</button><button type="button" class="btn sm ghost" data-leave>Change event</button></div></div>
       <div class="ed-facts">${us?.rank ? `<span>Rank <b>${us.rank}</b> of ${ev.teams.length}</span>` : ""}${us?.w != null && us.played ? `<span>Record <b>${us.w}-${us.l}-${us.t}</b></span>` : ""}${d.total ? `<span><b>${d.played.length}</b> of ${d.total} matches played</span>` : ""}<span class="muted">${ev.offline ? `No connection. Showing the copy saved ${new Date(ev.fetched).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : `Updated ${clock(ev.fetched)}`}</span></div></section>`;

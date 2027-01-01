@@ -86,7 +86,7 @@
     game.particles.burst(s.x, s.y, { n: 40, color: medal === "gold" ? "#f2c443" : C.surge, speed: 300, life: 0.9, gravity: 0 });
     if (game.race) { game.raceSolved({ gold: 100, silver: 60, bronze: 30 }[medal] || 0); game.raceNext(() => load((ci + 1) % COURSES.length), 1000); return; }
     const last = ci === COURSES.length - 1;
-    setTimeout(() => {
+    game.later(() => {
       game.stop();
       const colors = { gold: "#f2c443", silver: "#c3ccd6", bronze: "#d08a4e" };
       game.showOverlay(`<span class="kicker">${c.name} · finished</span><h2>${medal ? `${medal[0].toUpperCase() + medal.slice(1)} medal!` : "Course complete"}</h2>

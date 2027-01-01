@@ -35,7 +35,7 @@
   function makeBot() {
     const n = s ? s.fixed : 0;
     const faults = clamp(1 + Math.floor(n / 4) + (Math.random() < 0.3 ? 1 : 0), 1, 5);
-    const spots = SPOTS.map((p, i) => i).sort(() => Math.random() - 0.5).slice(0, faults);
+    const spots = SPOTS.map((p, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, faults);
     const color = [C.surge, C.amber, C.violet, C.ok, "#ff8fb1"][(Math.random() * 5) | 0];
     return {
       faults: spots.map((sp) => ({ spot: sp, tool: (Math.random() * 4) | 0, fixed: false, fixT: 0 })),
@@ -92,7 +92,7 @@
     Sound.fail(); game.shake(10);
     game.floaters.add("Missed the match!", STAND_X, STAND_Y - 170, C.danger, 24);
     updateHud();
-    if (s.strikes >= 3) setTimeout(gameOver, 700);
+    if (s.strikes >= 3) game.later(gameOver, 700);
   }
 
   function gameOver() {

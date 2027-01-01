@@ -213,7 +213,7 @@
     saveProg();
     if (game.race) { game.raceSolved(Math.max(0, 50 - (loopCount - 1 - L.echoes) * 15)); game.raceNext(() => load((li + 1) % LEVELS.length), 800); return; }
     const last = li === LEVELS.length - 1;
-    setTimeout(() => {
+    game.later(() => {
       game.showOverlay(`
         <span class="kicker">Level ${li + 1} · ${L.name}</span>
         <h2>${last ? "Loop closed." : "You made it out"}</h2>
@@ -230,7 +230,7 @@
     let top = 0; while (prog.done[top] != null && top < LEVELS.length - 1) top++;
     const btns = LEVELS.map((lv, i) => `<button class="level-btn${prog.done[i] != null ? " done" : ""}${i === li ? " current" : ""}" data-level="${i}" ${i > top ? "disabled" : ""} aria-label="Level ${i + 1}: ${lv.name}">${i + 1}<small>${prog.done[i] != null ? "✓" : ""}</small></button>`).join("");
     game.showOverlay(`<span class="kicker">Echo</span><h2>Choose a level</h2><div class="level-grid" style="grid-template-columns:repeat(5,1fr)">${btns}</div>
-      <div class="overlay-actions"><button class="btn primary" data-primary>Play level ${top + 1}</button></div>`, { onPrimary: () => load(top) });
+      <div class="overlay-actions"><button class="btn primary" data-primary>Play level ${top + 1}</button>${game.running && !won ? '<button class="btn" data-keep>Keep playing</button>' : ""}</div>`, { onPrimary: () => load(top) });
     game.overlay.querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => { Sound.select(); load(+b.dataset.level); }));
   }
 

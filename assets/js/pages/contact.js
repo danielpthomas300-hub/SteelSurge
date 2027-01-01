@@ -10,7 +10,7 @@
   pages.contact = async (c) => {
     if (c.contact?.replyNote && $("#reply-note")) $("#reply-note").textContent = c.contact.replyNote;
     const reasons = c.contact?.reasons || [];
-    const pre = params.get("reason");
+    const asked = params.get("reason"), pre = reasons.includes(asked) ? asked : "";
     $("#reason-chips").innerHTML = reasons.map((r, i) => `<input type="radio" name="reason" id="r${i}" value="${esc(r)}"${(pre ? r === pre : i === 0) ? " checked" : ""}><label for="r${i}">${esc(r)}</label>`).join("");
     const tier = params.get("tier");
     if (tier) $("#message").value = tier === "In-kind" ? "Hi Steel Surge! We'd like to support the team with an in-kind or custom sponsorship.\n\n" : `Hi Steel Surge! We're interested in the ${tier} sponsorship tier.\n\n`;
@@ -28,7 +28,7 @@
       const r = a.dataset.topic, input = $$("#reason-chips input").find((i) => i.value === r);
       if (input) input.checked = true;
       if (a.dataset.prefill && !$("#message").value.trim()) { $("#message").value = a.dataset.prefill; $("#message").dispatchEvent(new Event("input")); }
-      $("#contact-form").scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => $("#name").focus({ preventScroll: true }), 400);
+      $("#contact-form").scrollIntoView({ behavior: document.documentElement.classList.contains("no-motion") ? "auto" : "smooth", block: "start" }); setTimeout(() => $("#name").focus({ preventScroll: true }), 400);
     }));
     const msg = $("#message"), counter = $("#msg-count");
     const count = () => { counter.textContent = `${msg.value.length} / 2000`; };

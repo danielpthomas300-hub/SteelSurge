@@ -15,7 +15,7 @@ The manual job (`.github/workflows/refresh-manual.yml`) adds the new manual to `
 5. **`assets/js/portfolio-rules.js`:** update `SEASON` and `AWARDS` from the judging sections. Update the matching test in `tools/test_features.js` to read the new manual.
 6. **`assets/js/steel-ai.js`:** search for last season's label (like `2026–27`) and its game name. Check each award, portfolio, and rule-number answer against the new manual, then update the label. Add the game's name to the `alias` list, and add last season to the years in the portfolio answer's `named` test.
 7. **Match timer voice:** add the season's lines to `SEASONS` in `assets/js/match-voice.js`. Leave `RECORDED` alone: until someone records the new lines with `tools/record_voice.py` (its first lines explain how), that season uses the device's own voice.
-8. **Pre-match checklist:** check `START` in `assets/js/event-day.js` against the manual's rules for setting up before a match.
+8. **Pre-match checklist:** check `START` in `assets/js/event-day.js` against the manual's rules for setting up before a match. Then check `CHECKS` in `assets/js/pit-crew.js` against the robot rules, and `BRACKETS`, `size`, and `fits` in `assets/js/pit-model.js` against the playoff tables and size limits.
 9. **Kilovolt:** add the season's pieces to `kilovolt-facts.js` (`g-<year>`). In `kilovolt-more.js`, add two of them that no other season uses to `SEASONS`, and add the year to the list under `KilovoltOdd`.
 10. **Everywhere else:** search `assets/js`, `tools/build_pages.py`, and `tools/ftc_page.html` for last season's label, game name, and any rule numbers. Arcade games themed on an older game can stay as they are.
 

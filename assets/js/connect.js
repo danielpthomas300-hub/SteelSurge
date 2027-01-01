@@ -10,6 +10,8 @@
    ========================================================================== */
 (() => {
   "use strict";
+  // Missing on pages opened without https, such as a copy of the site on a laptop at home
+  if (window.crypto && !crypto.randomUUID) crypto.randomUUID = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/, "$1-$2-4$3-a$4-$5");
   const LETTERS = "BCDFGHJKLMNPQRSTVWXZ", CODE = 5, MAX = 8; // no vowels, so codes never spell words
   // These tell each browser its own internet address so the two can connect. Very strict networks would also need a relay (TURN) server, which needs an account.
   const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];

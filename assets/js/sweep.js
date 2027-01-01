@@ -11,10 +11,12 @@
 (() => {
   "use strict";
   const BASE = new URL(".", location.href);
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => window.SS._.isoDay();
   const currentSeason = () => { const n = new Date(); return n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1; };
   const seasonLabel = (y) => `${y}–${String(y + 1).slice(2)}`;
-  const daysSince = (iso) => Math.floor((Date.now() - Date.parse(iso)) / 864e5);
+  /** Full time stamps count hours; plain dates count calendar days on this device. */
+  const daysSince = (iso) => (String(iso).length <= 10 ? Math.round((Date.parse(today()) - Date.parse(iso)) / 864e5) : Math.floor((Date.now() - Date.parse(iso)) / 864e5));
+  const ago = (d) => (d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`);
   const rel = (u) => decodeURI(u.pathname.slice(BASE.pathname.length) || "index.html");
   async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } })); }
   async function status(url) {
@@ -117,9 +119,9 @@
     /* ---------- 3. Automatic data ---------- */
     onProgress("Checking the automatic data refreshes…", 0.85);
     const se = currentSeason(), actions = gh("/actions", "Open GitHub Actions");
-    try { const f = await getJSON("content/ftc.json"); const d = daysSince(f.updatedAt); add("Automatic data", d > 3 ? "warn" : "ok", d > 3 ? `The daily data refresh last ran ${d} days ago. Check the “Refresh site data” job on GitHub.` : `The daily data refresh is running (last ran ${d === 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`}).`, d > 3 ? actions : undefined); }
+    try { const f = await getJSON("content/ftc.json"); const d = daysSince(f.updatedAt); add("Automatic data", d > 3 ? "warn" : "ok", d > 3 ? `The daily data refresh last ran ${d} days ago. Check the “Refresh site data” job on GitHub.` : `The daily data refresh is running (last ran ${ago(d)}).`, d > 3 ? actions : undefined); }
     catch { add("Automatic data", "bad", "The saved FTC stats (content/ftc.json) couldn't load.", actions); }
-    try { const t = await getJSON("content/teams.json"); const d = daysSince(t.updatedAt); add("Automatic data", d > 10 ? "warn" : "ok", d > 10 ? `The FTC team list for Kilovolt hasn't updated in ${d} days (it should every Monday).` : `Kilovolt's team list is current (${(t.teams || []).length.toLocaleString()} teams, updated ${d} day${d === 1 ? "" : "s"} ago).`, d > 10 ? actions : undefined); }
+    try { const t = await getJSON("content/teams.json"); const d = daysSince(t.updatedAt); add("Automatic data", d > 10 ? "warn" : "ok", d > 10 ? `The FTC team list for Kilovolt hasn't updated in ${d} days (it should every Monday).` : `Kilovolt's team list is current (${(t.teams || []).length.toLocaleString()} teams, updated ${ago(d)}).`, d > 10 ? actions : undefined); }
     catch { add("Automatic data", "bad", "Kilovolt's team list (content/teams.json) couldn't load.", actions); }
     try { const v = await getJSON("content/videos.json"); add("Automatic data", (v.videos || []).length ? "ok" : "warn", (v.videos || []).length ? `${v.videos.length} videos are listed from YouTube.` : "No videos are listed. Check the YouTube channel ID.", (v.videos || []).length ? undefined : { sec: "team", field: "youtubeChannelId" }); }
     catch { add("Automatic data", "warn", "The video list (content/videos.json) couldn't load.", actions); }

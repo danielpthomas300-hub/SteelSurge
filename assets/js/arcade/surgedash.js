@@ -212,7 +212,7 @@
     const r = game.stage.getBoundingClientRect();
     if (e.clientY - r.top > r.height * 0.72) { holdDown = true; } else jump();
   });
-  addEventListener("pointerup", () => { holdDown = false; });
+  for (const ev of ["pointerup", "pointercancel"]) addEventListener(ev, () => { holdDown = false; });
   const jb = document.querySelector("[data-pad=jump]"), db = document.querySelector("[data-pad=duck]");
   jb?.addEventListener("pointerdown", (e) => { e.preventDefault(); Sound.ensure(); jump(); });
   db?.addEventListener("pointerdown", (e) => { e.preventDefault(); Sound.ensure(); holdDown = true; });

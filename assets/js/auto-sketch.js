@@ -168,7 +168,7 @@
     return {
       /** Another route to check against, or null. */
       setPartner(r) { partner = r?.pts?.length ? r : null; stopPlay(); check(); draw(); }, setRobot(r) { bot = PM.clean({ ...bot, ...r }); for (const i of host.querySelectorAll("[data-bot]")) i.value = bot[i.dataset.bot]; o.onRobot(bot); check(); draw(); }, robot: () => bot, current: () => cur,
-      get: () => M.cleanSketch(S), route: () => R(), speed: () => speed,
+      busy: () => !!drag, get: () => M.cleanSketch(S), route: () => R(), speed: () => speed,
       set(data) { stopPlay(); S = M.cleanSketch(data); cur = 0; undo = []; redo = []; check(); draw(); },
       destroy() { if (raf > 0) cancelAnimationFrame(raf); host.removeEventListener("click", onClick); host.removeEventListener("input", onInput); host.removeEventListener("focusout", onOut); clearTimeout(checkAt); host.innerHTML = ""; },
     };

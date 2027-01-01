@@ -77,7 +77,7 @@
   // Short lines with no ending punctuation are headings: end them like a sentence so quotes don't start with them.
   // Longer lines are just wrapped paragraphs, so their line breaks become spaces.
   const sentences = (t) => t.replace(/^([^\n.!?:]{1,60})\n(?=[A-Z0-9"“])/gm, "$1.\n").replace(/\s+/g, " ")
-    .split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((s) => s.trim()).filter((s) => s.length > 20);
+    .replace(/([.!?])\s+(?=[A-Z0-9"“])/g, "$1\0").split("\0").map((s) => s.trim()).filter((s) => s.length > 20);
   const hits = (re, t) => (t.match(new RegExp(re.source, "gi")) || []).length;
   function scoreArea(area, raw, text) {
     const pages = raw.map((t) => t.replace(/\s+/g, " ")); // match across line breaks ("150" + newline + "students")
@@ -201,7 +201,7 @@
   const CHALLENGE = R("\\b(challenge|problem|issue|struggl\\w*|difficult\\w*|drift\\w*|slip\\w*|miss(ed|ing)?|inaccura\\w*|inconsisten\\w*|too (slow|fast|far|much)|overshoot\\w*|jam(s|med|ming)?|solves?|prevent\\w*|avoid\\w*|instead of|needed to|couldn'?t|without (it|this))\\b");
   const FUNCTION = R("\\b(measur\\w*|detect\\w*|tracks?|tracking|tells?|reads?|senses?|controls?|keeps?|holds?|adjusts?|corrects?|calculat\\w*|stops?|aligns?|aims?|finds?|locat\\w*|follows?|moves?|lets? (us|the)|allows?|used (to|for))\\b");
   function controlTable(pages) {
-    const sents = pages.map((t) => t.replace(/\s+/g, " ").split(/(?<=[.!?])\s+/));
+    const sents = pages.map((t) => t.replace(/\s+/g, " ").replace(/([.!?])\s+/g, "$1\0").split("\0"));
     return COMPONENTS.map(([name, re]) => {
       const named = pagesWith(re, pages); if (!named.length) return null;
       const near = (want) => named.filter((p) => sents[p - 1].some((s, i, all) => re.test(s) && want.test(`${s} ${all[i + 1] || ""}`)));

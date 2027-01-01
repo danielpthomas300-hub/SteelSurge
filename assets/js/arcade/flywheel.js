@@ -58,7 +58,7 @@
       newHive();
     } else { if (s.streak) game.floaters.add("Streak lost", b.x, Math.min(b.y, GROUND - 30), C.danger, 16); s.streak = 0; Sound.miss(); }
     newWind(); updateHud();
-    if (s.balls <= 0) setTimeout(endRound, 700);
+    if (s.balls <= 0) game.later(endRound, 700);
   }
 
   function endRound() {
@@ -168,7 +168,7 @@
   }
   ui.querySelector('[data-k="angle"]').addEventListener("input", (e) => { aim.angle = +e.target.value; syncUi(); });
   ui.querySelector('[data-k="power"]').addEventListener("input", (e) => { aim.power = +e.target.value / 100; syncUi(); });
-  ui.querySelector("[data-fire]").addEventListener("click", () => { Sound.ensure(); if (!game.running && game.overlayOpen() && !s?.over) begin(); else fire(); });
+  ui.querySelector("[data-fire]").addEventListener("click", () => { Sound.ensure(); if (!game.running && game.overlayOpen() && game.overlay.classList.contains("is-menu")) begin(); else fire(); });
   game.onKey = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); fire(); } };
   syncUi();
 

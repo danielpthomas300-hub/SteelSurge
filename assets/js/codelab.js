@@ -8,9 +8,9 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const MJ = window.MiniJava, SIM = window.RobotSim, DATA = window.CODELAB;
+  const MJ = window.MiniJava, SIM = window.RobotSim, DATA = window.CODELAB, TEACH = window.CODELAB_LESSONS;
   const host = document.getElementById("codelab");
-  if (!host || !MJ || !SIM || !DATA) return;
+  if (!host || !MJ || !SIM || !DATA || !TEACH) return;
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -20,7 +20,8 @@
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const state = Object.assign({ tab: "learn", learn: {}, debug: {}, drills: {}, auto: {}, cur: {} }, load());
   state.learn ||= {};
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+  const kept = window.Saved.keep(KEY, { state: () => state, mine: ["tab", "cur"], came: () => updateProgress() });
+  const save = () => { kept.save(); };
   const trophy = (id) => window.SS?.trophy?.(id);
   const toast = (m) => window.SS?.toast?.(m);
   const ICON = {
@@ -101,15 +102,18 @@
     "DcMotor.RunMode": [["RUN_WITHOUT_ENCODER", null, "Plain power control."], ["RUN_USING_ENCODER", null, "Speed control using the encoder."], ["RUN_TO_POSITION", null, "Drive to setTargetPosition, then hold."], ["STOP_AND_RESET_ENCODER", null, "Stop and set the encoder to 0."]],
     "DcMotor.ZeroPowerBehavior": [["BRAKE", null, "Stop quickly at 0 power."], ["FLOAT", null, "Coast at 0 power."]],
     AngleUnit: [["DEGREES", null, ""], ["RADIANS", null, ""]],
+    DistanceUnit: [["INCH", null, ""], ["CM", null, ""], ["MM", null, ""], ["METER", null, ""]],
+    DistanceSensor: [["getDistance", "DistanceUnit unit", "How far away the thing in front is. Reads very big when nothing is close."]],
+    ColorSensor: [["red", "", "How much red it sees (an int)."], ["green", "", "How much green it sees (an int)."], ["blue", "", "How much blue it sees (an int)."], ["alpha", "", "How bright it is overall."]],
     "Class.static": [["class", null, "For hardwareMap.get"]],
   };
   const RETURNS = { getRobotYawPitchRollAngles: "YawPitchRollAngles" };
-  const GLOBAL_TYPES = { gamepad1: "Gamepad", gamepad2: "Gamepad", telemetry: "Telemetry", hardwareMap: "HardwareMap", Math: "Math", Range: "Range", AngleUnit: "AngleUnit",
+  const GLOBAL_TYPES = { gamepad1: "Gamepad", gamepad2: "Gamepad", telemetry: "Telemetry", hardwareMap: "HardwareMap", Math: "Math", Range: "Range", AngleUnit: "AngleUnit", DistanceUnit: "DistanceUnit", DistanceSensor: "Class.static", ColorSensor: "Class.static",
     DcMotor: "DcMotor.static", DcMotorEx: "DcMotor.static", DcMotorSimple: "DcMotor.static", Servo: "Class.static", IMU: "Class.static" };
   const BUILTINS = [["sleep", "long milliseconds", "Pause the program (autonomous only)."], ["waitForStart", "", "Wait for the START button."], ["opModeIsActive", "", "True until STOP or time runs out."], ["idle", "", "Let the robot catch up inside a loop."], ["getRuntime", "", "Seconds since INIT."]];
   function declaredTypes(code) {
     const map = {};
-    const re = /\b(DcMotor(?:Ex|Simple)?|Servo|IMU|ElapsedTime|String|YawPitchRollAngles|int|double|boolean|long)(\[\])?\s+([A-Za-z_]\w*)((?:\s*(?:=[^,;()]*)?\s*,\s*[A-Za-z_]\w*)*)\s*(?=[=;,)])/g;
+    const re = /\b(DcMotor(?:Ex|Simple)?|Servo|IMU|DistanceSensor|ColorSensor|ElapsedTime|String|YawPitchRollAngles|int|double|boolean|long)(\[\])?\s+([A-Za-z_]\w*)((?:\s*(?:=[^,;()]*)?\s*,\s*[A-Za-z_]\w*)*)\s*(?=[=;,)])/g;
     let m;
     while ((m = re.exec(code))) { const t = m[2] ? "array" : m[1].replace(/Ex$|Simple$/, ""); [m[3], ...(m[4] || "").split(",").slice(1).map((x) => x.trim().split(/\s|=/)[0])].forEach((n) => { if (n && !(n in map)) map[n] = t; }); }
     return map;
@@ -149,7 +153,7 @@
         <div class="cl-ed-body">
           <div class="cl-marks" aria-hidden="true"></div>
           <pre class="cl-hl" aria-hidden="true"><code></code></pre>
-          <textarea spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="${esc(label)}"></textarea>
+          <textarea spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="${esc(label)}. Tab indents. Press Escape, then Tab, to leave the editor."></textarea>
         </div>
       </div>
       ${snippets.length ? `<div class="cl-snips" role="toolbar" aria-label="Insert code">${snippets.map((s, i) => `<button type="button" data-snip="${i}" title="Insert ${esc(s.insert ?? s)}">${esc(s.label ?? s)}</button>`).join("")}</div>` : ""}`;
@@ -189,7 +193,8 @@
     acBox.addEventListener("mousedown", (e) => { const o = e.target.closest("[data-i]"); if (!o) return; e.preventDefault(); ac.sel = +o.dataset.i; acAccept(); });
     ta.addEventListener("blur", () => setTimeout(acClose, 120));
     ta.addEventListener("click", acClose);
-    let err = null, runLine = 0;
+    let err = null, runLine = 0, leaving = false; // Esc, then Tab, moves on to the next button instead of indenting
+    ta.addEventListener("blur", () => { leaving = false; });
     const lh = () => parseFloat(getComputedStyle(ta).lineHeight) || LINE_H;
     const paint = () => {
       const v = ta.value, lines = v.split("\n"), n = lines.length;
@@ -225,6 +230,9 @@
         if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); acAccept(); return; }
         if (e.key === "Escape") { e.preventDefault(); acClose(); return; }
       }
+      if (e.key === "Escape") { leaving = true; return; }
+      if (e.key === "Tab" && leaving) return;
+      if (e.key !== "Shift") leaving = false;
       if ((e.ctrlKey || e.metaKey) && (e.key === " " || e.code === "Space")) { e.preventDefault(); acOpen(true); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); onRun?.(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === "/") {
@@ -432,39 +440,40 @@
               <button type="button" class="btn ghost" data-reset>${ICON.reset} Start over</button>
               <span class="cl-kbd">Ctrl + Enter runs · Ctrl + Space suggests</span>
             </div>
-            <div class="cl-tools" role="group" aria-label="Save and share"><button type="button" class="cl-tool" data-copy>${ICON.copy} Copy code</button><button type="button" class="cl-tool" data-share>${ICON.link} Share link</button></div>
+            <div class="cl-tools" role="group" aria-label="Save and share"><button type="button" class="cl-tool" data-copy>${ICON.copy} Copy code</button><button type="button" class="cl-tool" data-share>${ICON.link} Share link</button>${beforeButton(st)}</div>
             <div class="cl-hint" hidden>${ICON.bulb}<p>${d.hint}</p></div>
             <div class="cl-results" aria-live="polite"></div>
           </article>
         </div>`;
       const useShared = shared && shared.level === "write" && shared.id === d.id;
-      ed = createEditor($(".cl-ed-host", P), { value: useShared ? shared.code : st.code ?? d.template, onChange: (v) => { st.code = v; save(); }, onRun: () => runDrill(d), snippets: SNIPS_WRITE, label: `Code for ${d.title}` });
+      ed = createEditor($(".cl-ed-host", P), { value: useShared ? shared.code : st.code ?? d.template, onChange: (v) => keepCode("write", st, d.id, v), onRun: () => runDrill(d), snippets: SNIPS_WRITE, label: `Code for ${d.title}` });
       $("[data-lesson]", P)?.addEventListener("click", (e) => goTo("learn", e.currentTarget.dataset.lesson));
       $("[data-copy]", P).addEventListener("click", () => copyCode(ed.get()));
       $("[data-share]", P).addEventListener("click", () => shareLink("write", d.id, ed.get()));
-      $("[data-mine]", P)?.addEventListener("click", () => { shared = null; history.replaceState(null, "", "#write"); draw(); });
+      $("[data-mine]", P)?.addEventListener("click", () => { backToMine("write", st); draw(); });
+      wireBefore(P, st, () => ed, () => keepCode("write", st, d.id, ed.get()));
       $$("[data-d]", P).forEach((b) => b.addEventListener("click", () => { cur = b.dataset.d; draw(); }));
       $("[data-run]", P).addEventListener("click", () => runDrill(d));
       $("[data-hint]", P).addEventListener("click", (e) => { const h = $(".cl-hint", P); h.hidden = !h.hidden; e.currentTarget.classList.toggle("on", !h.hidden); });
       $("[data-sol]", P).addEventListener("click", () => {
         const box = $(".cl-results", P);
         box.innerHTML = `<div class="cl-solution"><div class="cl-sol-head"><b>One way to write it</b><button type="button" class="btn sm" data-use>Use this code</button></div>${codeView(d.solution)}</div>`;
-        $("[data-use]", box).addEventListener("click", () => { ed.set(d.solution); st.code = d.solution; save(); });
+        $("[data-use]", box).addEventListener("click", () => { swapCode(P, st, ed, d.solution, d.template); keepCode("write", st, d.id, d.solution); });
       });
-      twoStep($("[data-reset]", P), "Click again to reset", () => { ed.set(d.template); st.code = d.template; save(); $(".cl-results", P).innerHTML = ""; });
-      if (st.done && st.code) runDrill(d, true);
+      twoStep($("[data-reset]", P), "Click again to reset", () => { swapCode(P, st, ed, d.template, d.template); keepCode("write", st, d.id, d.template); $(".cl-results", P).innerHTML = ""; });
+      if (st.done && st.code && !useShared) runDrill(d, true);
     };
     const runDrill = (d, quiet = false) => {
       const st = state.drills[d.id], box = $(".cl-results", P), src = ed.get();
       ed.clearError();
       let prog;
-      try { prog = MJ.compile(src); } catch (e) { return showError(e); }
-      if (!prog.methods.has(d.method)) return showError(new MJ.CodeError(`Your code needs a method called ${d.method}. Did it get renamed or deleted? Use "Start over" to get it back.`, 1));
+      try { prog = MJ.compile(src); } catch (e) { return showError(e, null, quiet); }
+      if (!prog.methods.has(d.method)) return showError(new MJ.CodeError(`Your code needs a method called ${d.method}. Did it get renamed or deleted? Use "Start over" to get it back.`, 1), null, quiet);
       const exp = expectedFor(d), rows = [];
       for (let i = 0; i < d.tests.length; i++) {
         const args = d.tests[i];
         try { const got = MJ.callMethod(prog, d.method, args, {}, 300000); rows.push({ args, got, ok: got.t === exp[i].t && (got.t === "double" ? Math.abs(got.v - exp[i].v) < 1e-6 : got.v === exp[i].v), exp: exp[i] }); }
-        catch (e) { return showError(e, args); }
+        catch (e) { return showError(e, args, quiet); }
       }
       const passed = rows.filter((r) => r.ok).length, all = passed === rows.length;
       if (!quiet) { st.runs = (st.runs || 0) + 1; $("[data-sol]", P).disabled = false; $("[data-sol]", P).removeAttribute("title"); }
@@ -485,10 +494,11 @@
         </tbody></table></div>`;
       $("[data-nextd]", box)?.addEventListener("click", () => { cur = nextD.id; draw(); P.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" }); });
     };
-    const showError = (e, args) => {
+    const showError = (e, args, quiet) => {
       const box = $(".cl-results", P);
       ed.error(e.line, e.message);
       box.innerHTML = `<div class="cl-error">${ICON.x}<div><b>${e.line ? `Line ${e.line}` : "Problem"}${args ? ` (while testing ${esc(args.map(fmtVal).join(", "))})` : ""}</b><p>${esc(e.message)}</p></div></div>`;
+      if (quiet) return;
       const st = state.drills[cur]; st.runs = (st.runs || 0) + 1; save();
       const sol = $("[data-sol]", P); if (sol) { sol.disabled = false; sol.removeAttribute("title"); }
     };
@@ -578,9 +588,13 @@
   }
 
   /* ---------- variables panel ---------- */
-  const fmtVar = (x) => {
+  const fmtVar = (x, inside = 0) => {
     if (!x) return "not set";
-    if (x.t === "array") return `{${x.v.items.slice(0, 6).map(fmtVar).join(", ")}${x.v.items.length > 6 ? ", …" : ""}}`;
+    if (x.t === "array") return `{${x.v.items.slice(0, 6).map((i) => fmtVar(i, 1)).join(", ")}${x.v.items.length > 6 ? ", …" : ""}}`;
+    if (x.t === "obj" && x.v.__items && !x.v.__kv && Array.isArray(x.v.__items())) { const l = x.v.__items(); return `[${l.slice(0, 6).map((i) => fmtVar(i, 1)).join(", ")}${l.length > 6 ? `, … ${l.length} in all` : ""}]`; }
+    if (x.t === "obj" && x.v.__decl && !inside) { // one of your own objects: show what's in it
+      const f = [...(x.v.scope?.vars || [])].filter(([, s]) => s.v && !s.v.v?.__fn); if (f.length) return `${f.slice(0, 6).map(([n, s]) => `${n} ${fmtVar(s.v, 1)}`).join(", ")}${f.length > 6 ? ", …" : ""}`;
+    }
     if (x.t === "obj") return x.v.__str ? x.v.__str() : x.v.__cls;
     if (x.t === "double") return MJ.fmtDouble(Math.round(x.v * 10000) / 10000);
     if (x.t === "String") return `"${x.v}"`;
@@ -599,6 +613,8 @@
     return now;
   }
 
+  const OWN_START = { x: 72, y: 20, h: 0 };
+
   /* ---------- export, copy, share ---------- */
   const IMPORTS = [
     [/@Autonomous\b/, "com.qualcomm.robotcore.eventloop.opmode.Autonomous"], [/@TeleOp\b/, "com.qualcomm.robotcore.eventloop.opmode.TeleOp"], [/@Disabled\b/, "com.qualcomm.robotcore.eventloop.opmode.Disabled"],
@@ -606,12 +622,21 @@
     [/\bDcMotor\b/, "com.qualcomm.robotcore.hardware.DcMotor"], [/\bDcMotorEx\b/, "com.qualcomm.robotcore.hardware.DcMotorEx"], [/\bDcMotorSimple\b/, "com.qualcomm.robotcore.hardware.DcMotorSimple"],
     [/\bServo\b/, "com.qualcomm.robotcore.hardware.Servo"], [/\bIMU\b/, "com.qualcomm.robotcore.hardware.IMU"], [/\bRevHubOrientationOnRobot\b/, "com.qualcomm.hardware.rev.RevHubOrientationOnRobot"],
     [/\bRange\./, "com.qualcomm.robotcore.util.Range"], [/\bElapsedTime\b/, "com.qualcomm.robotcore.util.ElapsedTime"],
+    ...["ServoImplEx", "PwmControl", "NormalizedColorSensor", "NormalizedRGBA", "AnalogInput", "LED", "CRServo", "TouchSensor", "DigitalChannel", "VoltageSensor", "Gamepad", "HardwareMap", "PIDFCoefficients"].map((n) => [new RegExp(`\\b${n}\\b`), `com.qualcomm.robotcore.hardware.${n}`]), [/\bRevColorSensorV3\b/, "com.qualcomm.hardware.rev.RevColorSensorV3"], [/\bLynxModule\b/, "com.qualcomm.hardware.lynx.LynxModule"],
+    ...["ArrayList", "List", "LinkedList", "ArrayDeque", "Deque", "Queue", "Stack", "Map", "HashMap", "LinkedHashMap", "TreeMap", "EnumMap", "Set", "HashSet", "LinkedHashSet", "TreeSet", "Iterator", "Comparator", "Arrays", "Collections", "Collection", "Locale", "Random", "Objects"].map((n) => [new RegExp(`(?:^|[^."\\w])${n}\\b`), `java.util.${n}`]),
+    ...["Supplier", "Consumer", "Function", "BiFunction", "BiConsumer", "Predicate", "BooleanSupplier", "DoubleSupplier", "IntSupplier", "UnaryOperator", "BinaryOperator"].map((n) => [new RegExp(`(?:^|[^."\\w])${n}\\b`), `java.util.function.${n}`]),
+    [/\bTelemetry\b/, "org.firstinspires.ftc.robotcore.external.Telemetry"], [/\bCurrentUnit\b/, "org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit"], [/\bAngularVelocity\b/, "org.firstinspires.ftc.robotcore.external.navigation.AngularVelocity"],
+    [/\bDistanceSensor\b/, "com.qualcomm.robotcore.hardware.DistanceSensor"], [/\bColorSensor\b/, "com.qualcomm.robotcore.hardware.ColorSensor"], [/\bDistanceUnit\b/, "org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit"],
     [/\bAngleUnit\b/, "org.firstinspires.ftc.robotcore.external.navigation.AngleUnit"], [/\bYawPitchRollAngles\b/, "org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles"],
   ];
   function toJavaFile(src) {
-    const name = (src.match(/\bclass\s+([A-Za-z_]\w*)/) || [])[1] || "MyOpMode";
-    const body = src.replace(/^\s*(package|import)\s[^;]*;\s*\n/gm, "");
-    const imports = IMPORTS.filter(([re]) => re.test(body)).map(([, i]) => `import ${i};`).sort();
+    const bare = src.replace(/"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/.*/g, (m) => (m[0] === '"' ? '""' : " ")); // names in comments and text don't count
+    const name = (bare.match(/\bpublic\s+(?:(?:abstract|final)\s+)*class\s+([A-Za-z_]\w*)/) || bare.match(/\bclass\s+([A-Za-z_]\w*)/) || [])[1] || "MyOpMode";
+    const body = src.replace(/^\s*(package|import)\s[^;]*;[ \t]*\r?\n/gm, "");
+    const mine = new Set([...bare.matchAll(/\b(?:class|enum|interface)\s+(\w+)/g)].map((m) => m[1])); // a class you wrote yourself needs no import
+    const own = [...src.matchAll(/^\s*import\s+((?:static\s+)?[\w.*]+)\s*;/gm)].map((m) => m[1]).filter((i) => !i.startsWith("org.firstinspires.ftc.teamcode") || i.split(".").length > 5);
+    const found = IMPORTS.filter(([re, i]) => re.test(bare) && !mine.has(i.split(".").pop())).map(([, i]) => i);
+    const imports = [...new Set([...own, ...found.filter((i) => !own.some((o) => o.split(".").pop() === i.split(".").pop()))])].map((i) => `import ${i};`).sort();
     const notes = ["// Exported from the Steel Surge Code Lab.", "// Before running it on a real robot, check that:", "//  - the device names match your robot configuration on the Driver Station", "//  - motor directions match how your motors are mounted"];
     if (/\bIMU\b/.test(body) && !/\.initialize\(/.test(body)) notes.push("//  - the IMU is initialized with imu.initialize(...) for how your Control Hub is mounted");
     if (/TICKS_PER_INCH/.test(body)) notes.push("//  - TICKS_PER_INCH matches your motors and wheels (45.3 is a goBILDA 312 rpm motor with 96 mm wheels)");
@@ -638,44 +663,69 @@
     try { await navigator.clipboard.writeText(url); toast("Share link copied. Anyone who opens it sees this code."); } catch { prompt("Copy this link to share your code:", url); }
   }
   async function copyCode(code) { try { await navigator.clipboard.writeText(code); toast("Code copied."); } catch { toast("Couldn't copy from this browser."); } }
-  let shared = null; // { level, id, code } from a #share= link
+  let shared = null; // { level, id, code, mine } from a #share= link
+  /** Saves what's in the editor. The first edit of shared code keeps a copy of your own, so "Go back to my code" still works. */
+  function keepCode(level, st, id, v) {
+    if (shared && shared.level === level && shared.id === id) { if (!("mine" in shared)) { shared.mine = st.code; history.replaceState(null, "", `#${level}`); } shared.code = v; }
+    st.code = v; save();
+  }
+  function backToMine(level, st) {
+    if ("mine" in shared) { if (shared.mine == null) delete st.code; else st.code = shared.mine; save(); }
+    shared = null; history.replaceState(null, "", `#${level}`);
+  }
+  /** Loading a solution or starting over keeps the old code, one button away. */
+  const beforeButton = (st) => `<button type="button" class="cl-tool" data-before ${st.before ? "" : "hidden"}>${ICON.reset} Bring back my old code</button>`;
+  function swapCode(P, st, ed, next, template) {
+    const old = ed.get();
+    if (old.trim() !== next.trim() && old.trim() !== template.trim()) { st.before = old; $("[data-before]", P).hidden = false; }
+    ed.set(next);
+  }
+  function wireBefore(P, st, getEd, keep) {
+    $("[data-before]", P).addEventListener("click", (e) => { getEd().set(st.before); delete st.before; keep(); e.currentTarget.hidden = true; getEd().ta.focus(); toast("Your old code is back."); });
+  }
   const sharedNotice = (level, id) => (shared && shared.level === level && shared.id === id ? `<div class="cl-notice" data-shared>${ICON.link}<span>You're looking at code from a shared link. Edit it to keep it, or</span><button type="button" class="btn sm" data-mine>Go back to my code</button></div>` : "");
 
   function renderDrive() {
     const P = panels.drive;
-    let cur = state.cur.drive && DATA.CHALLENGES.some((c) => c.id === state.cur.drive) ? state.cur.drive : (DATA.CHALLENGES.find((c) => !state.auto[c.id]?.done) || DATA.CHALLENGES[0]).id;
+    const OWN = DATA.OWN, ALL = [...DATA.CHALLENGES, OWN];
+    const isTele = (code) => /^\s*(?:@\w+(?:\([^)]*\))?\s*)*@TeleOp\b/m.test(code.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""));
+    let cur = state.cur.drive && ALL.some((c) => c.id === state.cur.drive) ? state.cur.drive : (DATA.CHALLENGES.find((c) => !state.auto[c.id]?.done) || DATA.CHALLENGES[0]).id;
     let ed, canvas, ctx, world, hintsShown = 0, prevVars = null, lastAria = 0;
     const groups = [["Autonomous", DATA.CHALLENGES.filter((c) => c.mode !== "teleop")], ["TeleOp", DATA.CHALLENGES.filter((c) => c.mode === "teleop")]];
     const draw = () => {
       stopSim();
-      const ci = DATA.CHALLENGES.findIndex((c) => c.id === cur), ch = DATA.CHALLENGES[ci], st = state.auto[ch.id] || (state.auto[ch.id] = {});
+      const ci = ALL.findIndex((c) => c.id === cur), ch = ALL[ci], st = state.auto[ch.id] || (state.auto[ch.id] = {});
+      if (ch.own) { ch.mode = isTele(shared && shared.level === "drive" && shared.id === ch.id ? shared.code : st.code ?? ch.template) ? "teleop" : "auto"; if (st.start) ch.start = { ...st.start }; }
       const tele = ch.mode === "teleop", lid = DATA.TOPIC_LESSON?.[ch.topic], lesson = DATA.LESSONS?.find((l) => l.id === lid);
       state.cur.drive = cur; save(); hintsShown = 0; prevVars = null;
       const useShared = shared && shared.level === "drive" && shared.id === ch.id;
       let n = 0;
       P.innerHTML = `
-        <nav class="cl-steps" aria-label="Challenges">${groups.map(([label, list]) => `<div class="cl-steps-row"><span class="cl-steps-label">${label}</span>${list.map((c) => { n++; return `<button type="button" data-c="${c.id}" class="${c.id === cur ? "on" : ""} ${state.auto[c.id]?.done ? "done" : ""}" aria-current="${c.id === cur}"><span class="dot">${state.auto[c.id]?.done ? ICON.check : n}</span><span>${esc(c.title)}</span></button>`; }).join("")}</div>`).join("")}</nav>
+        <nav class="cl-steps" aria-label="Challenges">${groups.map(([label, list]) => `<div class="cl-steps-row"><span class="cl-steps-label">${label}</span>${list.map((c) => { n++; return `<button type="button" data-c="${c.id}" class="${c.id === cur ? "on" : ""} ${state.auto[c.id]?.done ? "done" : ""}" aria-current="${c.id === cur}"><span class="dot">${state.auto[c.id]?.done ? ICON.check : n}</span><span>${esc(c.title)}</span></button>`; }).join("")}</div>`).join("")}<div class="cl-steps-row"><span class="cl-steps-label">Open field</span><button type="button" data-c="own" class="${cur === "own" ? "on" : ""}" aria-current="${cur === "own"}"><span class="dot">${ICON.code}</span><span>${esc(OWN.title)}</span></button></div></nav>
         <div class="cl-drive">
           <div class="cl-drive-code">
             <article class="cl-card cl-brief">
-              <header class="cl-q-head"><span class="cl-chip ${tele ? "tele" : ""}">${tele ? "TeleOp · " : ""}${esc(ch.topic)}</span>${lesson ? `<button type="button" class="cl-lesson-link" data-lesson="${lesson.id}">${ICON.book} Lesson: ${esc(lesson.title)}</button>` : ""}<span class="cl-count">Challenge ${ci + 1} of ${DATA.CHALLENGES.length}</span></header>
+              <header class="cl-q-head"><span class="cl-chip ${tele ? "tele" : ""}">${tele ? "TeleOp · " : ""}${esc(ch.topic)}</span>${lesson ? `<button type="button" class="cl-lesson-link" data-lesson="${lesson.id}">${ICON.book} Lesson: ${esc(lesson.title)}</button>` : ""}${ch.own ? "" : `<span class="cl-count">Challenge ${ci + 1} of ${DATA.CHALLENGES.length}</span>`}</header>
               <h2 class="cl-title">${esc(ch.title)}</h2>
               <p class="cl-prompt">${ch.brief}</p>
-              <ul class="cl-goals" data-goals></ul>
+              <ul class="cl-goals" data-goals${ch.own ? " hidden" : ""}></ul>
+              ${ch.own ? `<div class="cl-start" role="group" aria-label="Where the robot starts"><span>Start at</span>${[["x", "x", "inches"], ["y", "y", "inches"], ["h", "heading", "degrees, turning left is positive"]].map(([k, l, u]) => `<label>${l}<input type="number" inputmode="numeric" data-start="${k}" value="${ch.start[k]}" aria-label="Starting ${l} in ${u}"></label>`).join("")}<small>Or tap the field.</small></div>
+              <details class="cl-own-help"><summary>What works here</summary><ul><li>TeleOp or autonomous, <code>LinearOpMode</code> or <code>OpMode</code>. To use more than one file, paste them one after another.</li><li>Your own classes, lists, enums, and PID code all work.</li><li>Road Runner, Pedro Pathing, FTC Dashboard, cameras, and other add-on libraries don't.</li><li>Distance sensors see the walls, and color sensors see the floor. Touch sensors, switches, analog sensors, and lights won't stop your code, but they always read "not pressed" or 0.</li><li>This robot drives ${SIM.TPI.toFixed(1)} encoder ticks per inch, so distances may differ from your robot.</li><li>Motor directions are assumed to be right for your robot, so check those on the real one.</li></ul></details>` : ""}
               <div class="cl-hints" data-hints></div>
             </article>
             ${sharedNotice("drive", ch.id)}
             <div class="cl-ed-host"></div>
             <div class="cl-actions left">
               <button type="button" class="btn primary" data-go>${ICON.play} Run on the field</button>
-              <button type="button" class="btn" data-hint>${ICON.bulb} Hint</button>
-              <button type="button" class="btn ghost" data-sol>${ICON.eye} Solution</button>
-              <button type="button" class="btn ghost" data-reset>${ICON.reset} Start over</button>
+              ${ch.own ? "" : `<button type="button" class="btn" data-hint>${ICON.bulb} Hint</button>
+              <button type="button" class="btn ghost" data-sol>${ICON.eye} Solution</button>`}
+              <button type="button" class="btn ghost" data-reset>${ICON.reset} ${ch.own ? "Load the example" : "Start over"}</button>
             </div>
             <div class="cl-tools" role="group" aria-label="Save and share">
               <button type="button" class="cl-tool" data-export title="Download a .java file for Android Studio">${ICON.download} Download .java</button>
               <button type="button" class="cl-tool" data-copy>${ICON.copy} Copy code</button>
               <button type="button" class="cl-tool" data-share>${ICON.link} Share link</button>
+              ${beforeButton(st)}
             </div>
           </div>
           <div class="cl-drive-sim">
@@ -702,19 +752,20 @@
               ${tele ? `<div class="cl-pad" data-pad>
                 <div class="cl-pad-top"><button type="button" data-btn="lb">LB</button><span class="cl-pad-status" data-padstatus>Keyboard or touch</span><button type="button" data-btn="rb">RB</button></div>
                 <div class="cl-pad-main">
-                  <div class="cl-stick" data-stick="left" aria-label="Left stick"><span class="knob"></span></div>
+                  <div class="cl-stick" data-stick="left" role="img" aria-label="Left stick. Drag it, or press W, A, S, and D."><span class="knob"></span></div>
                   <div class="cl-face"><button type="button" data-btn="y" class="y">Y</button><button type="button" data-btn="x" class="x">X</button><button type="button" data-btn="b" class="b">B</button><button type="button" data-btn="a" class="a">A</button></div>
-                  <div class="cl-stick" data-stick="right" aria-label="Right stick"><span class="knob"></span></div>
+                  <div class="cl-stick" data-stick="right" role="img" aria-label="Right stick. Drag it, or press the arrow keys."><span class="knob"></span></div>
                 </div>
                 <p class="cl-pad-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> left stick · <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> right stick · <kbd>J</kbd> A · <kbd>K</kbd> B · <kbd>U</kbd> X · <kbd>I</kbd> Y · <kbd>Q</kbd> <kbd>E</kbd> bumpers. A USB or Bluetooth controller works too.</p>
               </div>` : ""}
-              <div class="cl-telemetry"><div class="cl-tel-head">Telemetry</div><pre data-tel>No telemetry yet.</pre></div>
-              <details class="cl-vars" open><summary><span>Variables</span><small data-where></small></summary><div data-vars><p class="cl-vars-empty">Run your code, or press Step to go one line at a time and watch every variable change.</p></div></details>
+              <div class="cl-telemetry"><div class="cl-tel-head">Telemetry</div><pre data-tel tabindex="0" role="region" aria-label="Telemetry">No telemetry yet.</pre></div>
+              ${ch.own ? `<div class="cl-telemetry cl-parts"><div class="cl-tel-head">Parts</div><div data-parts tabindex="0" role="region" aria-label="Parts"><p>Run your code to see its motors, servos, and sensors.</p></div></div>` : ""}
+              <details class="cl-vars" open><summary><span>Variables</span><small data-where></small></summary><div data-vars tabindex="0" role="region" aria-label="Variables"><p class="cl-vars-empty">Run your code, or press Step to go one line at a time and watch every variable change.</p></div></details>
               <div class="cl-log" data-log aria-live="polite"></div>
             </div>
           </div>
         </div>`;
-      ed = createEditor($(".cl-ed-host", P), { value: useShared ? shared.code : st.code ?? ch.template, onChange: (v) => { st.code = v; save(); }, onRun: () => go(ch), snippets: tele ? SNIPS_TELE : SNIPS_DRIVE, label: `Code for ${ch.title}` });
+      ed = createEditor($(".cl-ed-host", P), { value: useShared ? shared.code : st.code ?? ch.template, onChange: (v) => keepCode("drive", st, ch.id, v), onRun: () => go(ch), snippets: [...(tele ? SNIPS_TELE : SNIPS_DRIVE), ...(ch.snips || [])], label: `Code for ${ch.title}` });
       canvas = $(".cl-field", P); ctx = canvas.getContext("2d");
       world = SIM.createWorld(ch, { battery: 1 });
       renderGoals(SIM.goals(world, false));
@@ -724,22 +775,29 @@
       $("[data-lesson]", P)?.addEventListener("click", (e) => goTo("learn", e.currentTarget.dataset.lesson));
       $("[data-go]", P).addEventListener("click", () => go(ch));
       $("[data-play]", P).addEventListener("click", () => { if (sim.run && sim.run.paused) resume(); else go(ch); });
-      $("[data-pause]", P).addEventListener("click", () => { if (!sim.run) return; if (sim.run.stepMode) resume(); else { sim.run.pause(); } });
+      $("[data-pause]", P).addEventListener("click", () => { if (!sim.run) return; if (sim.run.stepMode) resume(); else { sim.run.freeze(); } });
       $("[data-step]", P).addEventListener("click", () => { if (!sim.run) go(ch, true); else sim.run.step(); });
       $("[data-stop]", P).addEventListener("click", () => { if (sim.run) { sim.run.stop(); finishRun(ch, true); } });
       $("[data-home]", P).addEventListener("click", () => { stopSim(); world = SIM.createWorld(ch, { battery: 1 }); hideResult(); setState("READY"); $("[data-time]", P).textContent = "0.0 s"; $("[data-tel]", P).textContent = "No telemetry yet."; $("[data-log]", P).innerHTML = ""; ed.running(0); renderGoals(SIM.goals(world, false)); updatePose(); paintField(); });
       $$("[data-speed]", P).forEach((b) => b.addEventListener("click", () => { sim.speed = +b.dataset.speed; $$("[data-speed]", P).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }));
-      $("[data-hint]", P).addEventListener("click", () => {
+      if (ch.own) {
+        const setStart = (s) => { ch.start = st.start = { x: Math.round(Math.min(135, Math.max(9, s.x))), y: Math.round(Math.min(135, Math.max(9, s.y))), h: Math.round(((s.h + 180) % 360 + 360) % 360 - 180) }; save();
+          $$("[data-start]", P).forEach((i) => { i.value = ch.start[i.dataset.start]; }); if (!sim.run) { world = SIM.createWorld(ch, { battery: 1 }); hideResult(); updatePose(); paintField(); } };
+        $$("[data-start]", P).forEach((i) => i.addEventListener("change", () => setStart({ ...ch.start, [i.dataset.start]: Number.isFinite(i.valueAsNumber) ? i.valueAsNumber : OWN_START[i.dataset.start] })));
+        canvas.classList.add("tap"); canvas.addEventListener("click", (e) => { if (sim.run) return; const r = canvas.getBoundingClientRect(); setStart({ ...ch.start, x: ((e.clientX - r.left) / r.width) * SIM.FIELD, y: (1 - (e.clientY - r.top) / r.height) * SIM.FIELD }); });
+      }
+      $("[data-hint]", P)?.addEventListener("click", () => {
         hintsShown = Math.min(ch.hints.length, hintsShown + 1);
         $("[data-hints]", P).innerHTML = ch.hints.slice(0, hintsShown).map((h, i) => `<div class="cl-hint">${ICON.bulb}<p><b>Hint ${i + 1}.</b> ${h}</p></div>`).join("");
         if (hintsShown >= ch.hints.length) $("[data-hint]", P).disabled = true;
       });
-      twoStep($("[data-sol]", P), "Replace your code?", () => { ed.set(ch.solution); st.code = ch.solution; save(); log("info", "Loaded a working solution. Run it, then change numbers to see what happens."); });
-      twoStep($("[data-reset]", P), "Click again to reset", () => { ed.set(ch.template); st.code = ch.template; save(); });
+      if (!ch.own) twoStep($("[data-sol]", P), "Replace your code?", () => { swapCode(P, st, ed, ch.solution, ch.template); keepCode("drive", st, ch.id, ch.solution); log("info", "Loaded a working solution. Run it, then change numbers to see what happens."); });
+      twoStep($("[data-reset]", P), "Click again to reset", () => { swapCode(P, st, ed, ch.template, ch.template); keepCode("drive", st, ch.id, ch.template); });
       $("[data-export]", P).addEventListener("click", () => { const f = toJavaFile(ed.get()); download(f.name, f.text); trophy("cl-export"); toast(`Downloaded ${f.name}. Put it in TeamCode/src/main/java/org/firstinspires/ftc/teamcode.`); });
       $("[data-copy]", P).addEventListener("click", () => copyCode(ed.get()));
       $("[data-share]", P).addEventListener("click", () => shareLink("drive", ch.id, ed.get()));
-      $("[data-mine]", P)?.addEventListener("click", () => { shared = null; history.replaceState(null, "", "#drive"); draw(); });
+      $("[data-mine]", P)?.addEventListener("click", () => { backToMine("drive", st); draw(); });
+      wireBefore(P, st, () => ed, () => keepCode("drive", st, ch.id, ed.get()));
       new ResizeObserver(() => paintField()).observe(canvas);
       paintField();
     };
@@ -749,7 +807,7 @@
     const renderGoals = (gs) => {
       $("[data-goals]", P).innerHTML = gs.map((g) => `<li class="${g.state}"><span class="gi">${g.state === "done" ? ICON.check : g.state === "fail" ? ICON.x : ""}</span>${esc(g.text)}</li>`).join("");
     };
-    const headingDeg = () => { let d = (world.robot.h * 180) / Math.PI; d = ((d + 180) % 360 + 360) % 360 - 180; return d; };
+    const headingDeg = () => { let d = (world.robot.h * 180) / Math.PI; d = ((d + 180) % 360 + 360) % 360 - 180; return Math.abs(d) < 0.5 ? 0 : d; };
     function updatePose() {
       const r = world.robot, el = $("[data-pose]", P); if (!el) return;
       el.textContent = `x ${r.x.toFixed(1)} in · y ${r.y.toFixed(1)} in · heading ${headingDeg().toFixed(0)}°`;
@@ -759,12 +817,31 @@
         const parts = [`Robot at ${Math.round(r.x)} by ${Math.round(r.y)} inches, facing ${Math.round(headingDeg())} degrees`];
         for (const z of world.ch.zones || []) parts.push(`${z.label} from ${z.x} to ${z.x + z.w} across and ${z.y} to ${z.y + z.h} up`);
         (world.ch.checkpoints || []).forEach((c, i) => parts.push(`checkpoint ${c.label} at ${c.x}, ${c.y}${world.cp > i ? " reached" : ""}`));
+        for (const t of world.ch.tapes || []) parts.push(`${t.color} tape at ${t.y} up`);
         if (world.sample) parts.push(world.sample.held ? "holding the sample" : `sample at ${Math.round(world.sample.x)}, ${Math.round(world.sample.y)}`);
         canvas.setAttribute("aria-label", `Field, 144 inches square. ${parts.join(". ")}.`);
       }
     }
+    /** Every motor, servo, and sensor the program asked for, with what it's doing now. */
+    const WHEEL_WORDS = { frontLeft: "front left wheel", frontRight: "front right wheel", backLeft: "back left wheel", backRight: "back right wheel", left: "left wheels", right: "right wheels" };
+    function renderParts(w) {
+      const spot = (m) => Object.keys(w.wheels).find((k) => w.wheels[k] === m), bar = (p) => `<i class="pw" aria-hidden="true"><i style="${p < 0 ? "right" : "left"}:50%;width:${(Math.abs(p) * 50).toFixed(0)}%"></i></i>`;
+      const rows = Object.entries(w.devices).map(([name, d]) => {
+        const m = w.motors[name], s = w.servos[name], c = w.spinners[name];
+        if (m) { const p = w.programDone ? 0 : m.mode === "RUN_TO_POSITION" ? (m.dir * m.vel) / (45 * SIM.TPI) : m.power; return [name, WHEEL_WORDS[spot(m)] || "motor", bar(Math.max(-1, Math.min(1, p))), `${(w.programDone ? 0 : m.power).toFixed(2)} · ${Math.round(m.dir * (m.raw - m.rawOffset))} ticks`]; }
+        if (s) return [name, "servo", bar(s.target == null ? 0 : s.target * 2 - 1), s.target == null ? "not moved yet" : s.target.toFixed(2)];
+        if (c) return [name, "spinning servo", bar(w.programDone ? 0 : c.power), (w.programDone ? 0 : c.power).toFixed(2)];
+        return [name, { IMU: "IMU", DistanceSensor: "distance sensor", ColorSensor: "color sensor", TouchSensor: "touch sensor", DigitalChannel: "switch", AnalogInput: "analog sensor", LED: "light" }[d.cls] || d.cls, "", d.cls === "IMU" ? `${Math.round(w.yaw()) || 0}°` : d.cls === "DistanceSensor" ? (w.look() > SIM.EYE_RANGE ? "nothing in range" : `${w.look().toFixed(1)} in`) : "ready"];
+      });
+      $("[data-parts]", P).innerHTML = rows.length ? `<table><tbody>${rows.map(([n, k, b, v]) => `<tr><th scope="row">${esc(n)}<small>${k}</small></th><td>${b}</td><td>${v}</td></tr>`).join("")}</tbody></table>` : "<p>Your code hasn't asked for any parts yet.</p>";
+    }
     function updateBest(ch) { const st = state.auto[ch.id] || {}, el = $("[data-best]", P); if (el) el.textContent = st.best != null && Number.isFinite(st.best) ? `Your best: ${st.best.toFixed(1)} s` : ""; }
-    const stopSim = () => { cancelAnimationFrame(sim.raf); sim.raf = 0; if (sim.run && !sim.run.over) sim.run.stop(); sim.run = null; pad.keys.clear(); };
+    const stopSim = () => { cancelAnimationFrame(sim.raf); sim.raf = 0; const live = sim.run && !sim.run.over;
+      if (live) sim.run.stop();
+      sim.run = null; pad.keys.clear();
+      if ($("[data-play]", P)) syncButtons(); // the buttons go back to "ready", even when a reset or another tab ended the run
+      if (live && ed) { setState("STOPPED"); ed.running(0); }
+    };
     sim.stop = stopSim;
     function syncButtons() {
       const run = sim.run, live = !!run && !run.over;
@@ -778,6 +855,7 @@
     function resume() { if (!sim.run) return; sim.run.resume(); syncButtons(); }
 
     function go(ch, stepping = false) {
+      if (ch.own && (ch.mode === "teleop") !== isTele(ed.get())) draw(); // the code changed between autonomous and TeleOp, so the gamepad comes or goes
       stopSim(); hideResult();
       $("[data-log]", P).innerHTML = ""; $("[data-tel]", P).textContent = "No telemetry yet."; ed.clearError(); prevVars = null;
       let run;
@@ -803,7 +881,7 @@
         ed.running(w.programDone ? 0 : run.paused ? run.pausedLine : run.interp.curLine);
         if (run.paused && run.pausedLine !== lastPausedLine) { lastPausedLine = run.pausedLine; ed.focusLine(run.pausedLine); }
         if (run.paused || now - lastVars > 160) { lastVars = now; prevVars = renderVars(P, run.interp.snapshot(), prevVars); }
-        renderGoals(SIM.goals(w, false));
+        renderGoals(SIM.goals(w, false)); if (ch.own) renderParts(w);
         updatePose(); syncButtons();
         paintField();
         if (run.over) return finishRun(ch);
@@ -826,7 +904,14 @@
         showResult(false, "Your code hit an error", run.error.message);
         return;
       }
+      if (ch.own) renderParts(w);
       if (run.endReason === "noStart") log("warn", "The program ended without calling waitForStart(), so the match never started.");
+      if (ch.own) {
+        setState("DONE", "good"); trophy("cl-first-auto");
+        const wheels = Object.keys(w.wheels).length, r = w.robot;
+        showResult(true, "Your program ran", wheels < 2 ? "No drive motors were found by name, so the robot stayed put. Names like leftFront or right_drive become wheels." : `It took ${Math.max(0, run.endedAt - (w.startT ?? run.endedAt)).toFixed(1)} s. The robot stopped at x ${r.x.toFixed(0)}, y ${r.y.toFixed(0)}, facing ${headingDeg().toFixed(0)}°.`);
+        return;
+      }
       const r = run.result; renderGoals(r.goals);
       setState(r.pass ? "COMPLETE" : "DONE", r.pass ? "good" : "");
       if (r.pass) {
@@ -853,7 +938,7 @@
       el.innerHTML = `<div class="cl-result-card"><span class="cl-result-ico">${ok ? ICON.check : ICON.x}</span><b>${esc(title)}</b><p>${esc(text)}</p>
         <div class="cl-result-actions">${ok && next ? `<button type="button" class="btn primary sm" data-next-c>Next challenge ${ICON.arrow}</button>` : ""}<button type="button" class="btn sm" data-again>${ok ? "Run again" : "Try again"}</button><button type="button" class="btn ghost sm" data-close>Close</button></div></div>`;
       el.hidden = false;
-      $("[data-again]", el).addEventListener("click", () => go(DATA.CHALLENGES.find((c) => c.id === cur)));
+      $("[data-again]", el).addEventListener("click", () => go(ALL.find((c) => c.id === cur)));
       $("[data-close]", el).addEventListener("click", hideResult);
       $("[data-next-c]", el)?.addEventListener("click", () => { cur = next.id; draw(); P.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" }); });
     }
@@ -890,8 +975,9 @@
         let fs = Math.max(8, 3.1 * s); ctx.font = `700 ${fs}px "JetBrains Mono", monospace`;
         const widest = Math.max(...lines.map((l) => ctx.measureText(l).width)); if (widest > z.w * s * 0.86) { fs *= (z.w * s * 0.86) / widest; ctx.font = `700 ${fs}px "JetBrains Mono", monospace`; }
         ctx.fillStyle = `rgba(${col},.95)`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        lines.forEach((l, i) => ctx.fillText(l, X(z.x + z.w / 2), Y(z.y + z.h / 2) + (i - (lines.length - 1) / 2) * fs * 1.15));
+        lines.forEach((l, i) => ctx.fillText(l, X(z.x + z.w / 2), (z.h < 10 ? Y(z.y) + fs * 0.95 : Y(z.y + z.h / 2)) + (i - (lines.length - 1) / 2) * fs * 1.15));
       }
+      for (const t of ch.tapes || []) { ctx.fillStyle = { blue: "#2f7fe0", red: "#e0483f", white: "#e9eef4", yellow: "#ffc13d" }[t.color]; ctx.fillRect(X(t.x), Y(t.y + t.h), t.w * s, t.h * s); }
       // barriers
       for (const o of ch.obstacles || []) {
         ctx.save(); ctx.beginPath(); ctx.roundRect(X(o.x), Y(o.y + o.h), o.w * s, o.h * s, 1.2 * s); ctx.fillStyle = "#2a3441"; ctx.fill(); ctx.clip();
@@ -905,7 +991,7 @@
         ctx.setLineDash(done ? [] : [2.5 * s, 2 * s]); ctx.strokeStyle = done ? "#3ddc97" : "#c38bff"; ctx.lineWidth = Math.max(1.5, (next ? 0.7 : 0.5) * s); ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = done ? "#3ddc97" : "#d9b8ff"; ctx.font = `700 ${Math.max(10, 4 * s)}px "Space Grotesk", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(c.label, X(c.x), Y(c.y));
       });
-      const st0 = ch.start;
+      const st0 = world.start;
       ctx.save(); ctx.translate(X(st0.x), Y(st0.y)); ctx.rotate(-st0.h * Math.PI / 180); ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.setLineDash([2 * s, 2 * s]); ctx.lineWidth = Math.max(1, 0.4 * s); ctx.strokeRect(-SIM.HALF * s, -SIM.HALF * s, SIM.ROBOT * s, SIM.ROBOT * s); ctx.restore(); ctx.setLineDash([]);
       // best run ghost
       const best = state.auto[ch.id]?.bestTrail;
@@ -918,6 +1004,11 @@
       // robot
       const r = world.robot, h = SIM.HALF * s, mec = world.drive === "mecanum";
       ctx.save(); ctx.translate(X(r.x), Y(r.y)); ctx.rotate(-r.h);
+      if (Object.values(world.devices).some((d) => d.cls === "DistanceSensor")) { // the distance sensor's beam, up to what it can see
+        const far = world.look(), len = Math.min(far, SIM.EYE_RANGE) * s, hit = far <= SIM.EYE_RANGE;
+        ctx.strokeStyle = hit ? "rgba(255,107,107,.75)" : "rgba(255,107,107,.3)"; ctx.setLineDash([1.6 * s, 1.4 * s]); ctx.lineWidth = Math.max(1, 0.5 * s); ctx.beginPath(); ctx.moveTo(0, -h); ctx.lineTo(0, -h - len); ctx.stroke(); ctx.setLineDash([]);
+        if (hit) { ctx.fillStyle = "#ff6b6b"; ctx.beginPath(); ctx.arc(0, -h - len, 1.3 * s, 0, Math.PI * 2); ctx.fill(); }
+      }
       ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.roundRect(-h + s, -h + 1.5 * s, 2 * h, 2 * h, 2.5 * s); ctx.fill();
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
         const wx = sx * (h - 1.2 * s) - 1.5 * s, wy = sy * 4.5 * s - 2.6 * s;
@@ -948,38 +1039,98 @@
   const TRACKS = [["code", "Coding", ICON.code], ["cad", "CAD", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>'],
     ["outreach", "Outreach", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>']];
   const trackOf = (l) => l.track || "code";
+  /** One numbered step of a lesson: words, a picture, code with notes, and a tip. */
+  function lessonPart(p, i) {
+    const lines = ([a, b]) => (a === b ? `Line ${a}` : `Lines ${a}–${b}`);
+    return `<section class="cl-part"><h3><span class="cl-part-n" aria-hidden="true">${i + 1}</span>${esc(p.h)}</h3>
+      <div class="cl-lesson-body">${p.p}</div>
+      ${p.fig ? `<figure class="cl-fig">${TEACH.figures[p.fig]}</figure>` : ""}
+      ${p.code ? `<div class="cl-explain">${codeView(p.code)}${p.notes ? `<ol class="cl-notes" aria-label="What each part does">${p.notes.map((n) => `<li><button type="button" aria-pressed="false" data-from="${n[0]}" data-to="${n[1]}"><b>${lines(n)}</b><span>${n[2]}</span></button></li>`).join("")}</ol>` : ""}</div>` : ""}
+      ${p.tip ? `<p class="cl-ltip">${ICON.bulb}<span><b>Tip:</b> ${p.tip}</span></p>` : ""}</section>`;
+  }
+  /** Says in words where the robot ended up. */
+  function whereItWent(r) {
+    const n = Math.round, bits = [], f = n(r.forward), s = n(r.right), t = n(r.turn);
+    if (f) bits.push(`${Math.abs(f)} ${Math.abs(f) === 1 ? "inch" : "inches"} ${f > 0 ? "forward" : "back"}`);
+    if (s) bits.push(`${Math.abs(s)} ${Math.abs(s) === 1 ? "inch" : "inches"} to the ${s > 0 ? "right" : "left"}`);
+    const turned = Math.abs(t) > 2 ? `${bits.length ? ", and it turned" : "The robot turned"} ${Math.abs(t)}° ${t > 0 ? "left" : "right"}` : "";
+    return `${bits.length ? `The robot ended up ${bits.join(" and ")}` : ""}${turned}${bits.length || turned ? "." : "The robot didn't move."}`;
+  }
+  const miniField = (r) => `<svg class="cl-mini" viewBox="0 0 144 144" role="img" aria-label="${esc(whereItWent(r))}">${[24, 48, 72, 96, 120].map((v) => `<path class="grid" d="M${v} 0V144M0 ${v}H144"/>`).join("")}<rect class="wall" x="1" y="1" width="142" height="142" rx="2"/><rect class="ghost" x="-9" y="-9" width="18" height="18" rx="3" transform="translate(${r.start.x} ${144 - r.start.y})"/><polyline class="path" points=""/><g class="bot"><rect x="-9" y="-9" width="18" height="18" rx="3"/><path d="M-4 -3 0 -8 4 -3Z"/></g></svg>`;
+  let replay = 0;
+  /** Plays a finished run back in the small field and the Driver Station screen, at up to 4 seconds. */
+  function playBack(box, r) {
+    cancelAnimationFrame(replay);
+    const bot = $(".bot", box), path = $(".path", box), tel = $("[data-ltel]", box), fr = r.frames; let last = fr.length - 1;
+    while (last > 1 && fr[last].tel === fr[last - 1].tel && Math.hypot(fr[last].x - fr[last - 1].x, fr[last].y - fr[last - 1].y) < 0.01 && Math.abs(fr[last].h - fr[last - 1].h) < 0.05) last--;
+    const pts = fr.map((f) => `${f.x.toFixed(1)},${(144 - f.y).toFixed(1)}`);
+    const at = (i) => { const f = fr[i]; if (bot) { bot.setAttribute("transform", `translate(${f.x} ${144 - f.y}) rotate(${-f.h})`); path.setAttribute("points", pts.slice(0, i + 1).join(" ")); } const t = f.tel || "Nothing on the screen."; if (tel.textContent !== t) tel.textContent = t; };
+    if (reducedMotion) return at(last);
+    const long = Math.min(4000, last * 50), t0 = performance.now();
+    const tick = (now) => { if (!box.isConnected) return; const k = Math.min(1, Math.max(0, (now - t0) / (long || 1))); at(Math.round(k * last)); if (k < 1) replay = requestAnimationFrame(tick); };
+    replay = requestAnimationFrame(tick);
+  }
+
   function renderLearn() {
-    const P = panels.learn, L = DATA.LESSONS || [];
-    state.learnChecks ||= {};
+    const P = panels.learn, L = DATA.LESSONS;
+    state.learnChecks ||= {}; state.learnTry ||= {}; state.learnQuiz ||= {};
     let cur = state.cur.learn && L.some((l) => l.id === state.cur.learn) ? state.cur.learn : (L.find((l) => !state.learn[l.id]) || L[0]).id;
     const practiceFor = (lid) => [
       ...DATA.DEBUG.filter((q) => DATA.TOPIC_LESSON[q.topic] === lid).map((q) => ["debug", q.id, `Debug: ${q.title}`]),
       ...DATA.DRILLS.filter((d) => DATA.TOPIC_LESSON[d.topic] === lid).map((d) => ["write", d.id, `Write: ${d.title}`]),
       ...DATA.CHALLENGES.filter((c) => DATA.TOPIC_LESSON[c.topic] === lid).map((c) => ["drive", c.id, `Drive: ${c.title}`]),
     ];
+    const finished = (id) => !!state.learn[id];
+    /** A lesson is finished when its questions are answered, or when someone moves on with "Next lesson". */
+    const finish = (id) => { if (finished(id)) return false; state.learn[id] = true; save(); updateProgress(); drawSide(); if (L.every((x) => finished(x.id))) trophy("cl-learn-all"); return true; };
+    const list = () => { const t = trackOf(L.find((x) => x.id === cur)); return L.filter((x) => trackOf(x) === t); };
+    const go = (id) => { cur = id; draw(); const top = $(".cl-lesson", P); if (top.getBoundingClientRect().top < 0 || innerWidth < 900) top.scrollIntoView({ block: "start", behavior: "auto" }); };
+    const nextIn = (track) => { const tl = L.filter((x) => trackOf(x) === track); return (tl.find((x) => !finished(x.id)) || tl[0]).id; };
+    function drawSide() {
+      const items = list(), track = trackOf(items[0]), tName = TRACKS.find((t) => t[0] === track)[1], groups = [...new Set(items.map((x) => x.group || ""))];
+      $(".cl-side", P).innerHTML = `
+            <div class="cl-tracks" role="tablist" aria-label="Lesson tracks">${TRACKS.map(([id, name, ico]) => { const tl = L.filter((x) => trackOf(x) === id);
+              return `<button type="button" role="tab" aria-selected="${id === track}" data-track="${id}">${ico}<span>${name}</span><small>${tl.filter((x) => finished(x.id)).length}/${tl.length}</small></button>`; }).join("")}</div>
+            <div class="cl-side-head"><b>${tName} lessons</b><span>${items.filter((x) => finished(x.id)).length} of ${items.length} finished</span></div>
+            ${groups.map((g) => `${g ? `<p class="cl-group">${esc(g)}</p>` : ""}<ol class="cl-list">${items.filter((x) => (x.group || "") === g).map((x) => `<li><button type="button" data-l="${x.id}" class="${x.id === cur ? "on" : ""} ${finished(x.id) ? "done" : ""}" aria-current="${x.id === cur}"><span class="dot">${finished(x.id) ? ICON.check : items.indexOf(x) + 1}</span><span><b>${esc(x.title)}</b><small>${TEACH.minutes(TEACH.lessons[x.id])} min${finished(x.id) ? " · finished" : ""}</small></span></button></li>`).join("")}</ol>`).join("")}`;
+      // keep the lesson that's open in sight, without moving the page
+      const on = $(".cl-list .on", P), row = on.closest(".cl-list"), side = $(".cl-side", P), mid = (a, b, from, size) => a.getBoundingClientRect()[from] - b.getBoundingClientRect()[from] - (b[size] - a[size]) / 2;
+      if (row.scrollWidth > row.clientWidth) row.scrollLeft += mid(on, row, "left", "offsetWidth");
+      if (side.scrollHeight > side.clientHeight) side.scrollTop += mid(on, side, "top", "offsetHeight");
+      $$("[data-track]", P).forEach((b) => b.addEventListener("click", () => go(nextIn(b.dataset.track))));
+      $$("[data-l]", P).forEach((b) => b.addEventListener("click", () => go(b.dataset.l)));
+    }
     const draw = () => {
-      const l = L.find((x) => x.id === cur), track = trackOf(l), list = L.filter((x) => trackOf(x) === track), li = list.indexOf(l);
-      const tName = TRACKS.find((t) => t[0] === track)[1];
-      state.cur.learn = cur; if (!state.learn[cur]) { state.learn[cur] = true; updateProgress(); if (L.every((x) => state.learn[x.id])) trophy("cl-learn-all"); } save();
+      cancelAnimationFrame(replay);
+      const l = L.find((x) => x.id === cur), t = TEACH.lessons[cur], items = list(), track = trackOf(l), li = items.indexOf(l);
+      const tName = TRACKS.find((x) => x[0] === track)[1];
+      state.cur.learn = cur; save();
       const pr = track === "code" ? practiceFor(l.id) : [], done = (lv, id) => (lv === "debug" ? state.debug[id]?.solved : lv === "write" ? state.drills[id]?.done : state.auto[id]?.done);
-      const checks = state.learnChecks[l.id] || [];
-      const next = list[li + 1], nextTrack = TRACKS[(TRACKS.findIndex((t) => t[0] === track) + 1) % TRACKS.length];
+      const checks = state.learnChecks[l.id] || [], first = t.after && !finished(t.after) && L.find((x) => x.id === t.after);
+      const next = items[li + 1], nextTrack = TRACKS[(TRACKS.findIndex((x) => x[0] === track) + 1) % TRACKS.length], y = t.try;
       P.innerHTML = `
         <div class="cl-layout">
-          <aside class="cl-side">
-            <div class="cl-tracks" role="tablist" aria-label="Lesson tracks">${TRACKS.map(([id, name, ico]) => { const tl = L.filter((x) => trackOf(x) === id), read = tl.filter((x) => state.learn[x.id]).length;
-              return `<button type="button" role="tab" aria-selected="${id === track}" data-track="${id}">${ico}<span>${name}</span><small>${read}/${tl.length}</small></button>`; }).join("")}</div>
-            <div class="cl-side-head"><b>${tName} lessons</b><span>${list.filter((x) => state.learn[x.id]).length} of ${list.length} read</span></div>
-            ${sideList(list.map((x, i) => ({ id: x.id, title: x.title, topic: `Lesson ${i + 1}` })), cur, (x) => (state.learn[x.id] ? "done" : ""), "data-l")}
-          </aside>
+          <aside class="cl-side"></aside>
           <article class="cl-main cl-card cl-lesson">
-            <header class="cl-q-head"><span class="cl-chip ${track}">${tName} · Lesson ${li + 1} of ${list.length}</span><span class="cl-count">About 2 minutes</span></header>
+            <header class="cl-q-head"><span class="cl-chip ${track}">${tName} · Lesson ${li + 1} of ${items.length}</span><span class="cl-count">About ${TEACH.minutes(t)} minutes</span></header>
             <h2 class="cl-title">${esc(l.title)}</h2>
-            <div class="cl-lesson-body">${l.body}</div>
-            ${l.code ? codeView(l.code) : ""}
-            ${l.checklist ? `<div class="cl-checklist"><h3>Try it</h3><ul>${l.checklist.map((c, i) => `<li><label><input type="checkbox" data-check="${i}" ${checks.includes(i) ? "checked" : ""}><span>${esc(c)}</span></label></li>`).join("")}</ul></div>` : ""}
-            ${l.links ? `<div class="cl-links"><h3>Free resources</h3><ul>${l.links.map(([t, u]) => { const ext = /^https?:/.test(u); return `<li><a href="${esc(u)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${ext ? ICON.link : ICON.arrow}<span>${esc(t)}</span>${ext ? `<small>${esc(new URL(u).hostname.replace(/^www\./, ""))}</small>` : ""}</a></li>`; }).join("")}</ul></div>` : ""}
-            ${pr.length ? `<div class="cl-practice"><h3>Practice this</h3><div>${pr.map(([lv, id, t]) => `<button type="button" class="cl-practice-item${done(lv, id) ? " done" : ""}" data-go-lv="${lv}" data-go-id="${id}">${done(lv, id) ? ICON.check : ICON.arrow}<span>${esc(t)}</span></button>`).join("")}</div></div>` : ""}
+            <div class="cl-goalbox"><h3>What you'll learn</h3><ul>${t.goals.map((g) => `<li>${ICON.check}<span>${g}</span></li>`).join("")}</ul>
+              ${first ? `<p>New here? <button type="button" class="cl-lesson-link" data-first="${first.id}">${ICON.book} Do this one first: ${esc(first.title)}</button></p>` : ""}</div>
+            ${t.parts.map(lessonPart).join("")}
+            ${y ? `<section class="cl-try" aria-labelledby="cl-try-h"><h3 id="cl-try-h">${ICON.play} Try it</h3>
+              ${y.about ? `<p class="cl-about">${y.about}</p>` : ""}<p class="cl-task"><b>Your task:</b> ${y.task}</p>
+              ${y.setup === "robot" || y.setup === "mecanum" ? `<p class="cl-about">The motors${y.setup === "robot" ? ", servo, and sensors" : ""} are already set up for you.</p>` : ""}
+              <div class="cl-ed-host"></div>
+              ${y.pads ? `<div class="cl-pads" role="group" aria-label="What the driver is holding"><span>The driver holds:</span>${y.pads.map(([n], i) => `<button type="button" aria-pressed="${!i}" data-pad="${i}">${esc(n)}</button>`).join("")}</div>` : ""}
+              <div class="cl-actions left"><button type="button" class="btn primary" data-run>${ICON.play} Run</button><button type="button" class="btn" data-hint aria-expanded="false">${ICON.bulb} Hint</button><button type="button" class="btn ghost" data-show>${ICON.eye} Show me</button><button type="button" class="btn ghost" data-reset>${ICON.reset} Start over</button></div>
+              <div class="cl-hint" hidden>${ICON.bulb}<p>${esc(y.hint)}</p></div>
+              <div class="cl-try-out" aria-live="polite"></div></section>` : ""}
+            ${t.checklist ? `<div class="cl-checklist"><h3>Do it for real</h3><ul>${t.checklist.map((c, i) => `<li><label><input type="checkbox" data-check="${i}" ${checks.includes(i) ? "checked" : ""}><span>${esc(c)}</span></label></li>`).join("")}</ul></div>` : ""}
+            <section class="cl-slips"><h3>When it goes wrong</h3><dl>${t.slips.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl></section>
+            <section class="cl-quiz"><h3>Check yourself</h3><p class="cl-about" data-qhead></p><ol>${t.quiz.map(([q, opts], qi) => `<li data-q3="${qi}"><p id="cl-q-${qi}">${esc(q)}</p><div role="group" aria-labelledby="cl-q-${qi}">${opts.map((o, i) => `<button type="button" data-a="${i}">${esc(o)}</button>`).join("")}</div><p class="cl-why" aria-live="polite"></p></li>`).join("")}</ol></section>
+            <section class="cl-recap"><h3>The short version</h3><ul>${t.recap.map((r) => `<li>${r}</li>`).join("")}</ul></section>
+            ${pr.length ? `<div class="cl-practice"><h3>Practice this</h3><div>${pr.map(([lv, id, n]) => `<button type="button" class="cl-practice-item${done(lv, id) ? " done" : ""}" data-go-lv="${lv}" data-go-id="${id}">${done(lv, id) ? ICON.check : ICON.arrow}<span>${esc(n)}</span></button>`).join("")}</div></div>` : ""}
+            ${t.links ? `<div class="cl-links"><h3>Read more</h3><ul>${t.links.map(([n, u]) => { const ext = /^https?:/.test(u); return `<li><a href="${esc(u)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${ext ? ICON.link : ICON.arrow}<span>${esc(n)}</span>${ext ? `<small>${esc(new URL(u).hostname.replace(/^www\./, ""))}</small>` : ""}</a></li>`; }).join("")}</ul></div>` : ""}
             <footer class="cl-actions">
               <button type="button" class="btn ghost" data-prev ${li === 0 ? "disabled" : ""}>Previous</button>
               ${next ? `<button type="button" class="btn primary" data-next>Next lesson ${ICON.arrow}</button>`
@@ -988,15 +1139,60 @@
             </footer>
           </article>
         </div>`;
-      $$("[data-track]", P).forEach((b) => b.addEventListener("click", () => { const tl = L.filter((x) => trackOf(x) === b.dataset.track); cur = (tl.find((x) => !state.learn[x.id]) || tl[0]).id; draw(); }));
-      $$("[data-l]", P).forEach((b) => b.addEventListener("click", () => { cur = b.dataset.l; draw(); }));
+      drawSide();
+      // notes light up the lines they're about
+      $$(".cl-explain", P).forEach((ex) => { const lines = $$(".cl-line", ex), btns = $$(".cl-notes button", ex);
+        btns.forEach((b) => b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true";
+          btns.forEach((x) => x.setAttribute("aria-pressed", String(x === b && on)));
+          lines.forEach((ln, i) => ln.classList.toggle("lit", on && i + 1 >= +b.dataset.from && i + 1 <= +b.dataset.to)); })); });
+      if (y) wireTry(l, y);
+      wireQuiz(l, t);
+      $("[data-first]", P)?.addEventListener("click", (e) => go(e.currentTarget.dataset.first));
       $$("[data-go-lv]", P).forEach((b) => b.addEventListener("click", () => goTo(b.dataset.goLv, b.dataset.goId)));
-      $$("[data-check]", P).forEach((c) => c.addEventListener("change", () => { const i = Number(c.dataset.check), arr = new Set(state.learnChecks[l.id] || []); c.checked ? arr.add(i) : arr.delete(i); state.learnChecks[l.id] = [...arr]; save(); if (arr.size === l.checklist.length) toast("Checklist done. Nice!"); }));
-      $("[data-prev]", P).addEventListener("click", () => { cur = list[li - 1].id; draw(); });
-      $("[data-next]", P)?.addEventListener("click", () => { cur = next.id; draw(); P.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" }); });
-      $("[data-start]", P)?.addEventListener("click", () => show("debug"));
-      $("[data-track-next]", P)?.addEventListener("click", (e) => { const tl = L.filter((x) => trackOf(x) === e.currentTarget.dataset.trackNext); cur = tl[0].id; draw(); });
+      $$("[data-check]", P).forEach((c) => c.addEventListener("change", () => { const i = Number(c.dataset.check), arr = new Set(state.learnChecks[l.id] || []); c.checked ? arr.add(i) : arr.delete(i); state.learnChecks[l.id] = [...arr]; save(); if (arr.size === t.checklist.length) toast("Checklist done. Nice!"); }));
+      $("[data-prev]", P).addEventListener("click", () => go(items[li - 1].id));
+      $("[data-next]", P)?.addEventListener("click", () => { finish(l.id); go(next.id); });
+      $("[data-start]", P)?.addEventListener("click", () => { finish(l.id); show("debug"); $(".cl-tabs").scrollIntoView({ block: "start", behavior: "auto" }); });
+      $("[data-track-next]", P)?.addEventListener("click", (e) => { finish(l.id); go(L.find((x) => trackOf(x) === e.currentTarget.dataset.trackNext).id); });
     };
+    /** The "Try it" box: change a small program, run it, and watch. */
+    function wireTry(l, y) {
+      const box = $(".cl-try", P), out = $(".cl-try-out", box), mine = () => (state.learnTry[l.id] ||= {}); let pad = 0;
+      const ed = createEditor($(".cl-ed-host", box), { value: state.learnTry[l.id]?.code ?? y.code, label: `Try it: ${l.title}`, onRun: () => run(),
+        onChange: (v) => { mine().code = v === y.code ? undefined : v; save(); } });
+      const put = (v) => { ed.set(v); mine().code = v === y.code ? undefined : v; save(); };
+      const run = () => {
+        const code = ed.get(), r = TEACH.runTry(SIM, y, code, pad); ed.clearError(); cancelAnimationFrame(replay);
+        if (!r.error && !r.done && pad) r.done = TEACH.runTry(SIM, y, code, 0).done;
+        if (r.error) ed.error(r.error.line, r.error.message);
+        if (r.done) { mine().done = true; save(); }
+        const claw = y.show && r.w?.servos[y.show];
+        out.innerHTML = `${r.error ? `<div class="cl-fb bad">${ICON.x}<div><b>The program stopped at line ${r.error.line}.</b><p>${esc(r.error.message)}</p></div></div>`
+          : r.done ? `<div class="cl-fb good">${ICON.check}<div><b>You did it!</b><p>${y.field ? esc(whereItWent(r)) : "That's the task done. Keep changing things and see what happens."}</p></div></div>`
+          : `<div class="cl-fb reveal">${ICON.bulb}<div><b>It runs. Now for the task.</b><p>${y.field ? `${esc(whereItWent(r))} ` : ""}${esc(y.task.replace(/^(Run it[^.!]*[.!]|Press Run[^.!]*[.!])\s*/, ""))}</p></div></div>`}
+          ${r.w ? `<div class="cl-try-view${y.field ? " has-field" : ""}">${y.field ? miniField(r) : ""}<div class="cl-telemetry"${y.field && !r.frames.some((f) => f.tel) ? " hidden" : ""}><div class="cl-tel-head">Driver Station</div><pre data-ltel tabindex="0" role="region" aria-label="What the Driver Station shows"></pre></div></div>` : ""}
+          ${claw ? `<p class="cl-about">The ${esc(y.show)} finished at <b>${claw.pos.toFixed(2)}</b>.</p>` : ""}${r.log.length ? `<p class="cl-about">${esc([...new Set(r.log)].join(" "))}</p>` : ""}`;
+        if (r.w) playBack(out, r);
+      };
+      $("[data-run]", box).addEventListener("click", run);
+      $$("[data-pad]", box).forEach((b) => b.addEventListener("click", () => { pad = +b.dataset.pad; $$("[data-pad]", box).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); run(); }));
+      $("[data-hint]", box).addEventListener("click", (e) => { const h = $(".cl-hint", box); h.hidden = !h.hidden; e.currentTarget.classList.toggle("on", !h.hidden); e.currentTarget.setAttribute("aria-expanded", String(!h.hidden)); });
+      $("[data-show]", box).addEventListener("click", () => { put(TEACH.solved(y)); run(); });
+      twoStep($("[data-reset]", box), "Click again to reset", () => { cancelAnimationFrame(replay); put(y.code); ed.clearError(); out.innerHTML = ""; });
+    }
+    /** Three quick questions. A wrong answer says so and lets you try again. */
+    function wireQuiz(l, t) {
+      const right = new Set(state.learnQuiz[l.id] || []), head = $("[data-qhead]", P);
+      const say = () => { head.textContent = right.size >= t.quiz.length ? "All three right. Lesson finished!" : right.size ? `${right.size} of ${t.quiz.length} right so far.` : "Three quick questions. You can try again as often as you like."; };
+      $$("[data-q3]", P).forEach((li) => { const qi = +li.dataset.q3, [, , ans, why] = t.quiz[qi], btns = $$("[data-a]", li), note = $(".cl-why", li);
+        const solve = () => { btns.forEach((b, i) => { b.disabled = true; b.classList.toggle("right", i === ans); }); note.className = "cl-why good"; note.innerHTML = `<b>Right!</b> ${esc(why)}`; };
+        if (right.has(qi)) solve();
+        btns.forEach((b, i) => b.addEventListener("click", () => {
+          if (i !== ans) { b.classList.add("wrong"); b.disabled = true; note.className = "cl-why bad"; note.innerHTML = "<b>Not quite.</b> Try another one."; return; }
+          right.add(qi); state.learnQuiz[l.id] = [...right]; save(); solve(); say(); if (right.size >= t.quiz.length && finish(l.id)) toast("Lesson finished!");
+        })); });
+      say();
+    }
     draw();
   }
 
@@ -1011,10 +1207,20 @@
 
   /* ================================================================ Start */
   updateProgress();
+  function openShare(hash) {
+    const sm = hash.match(/^share=(write|drive)\.([\w-]+)\.([\w-]+)$/);
+    if (!sm || !(sm[1] === "write" ? DATA.DRILLS : [...DATA.CHALLENGES, DATA.OWN]).some((x) => x.id === sm[2])) return false;
+    unpackCode(sm[3]).then((code) => { shared = { level: sm[1], id: sm[2], code }; state.cur[sm[1]] = sm[2]; sim.stop?.(); rendered[sm[1]] = false; show(sm[1], false); }).catch(() => { toast("That share link looks broken."); show(state.tab || "learn", false); });
+    return true;
+  }
   const fromHash = location.hash.slice(1);
-  const sm = fromHash.match(/^share=(write|drive)\.([\w-]+)\.([\w-]+)$/);
-  if (sm && (sm[1] === "write" ? DATA.DRILLS : DATA.CHALLENGES).some((x) => x.id === sm[2])) {
-    unpackCode(sm[3]).then((code) => { shared = { level: sm[1], id: sm[2], code }; state.cur[sm[1]] = sm[2]; show(sm[1], false); }).catch(() => { toast("That share link looks broken."); show(state.tab || "learn", false); });
-  } else show(LEVELS.some((l) => l.id === fromHash) ? fromHash : state.tab || "learn", false);
-  addEventListener("hashchange", () => { const h = location.hash.slice(1); if (LEVELS.some((l) => l.id === h) && h !== state.tab) show(h, false); });
+  /** codelab.html#learn-encoders opens one lesson, question, drill, or challenge. */
+  function openItem(hash) {
+    const m = hash.match(/^(learn|debug|write|drive)-([\w-]+)$/), list = m && { learn: DATA.LESSONS, debug: DATA.DEBUG, write: DATA.DRILLS, drive: [...DATA.CHALLENGES, DATA.OWN] }[m[1]];
+    if (!list?.some((x) => x.id === m[2])) return false;
+    sim.stop?.(); state.cur[m[1]] = m[2]; rendered[m[1]] = false; show(m[1], false); return true;
+  }
+  if (openShare(fromHash) || openItem(fromHash)) { /* opened by the link */ }
+  else show(LEVELS.some((l) => l.id === fromHash) ? fromHash : state.tab || "learn", false);
+  addEventListener("hashchange", () => { const h = location.hash.slice(1); if (openShare(h) || openItem(h)) return; if (LEVELS.some((l) => l.id === h) && h !== state.tab) show(h, false); });
 })();

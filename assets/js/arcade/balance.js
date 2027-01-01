@@ -52,7 +52,7 @@
     if (s.over) return; s.over = true; s.overT = 0; game.stop();
     const secs = Math.floor(s.t), rec = game.submitBest(s.score, `${s.score.toLocaleString()} pts`);
     setTimeout(() => Sound.gameOver(), 500);
-    setTimeout(() => game.showOverlay(`<span class="kicker">${why}</span><h2>${secs >= 90 ? "Steady hands!" : secs >= 45 ? "Well balanced" : "Keep it level"}</h2>
+    game.later(() => game.showOverlay(`<span class="kicker">${why}</span><h2>${secs >= 90 ? "Steady hands!" : secs >= 45 ? "Well balanced" : "Keep it level"}</h2>
       <div class="big-score">${s.score.toLocaleString()}</div><p>${s.collected} pieces ${s.delivery ? "delivered" : "collected"} · ${secs} seconds · ${window.Arcade.levelName()}</p>
       ${rec ? '<span class="record">New personal best</span>' : `<p>Best: ${game.best()?.label ?? "—"}</p>`}
       <div class="overlay-actions"><button class="btn primary" data-primary>Try again</button><a class="btn" href="../arcade.html">More games</a></div>`, { onPrimary: begin }), 700);
@@ -183,7 +183,7 @@
   const steer = (e) => { const r = game.stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W; if (!s) return; const target = (x - PX) / Math.cos(s.th); dirHeld = Math.abs(target - s.u) < 10 ? 0 : Math.sign(target - s.u); };
   game.stage.addEventListener("pointerdown", (e) => { if (e.target.closest(".overlay") || game.overlayOpen()) return; dragId = e.pointerId; steer(e); });
   game.stage.addEventListener("pointermove", (e) => { if (e.pointerId === dragId) steer(e); });
-  for (const ev of ["pointerup", "pointercancel"]) game.stage.addEventListener(ev, (e) => { if (e.pointerId === dragId) { dragId = null; dirHeld = 0; } });
+  for (const ev of ["pointerup", "pointercancel"]) addEventListener(ev, (e) => { if (e.pointerId === dragId) { dragId = null; dirHeld = 0; } });
   game.onPause = () => { dirHeld = 0; };
 
   function begin() { newRun(); game.start(); game.setMessage(s.delivery ? "Drive over pieces to pick them up, then carry them to the green DELIVER pad." : "Drive with ← → to collect pieces and keep the platform level."); }

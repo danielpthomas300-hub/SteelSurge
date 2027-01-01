@@ -308,17 +308,33 @@ def this_season_card(body):
     return body.replace(empty, empty.replace("></div>", f">{card}</div>"))
 
 
+def glossary(body):
+    """The word list on the FTC page comes from content/glossary.json, which Steel AI reads too."""
+    import html, json
+    G = json.load(open(os.path.join(OUT, "content", "glossary.json"), encoding="utf-8"))
+    e = html.escape
+    rows = []
+    for w in sorted(G["words"], key=lambda w: w["t"].lower()):
+        to = f' <a href="{e(w["to"][0])}">{e(w["to"][1])}</a>' if w.get("to") else ""
+        also = f' data-also="{e(", ".join(w["also"]))}"' if w.get("also") else ""
+        rows.append(f'<div data-g="{w["g"]}"{also}><dt>{e(w["t"])}</dt><dd>{e(w["x"])}{to}</dd></div>')
+    groups = e(json.dumps(G["groups"], ensure_ascii=False))
+    mark = "<!-- glossary -->"
+    assert mark in body
+    return body.replace(mark, f'<dl class="glossary" data-groups="{groups}">\n          ' + "\n          ".join(rows) + "\n        </dl>")
+
+
 pages["ftc.html"] = shell("What is FTC?" + T, "New to FIRST Tech Challenge? How FTC seasons and matches work, every game in 3D, a rule finder, team and event lookup, judged awards, and how to get involved.", "ftc",
-  this_season_card(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ftc_page.html"), encoding="utf-8").read()), path="ftc.html",
+  glossary(this_season_card(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ftc_page.html"), encoding="utf-8").read())), path="ftc.html",
   extra_head='\n  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>\n  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>', css=("ftc.css",), js=("calc-data.js", "ftc-model.js", "pages/ftc-tools.js", "pages/ftc.js"))
 
 
 def tool_guide(what, steps, good_for, terms=()):
     """A closed "How to use this" box at the top of a tool: what it is, steps, uses, and words to know."""
     li = lambda xs: "".join(f"<li>{x}</li>" for x in xs)
-    t = f'<div><h4>Words to know</h4><dl>{"".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in terms)}</dl></div>' if terms else ""
+    t = f'<div><p class="tg-h">Words to know</p><dl>{"".join(f"<dt>{a}</dt><dd>{b}</dd>" for a, b in terms)}</dl></div>' if terms else ""
     return (f'<details class="tool-guide"><summary><span class="tg-q">?</span><span><b>How to use this</b><small>{what}</small></span></summary>'
-            f'<div class="tg-body"><div><h4>Steps</h4><ol>{li(steps)}</ol></div><div><h4>Good for</h4><ul>{li(good_for)}</ul></div>{t}</div></details>')
+            f'<div class="tg-body"><div><p class="tg-h">Steps</p><ol>{li(steps)}</ol></div><div><p class="tg-h">Good for</p><ul>{li(good_for)}</ul></div>{t}</div></details>')
 
 GUIDE_CALC = tool_guide("Work out an FTC match score, point by point.",
   ["Pick the season (this year's game is chosen for you).", "In each period (autonomous, driver-controlled, endgame), tap or type what your alliance did.", "Watch the total and breakdown update. Tap <b>Other alliance</b> to score them too and see who wins, or just type their score.", "Set a <b>Goal score</b> under <b>What would it take?</b> to see the quickest ways to reach it, win, or earn each ranking point.", "Press <b>Share this score</b> to send a link that opens with the same numbers, or <b>Save to practice log</b> to track runs."],
@@ -329,9 +345,9 @@ GUIDE_TIME = tool_guide("Practice with the same clock and timing as a real match
   ["Driver practice with real match pressure.", "Finding out whether a change to the robot made cycles faster.", "Running a scrimmage: go full screen so the whole room can see the clock and the score."],
   [("Cycle", "One trip to pick up and score."), ("Transition", "8 seconds between autonomous and TeleOp to pick up the controllers."), ("Endgame", "The last part of TeleOp. How long it is depends on the game.")])
 GUIDE_DAY = tool_guide("Everything you need between matches, on one screen.",
-  ["Pick the event you're at. This page remembers it.", "See your next match, how long you have, and who you're with and against.", "Press <b>Notes</b> on a team to read or add what your scouts found out.", "Go through the <b>Pre-match checklist</b> before every match, then press <b>Reset for the next match</b>.", "Press <b>Edit the list</b> to make the checklist fit your robot."],
-  ["Knowing when to leave the pit.", "Planning with your partner while you wait in the queue.", "Not losing a match to a loose wire or the wrong autonomous."],
-  [("Queue", "The line where teams wait for their match."), ("OpMode", "A program you choose on the Driver Station."), ("INIT", "The button that gets the chosen program ready to start.")])
+  ["Pick the event you're at. This page remembers it.", "See your next match, how long you have, and who you're with and against.", "Press <b>Notes</b> on a team to read or add what your scouts found out.", "Go through the <b>Pre-match checklist</b> before every match, then press <b>Reset for the next match</b>.", "Press <b>Edit the list</b> to make the checklist fit your robot.", "Look at <b>From the pit</b>, above your next match, for the battery to use and anything that's still broken. It shows up once you use the Pit.", "Open <b>Pit</b> to see which battery to grab next, and to write down what broke and how you fixed it.", "Go through <b>Inspection</b> before the event, so nothing surprises you at the inspector's table.", "When qualifications end, open <b>Playoffs</b>. It shows the bracket, and where a win or a loss sends you."],
+  ["Knowing when to leave the pit.", "Planning with your partner while you wait in the queue.", "Not losing a match to a loose wire, a low battery, or the wrong autonomous.", "Getting repair notes you can use in your engineering portfolio."],
+  [("Queue", "The line where teams wait for their match."), ("OpMode", "A program you choose on the Driver Station."), ("INIT", "The button that gets the chosen program ready to start."), ("Double elimination", "A playoff where an alliance is out after its second loss, not its first.")])
 GUIDE_SCOUT = tool_guide("Learn about every team at an event before alliance selection.",
   ["Pick one of Steel Surge's events, or type an event code from ftcscout.org/events.", "Browse every team's stats. Tap a team for its matches, history, and your notes.", "Add notes: how reliable a team looked, and whether you want or want to avoid them.", "Open <b>Pick list</b>. It ranks teams from their stats and your notes, and you can change how much each one counts.", "During the event, <b>Next match</b> and <b>Projection</b> update from FTCScout as results come in."],
   ["Deciding who to pick (or say yes to) at alliance selection.", "Knowing your partners and opponents before each match.", "Remembering what you saw: notes stay on your phone, even offline."],
@@ -354,7 +370,7 @@ pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC 
   + section(f"""        <div class="mt-tabs" role="tablist" aria-label="Match tools">
           <button type="button" role="tab" class="mt-tab" id="mt-tab-calc" aria-controls="mt-calc" aria-selected="true" data-mt="calc">{I('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>')}<span><b>Score calculator</b><small>Tap what an alliance scored</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-time" aria-controls="mt-time" aria-selected="false" data-mt="time">{I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6M19 5l1.5 1.5"/>')}<span><b>Match timer</b><small>Real match clock and practice log</small></span></button>
-          <button type="button" role="tab" class="mt-tab" id="mt-tab-day" aria-controls="mt-day" aria-selected="false" data-mt="day">{I('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4"/>')}<span><b>Event day</b><small>Next match and checklist</small></span></button>
+          <button type="button" role="tab" class="mt-tab" id="mt-tab-day" aria-controls="mt-day" aria-selected="false" data-mt="day">{I('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4"/>')}<span><b>Event day</b><small>Next match, pit, and playoffs</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-scout" aria-controls="mt-scout" aria-selected="false" data-mt="scout">{I('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6M11 8v6"/>')}<span><b>Event scouting</b><small>Stats, notes, and pick list</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-sheet" aria-controls="mt-sheet" aria-selected="false" data-mt="sheet">{I('<path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 13 1.5 1.5L12 12M8 18l1.5 1.5L12 17M15 13h2M15 18h2"/>')}<span><b>Scouting sheets</b><small>Count, sketch autos, compare</small></span></button>
           <button type="button" role="tab" class="mt-tab" id="mt-tab-port" aria-controls="mt-port" aria-selected="false" data-mt="port">{I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 14l2 2 4-4"/>')}<span><b>Portfolio check</b><small>Get ready for judging</small></span></button>
@@ -407,17 +423,17 @@ pages["calculator.html"] = shell("Score calculator and scouting" + T, "Free FTC 
           </div>
         </div>
         <div class="calc-mobile-bar"><span>Total</span><b id="calc-bar-total">0</b><button class="btn sm" type="button" id="calc-jump">Breakdown</button></div>
-        </div>"""), path="calculator.html", css=("scouting.css", "sheets.css", "portfolio.css", "robot.css"), js=("calc-data.js", "match-model.js", "match-voice.js", "calculator.js", "scout-model.js", "sheet-model.js", "sheet-insight.js", "qr.js", "connect.js", "room-model.js", "team-room.js", "path-model.js", "field-solids.js", "auto-sketch.js", "scouting.js", "sheets.js", "portfolio-rules.js", "portfolio.js", "robot-math.js", "robot-tools.js", "robot-calc.js", "match-timer.js", "event-day.js", "scrimmage.js", "tips.js"))
+        </div>"""), path="calculator.html", css=("scouting.css", "sheets.css", "portfolio.css", "robot.css"), js=("saved.js", "calc-data.js", "match-model.js", "match-voice.js", "calculator.js", "scout-model.js", "sheet-model.js", "sheet-insight.js", "qr.js", "connect.js", "room-model.js", "team-room.js", "path-model.js", "field-solids.js", "auto-sketch.js", "scouting.js", "sheets.js", "portfolio-rules.js", "portfolio.js", "robot-math.js", "robot-tools.js", "robot-calc.js", "match-timer.js", "event-day.js", "pit-model.js", "pit-crew.js", "scrimmage.js", "tips.js"))
 
 GUIDE_CODELAB = tool_guide("Short practice lessons in FTC Java, plus CAD and outreach.",
-  ["Pick a track. Start with the first lesson if you're new to Java.", "Read the short explanation, then fix the bug or write the code in the editor.", "Press Run (or Check) to test it right away. Hints are there if you get stuck.", "In the robot lessons, watch your code drive a simulated robot. Export it as a .java file for the real robot when it works."],
+  ["Pick a track. Start with the first lesson if you're new to Java.", "Read each step, then change the code in the <b>Try it</b> box and watch what the robot does.", "Answer the three quick questions to finish the lesson. Then practice: find bugs, write code, and drive. Hints are there if you get stuck.", "In the robot lessons, watch your code drive a simulated robot. Export it as a .java file for the real robot when it works.", "Have code from your real robot already? Open <b>Drive it</b>, choose <b>Your own code</b>, and paste it in to see it drive."],
   ["New programmers learning how FTC code is put together.", "Practising before build season, with no Android Studio or robot needed.", "Mechanical and outreach members learning the basics of CAD and running events."],
   [("OpMode", "One program the driver picks on the Driver Station, like an autonomous or TeleOp."), ("TeleOp", "Code that reads the gamepads while drivers control the robot."), ("hardwareMap", "How code finds the motors and sensors by the names set on the robot.")])
 
 pages["codelab.html"] = shell("Code Lab" + T, "Practice FTC Java programming in your browser: find bugs in real robot code, write methods that are checked instantly, and program a simulated robot's autonomous.", "codelab",
   page_hero("Code Lab", "Practice FTC programming", "Learn the Java that runs FTC robots, right in your browser: find bugs in real robot code, write methods that get checked instantly, then program a robot and drive it. Plus short CAD and outreach lessons for the whole team. No setup and no account needed.")
   + section(f'        {GUIDE_CODELAB}\n' + '        <div id="codelab"><noscript><p>The Code Lab needs JavaScript to run code in your browser.</p></noscript></div>\n        <p class="fine" style="margin-top:22px">The Code Lab runs a simplified Java in your browser, so it doesn\'t need Android Studio. It follows the FTC SDK\'s names and rules, but real robots use the full SDK: see <a href="https://ftc-docs.firstinspires.org/" target="_blank" rel="noopener">FTC Docs</a> and <a href="https://gm0.org/" target="_blank" rel="noopener">Game Manual 0</a> when you\'re ready. Your progress is saved in this browser.</p>', cls="section codelab-section"),
-  path="codelab.html", css=("codelab.css",), js=("minijava.js", "codelab-sim.js", "codelab-data.js", "codelab.js"))
+  path="codelab.html", css=("codelab.css",), js=("saved.js", "minijava.js", "codelab-sim.js", "codelab-data.js", "codelab-lessons.js", "codelab.js"))
 
 pages["trophies.html"] = shell("Trophies" + T, "Your Steel Surge trophy case: earn bronze, silver, gold, and platinum trophies by exploring the site and playing the arcade.", "trophies",
   page_hero("Trophy case", "Your trophies", "Earn bronze, silver, gold, and platinum trophies by exploring the site and playing the arcade. Collect every one to unlock the platinum trophy.")
@@ -646,7 +662,7 @@ for _n, _html in pages.items():
         continue
     for _ref in _re.findall(r'(?:src|href)="(?:\.\.?/)?(assets/[^"#]+)"', _html):
         _core.add(_ref)
-_core |= {"content/content.json", "content/seasons.json", "manifest.webmanifest", "assets/img/icon-192.png"}
+_core |= {"content/content.json", "content/seasons.json", "content/glossary.json", "manifest.webmanifest", "assets/img/icon-192.png"}
 _core |= {"content/teams.json", "assets/img/logo-mark.png", "assets/img/brands/ftcscout.svg", f"assets/js/steel-ai.js?v={V}"} | {f"assets/fonts/{f}-latin.woff2" for f in ("inter", "jetbrains-mono", "space-grotesk")}  # loaded by scripts and styles, so the pages above don't name them
 _core |= {f"assets/img/fields/{f}?v={V}" for f in os.listdir(os.path.join(OUT, "assets/img/fields")) if f.endswith(".webp")}  # field maps for scouting sheets
 SW_JS = """/* Steel Surge offline support (generated by tools/build_pages.py, don't edit).
@@ -659,7 +675,16 @@ self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CORE).then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: "reload" })).catch(() => {})))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("ss-core-") && k !== CORE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith("ss-core-") && k !== CORE) await caches.delete(k);
+    // Pages and files kept while browsing the last version would ask for styles and scripts that are gone now
+    const core = await caches.open(CORE), run = await caches.open(RUNTIME);
+    for (const r of await run.keys()) {
+      const v = new URL(r.url).searchParams.get("v");
+      if ((v && v !== VERSION && !r.url.includes("/content/")) || (await core.match(r, { ignoreSearch: !v }))) await run.delete(r);
+    }
+    await self.clients.claim();
+  })());
 });
 // The Arcade page asks whether everything is saved, and can have anything missing fetched again
 self.addEventListener("message", (e) => {
@@ -670,11 +695,11 @@ self.addEventListener("message", (e) => {
     e.ports[0].postMessage({ missing: left.length });
   })());
 });
-const fromNetwork = (req, timeout) => new Promise((ok, fail) => {
-  const t = timeout ? setTimeout(() => fail(new Error("slow")), timeout) : 0;
-  fetch(req).then((r) => { clearTimeout(t); ok(r); }, (err) => { clearTimeout(t); fail(err); });
-});
 const keep = (req, res) => { if (res && res.ok && res.type === "basic") { const copy = res.clone(); caches.open(RUNTIME).then((c) => c.put(req, copy)); } return res; };
+// The newest saved copy: what was seen last while browsing, then the copy that came with this version
+const saved = async (req) => (await (await caches.open(RUNTIME)).match(req, { ignoreSearch: true })) || caches.match(req, { ignoreSearch: true });
+const freshFirst = (req, wait) => { const net = fetch(req).then((r) => keep(req, r)); net.catch(() => {});
+  return Promise.race([net, new Promise((_, no) => setTimeout(() => no(new Error("slow")), wait))]).catch(async () => (await saved(req)) || net); };
 const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · Steel Surge</title>
 <body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#090c11;color:#e9eef4;font:16px/1.6 system-ui,sans-serif;text-align:center;padding:24px">
 <div><h1 style="margin:0 0 8px">You're offline</h1><p style="color:#97a4b4;max-width:420px">This page hasn't been saved on this device yet. Pages you've opened before, plus scouting, the score calculator, the Code Lab, and the arcade, still work.</p>
@@ -684,12 +709,11 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== location.origin) return; // other sites (FTCScout, YouTube…) go straight to the network
   if (/\\/editor\\.html$/.test(url.pathname)) return; // the editor always needs the live content
   if (req.mode === "navigate") {
-    e.respondWith(fromNetwork(req, 4000).then((r) => keep(req, r)).catch(async () =>
-      (await caches.match(req, { ignoreSearch: true })) || new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } })));
+    e.respondWith(freshFirst(req, 4000).catch(() => new Response(OFFLINE, { headers: { "Content-Type": "text/html; charset=utf-8" } })));
     return;
   }
+  if (url.pathname.includes("/content/")) { e.respondWith(freshFirst(req, 6000).catch(() => Response.error())); return; }
   if (url.search.includes("v=")) { e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((r) => keep(req, r)))); return; }
-  if (url.pathname.includes("/content/")) { e.respondWith(fetch(req).then((r) => keep(req, r)).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || Response.error()))); return; }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => { const net = fetch(req).then((r) => keep(req, r)).catch(() => hit); return hit || net; }));
 });
 """

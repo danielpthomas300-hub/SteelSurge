@@ -146,10 +146,10 @@
     const usable = ORDER.filter(deptOf);
     if (!usable.length) return;
     section.hidden = false;
-    const read = (k, store = localStorage) => { try { return JSON.parse(store.getItem(k)); } catch { return null; } };
-    const write = (k, v, store = localStorage) => { try { store.setItem(k, JSON.stringify(v)); } catch {} };
+    const read = (k, where = "localStorage") => { try { return JSON.parse(window[where].getItem(k)); } catch { return null; } };
+    const write = (k, v, where = "localStorage") => { try { window[where].setItem(k, JSON.stringify(v)); } catch {} };
     const saved = () => { const v = read(KEY); return v && TYPES[v.type] ? { ...v, picks: unpackPicks((v.picks || []).join?.("") ?? "") } : null; };
-    const friend = () => { const v = read(FRIEND, sessionStorage); return v && TYPES[v.type] ? v : null; };
+    const friend = () => { const v = read(FRIEND, "sessionStorage"); return v && TYPES[v.type] ? v : null; };
     const short = (k) => TYPES[k].name.replace(/^The /, "");
     let step = 0, picks = [], dir = 1, tab = "overview";
     const anim = (el) => { if (reducedMotion || !el) return; el.classList.remove("sq-in", "sq-back-in"); void el.offsetWidth; el.classList.add(dir > 0 ? "sq-in" : "sq-back-in"); };
@@ -184,7 +184,7 @@
       anim($(".sq-body", host)); focusHead();
       host.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => choose(Number(b.dataset.i))));
       const back = $("[data-back]", host); if (back) back.onclick = () => { dir = -1; step--; ask(); };
-      const quit = $("[data-quit]", host); if (quit) quit.onclick = () => intro();
+      const quit = $("[data-quit]", host); if (quit) quit.onclick = () => { intro(); $("[data-go]", host).focus({ preventScroll: true }); };
     }
     let busy = false;
     function choose(i) {
@@ -333,16 +333,16 @@
 
     // Keyboard: 1–4 (or A–D) answer the question on screen
     addEventListener("keydown", (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
       if (!$(".sq-q", host)) return;
       const i = "1234".indexOf(e.key) >= 0 ? "1234".indexOf(e.key) : "abcd".indexOf(e.key.toLowerCase());
-      if (i < 0 || e.key.length !== 1 || (!host.contains(document.activeElement) && host.getBoundingClientRect().bottom < 0)) return;
+      if (i < 0 || e.key.length !== 1 || (!host.contains(document.activeElement) && (host.getBoundingClientRect().bottom < 0 || host.getBoundingClientRect().top > innerHeight))) return;
       e.preventDefault(); choose(i);
     });
 
     /** #quiz=builder or #quiz=builder.012301230123 (a friend's result, with their answers). */
     const fromHash = () => { const m = location.hash.match(/^#quiz=([a-z]+)(?:\.([0-3]+))?$/); return m && usable.includes(m[1]) ? { type: m[1], picks: unpackPicks(m[2]) ? m[2] : null } : null; };
-    const openShared = (f) => { write(FRIEND, f, sessionStorage); tab = "overview"; result(f.type, null, { shared: true, theirs: unpackPicks(f.picks) }); };
+    const openShared = (f) => { write(FRIEND, f, "sessionStorage"); tab = "overview"; result(f.type, null, { shared: true, theirs: unpackPicks(f.picks) }); };
     const sh = fromHash();
     if (sh) { openShared(sh); requestAnimationFrame(() => section.scrollIntoView({ block: "start" })); }
     else intro();

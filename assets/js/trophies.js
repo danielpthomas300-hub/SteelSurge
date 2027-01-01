@@ -10,7 +10,15 @@
 (() => {
   "use strict";
   const KEY = "ss-trophies", STATS = "ss-tstats";
-  const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  /** Saved data can be damaged or come from an older version: keep only what has the same shape as the fallback `d`, and fill in what's missing. */
+  const shaped = (v, d) => {
+    if (Array.isArray(d)) return Array.isArray(v) ? v.filter((x) => x != null) : d;
+    if (!d || typeof d !== "object") return v ?? d;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return d;
+    const out = { ...d, ...v }; for (const k in d) if (d[k] && typeof d[k] === "object") out[k] = shaped(v[k], d[k]);
+    return out;
+  };
+  const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : shaped(JSON.parse(v), d); } catch { return d; } };
   const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
   const TIERS = {
@@ -152,7 +160,7 @@
     ["sd-mode", "surgedash", "silver", "Full Send", "Drive 250 tiles in one Surge Dash Sprint."],
     // Platinum
     // Code Lab
-    ["cl-learn-all", "codelab", "silver", "Bookworm", "Read every Code Lab lesson."],
+    ["cl-learn-all", "codelab", "silver", "Bookworm", "Finish every Code Lab lesson."],
     ["cl-first-bug", "codelab", "bronze", "Bug Spotter", "Solve your first Debug It question in the Code Lab."],
     ["cl-step", "codelab", "bronze", "Line by Line", "Step through your code one line at a time."],
     ["cl-teleop", "codelab", "silver", "In the Driver's Seat", "Finish a TeleOp challenge by driving the robot yourself."],
@@ -284,12 +292,12 @@
           }).join("")}</div></section>`;
         }).join("")}
         <div class="tc-foot"><p>Trophies are saved in this browser on this device.</p><button class="btn ghost sm" type="button" data-reset>Reset my trophies</button></div>`;
-      host.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { filter = b.dataset.f; draw(); }));
+      host.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { filter = b.dataset.f; draw(); host.querySelector(`[data-f="${filter}"]`).focus(); }));
       host.querySelector("[data-reset]").addEventListener("click", () => {
         if (!confirm("Reset all your trophies and progress on this device? This can't be undone.")) return;
         set(KEY, {}); set(STATS, { pages: {}, videos: {}, games: {} }); location.reload();
       });
-      if (location.hash) host.querySelector(location.hash)?.classList.add("flash");
+      if (location.hash) document.getElementById(location.hash.slice(1))?.classList.add("flash");
     };
     draw();
   }

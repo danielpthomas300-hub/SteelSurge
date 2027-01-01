@@ -26,7 +26,10 @@
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const D = Object.assign({ entries: [], custom: {}, year: Math.min(CUR, newest), view: "match", ev: {}, by: "", seat: "red1", draft: {}, plans: [], names: "", weights: {}, marks: {}, plan: {}, notes: {}, own: {} }, read(KEY) || {});
   let full = false, storageBad = false;
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { if (!storageBad) { storageBad = true; toast("This device's storage is full or turned off, so new sheets aren't being saved. Share or export them now."); } } };
+  const kept = window.Saved.keep(KEY, { state: () => D, mine: ["draft", "held", "view", "year", "seat", "by"], came: () => refresh() });
+  const save = () => { if (!kept.save() && !storageBad) { storageBad = true; toast("This device's storage is full or turned off, so new sheets aren't being saved. Share or export them now."); } };
+  /** Shows sheets that came from another phone or another tab, unless someone is typing here. */
+  function refresh() { const f = document.activeElement; if (started && !host.closest("[hidden]") && !$("[data-dialog]")?.open && ["results", "picks", "plan", "check"].includes(D.view) && !(host.contains(f) && f.matches("input, textarea, select"))) VIEWS[D.view][1](); }
   const calc = () => SEASONS.find((s) => s.year === D.year) || SEASONS[0];
   const kindKey = (kind) => `${D.year}:${kind}`;
   const custom = (kind) => D.custom[kindKey(kind)] || {};
@@ -45,7 +48,7 @@
         if (q.x == null) { if (old && !inScope(old)) return false; D.entries = D.entries.filter((e) => e !== old); gone()[q.k] = [q.at, TR.scope.y, TR.scope.ev]; return true; }
         const e = M.cleanEntry({ ...q.x, at: q.at }); if (!e || e.id !== q.k || !inScope(e)) return false; D.entries = [...D.entries.filter((x) => x !== old), e]; delete D.gone[q.k]; q.x = e; last = e; n++; return true;
       });
-      if (got.length) { save(); if (last) TR.news(n > 1 ? `Got ${n} sheets` : `${last.by || "Someone"} sent ${last.t}${last.m ? ` in Q${last.m}` : "'s pit sheet"}`); const f = document.activeElement; if (started && !host.closest("[hidden]") && !$("[data-dialog]")?.open && ["results", "picks", "plan", "check"].includes(D.view) && !(host.contains(f) && f.matches("input, textarea, select"))) VIEWS[D.view][1](); }
+      if (got.length) { save(); if (last) TR.news(n > 1 ? `Got ${n} sheets` : `${last.by || "Someone"} sent ${last.t}${last.m ? ` in Q${last.m}` : "'s pit sheet"}`); refresh(); }
       return got;
     },
   });
@@ -60,14 +63,20 @@
     if (evCache?.key === `${D.year}:${code}`) return evCache.ev;
     const ev = read(`ss-scout-cache:${D.year}:${code}`); evCache = { key: `${D.year}:${code}`, ev: ev?.teams ? ev : null }; return evCache.ev;
   }
+  let asked = 0; // counts requests, so a slow answer can't replace a newer choice
+  /** quiet: true if the event is only being updated. Gives back false if it couldn't be loaded. */
   async function connect(code, quiet) {
+    const y = D.year, me = ++asked;
     code = String(code || "").trim().toUpperCase(); if (!code) { delete D.ev[D.year]; save(); return render(); }
     try {
-      const ev = await window.ScoutData.loadEvent(D.year, code); try { localStorage.setItem(`ss-scout-cache:${D.year}:${ev.code}`, JSON.stringify(ev)); } catch {}
-      D.ev[D.year] = ev.code; evCache = { key: `${D.year}:${ev.code}`, ev }; nextFromSchedule(); save(); if (!quiet) toast(`${ev.name}: ${ev.teams.length} teams${ev.matches.length ? " and the match schedule" : ""} loaded.`); return render();
+      const typed = window.ScoutData.readCode(code); if (typed.year && typed.year !== y) return toast(`That link is for the ${typed.year}–${String(typed.year + 1).slice(2)} season. Pick that game at the top first.`); if (typed.year) code = typed.code; // a whole event link works too
+      const ev = await window.ScoutData.loadEvent(y, typed.code || code); try { localStorage.setItem(`ss-scout-cache:${y}:${ev.code}`, JSON.stringify(ev)); } catch {}
+      if (me !== asked || y !== D.year) return true;
+      D.ev[y] = ev.code; evCache = { key: `${y}:${ev.code}`, ev }; if (quiet) { carryOn(); save(); if (host.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || pad?.busy?.() || $("[data-dialog]")?.open) return true; } else nextFromSchedule(); save(); if (!quiet) toast(`${ev.name}: ${ev.teams.length} teams${ev.matches.length ? " and the match schedule" : ""} loaded.`); return render();
     } catch (e) {
-      if (quiet) return;
+      if (quiet || me !== asked || y !== D.year) return false;
       if (/^[\w -]{2,40}$/.test(code) && confirm(`${e.message || "That event couldn't be loaded."}\n\nUse "${code}" as a name only? You'd type match and team numbers yourself.`)) { D.ev[D.year] = code; evCache = null; save(); return render(); }
+      else if (!/^[\w -]{2,40}$/.test(code)) toast("That doesn't look like an event code. They're short, like USPACOQ1.");
     }
   }
   const quals = () => (event()?.matches || []).filter((m) => m.level === "Quals");
@@ -141,6 +150,7 @@
     if (clock) return stopClock(); clock = { t0: Date.now(), at: "" }; clearInterval(tick); tick = setInterval(runClock, 200); runClock(); paintClock();
     navigator.wakeLock?.request("screen").then((w) => { if (clock) wake = w; else w.release(); }).catch(() => {});
   }
+  document.addEventListener("visibilitychange", () => { if (clock && !document.hidden) navigator.wakeLock?.request("screen").then((w) => { if (clock) wake = w; else w.release(); }).catch(() => {}); }); // phones drop it when you switch apps
   function stopClock() { clearInterval(tick); clock = null; wake?.release?.().catch(() => {}); wake = null; paintClock(); }
   function runClock() {
     if (!clock) return; const s = (Date.now() - clock.t0) / 1000, [sec, name, left] = phase(s), out = $("[data-clock]");
@@ -200,7 +210,7 @@
     if (twin && !confirm(k === "pit" ? `You already have a pit sheet for ${t}. Replace it?` : `You already scouted ${t} in match ${d.m}. Replace that sheet?`)) return;
     const e = M.cleanEntry({ id: d.id || twin?.id || uid(), y: D.year, k: k[0], ev: d.id ? D.entries.find((x) => x.id === d.id)?.ev ?? evCode() : evCode(), t, m: +d.m || 0, a: d.a, by: D.by, at: Date.now(), v: d.v });
     D.entries = [...D.entries.filter((x) => x.id !== e.id), e]; share([e.id]); const wasEdit = !!d.id, m = +d.m;
-    D.draft[kindKey(k)] = blank(); past = []; lapAt = 0; if (clock) stopClock(); active = "auto";
+    D.draft[kindKey(k)] = wasEdit ? held() : blank(); past = []; lapAt = 0; if (clock) stopClock(); active = "auto";
     if (k === "match" && !wasEdit) { const n = D.draft[kindKey(k)]; n.a = d.a; if (quals().length) nextFromSchedule(m); else if (m) n.m = m + 1; }
     save(); toast(`Saved ${t}${k === "match" ? `: ${M.points(sheetOf("match"), e.v).total} points` : "'s pit sheet"}.`);
     if (wasEdit) { D.view = "results"; render(); } else { viewForm(); $(".sh-meta")?.scrollIntoView({ block: "nearest" }); $('[data-m="t"]')?.focus({ preventScroll: true }); }
@@ -256,7 +266,7 @@
   const showVal = (q, v) => (q.type === "choice" ? q.options?.[v]?.[0] : q.type === "toggle" ? "Yes" : q.type === "laps" ? `${r1(M.lapAvg(v))} s` : q.type === "rating" ? `${v} of 5` : Array.isArray(v) ? v.join(", ") : v);
   function openTeam(t) {
     const r = teamRows().find((x) => x.t === t), dlg = $("[data-dialog]"); if (!r) return dlg.close();
-    const ms = r.list.filter((e) => e.k === "m").sort((a, b) => a.m - b.m || a.at - b.at), secs = sheetOf("match"), facts = (e, kd) => sheetOf(kd).flatMap((s) => s.fields.filter((q) => q.type !== "sketch" && M.filled(e.v[q.id])).map((q) => `<li><span>${esc(q.label)}</span><b>${esc(showVal(q, e.v[q.id]))}</b></li>`)).join("");
+    const ms = r.list.filter((e) => e.k === "m").sort((a, b) => a.m - b.m || a.at - b.at), secs = sheetOf("match"), facts = (e, kd) => sheetOf(kd).flatMap((s) => s.fields.filter((q) => q.type !== "sketch" && (q.type === "choice" ? q.options?.[e.v[q.id]] : M.filled(e.v[q.id]))).map((q) => `<li><span>${esc(q.label)}</span><b>${esc(showVal(q, e.v[q.id]))}</b></li>`)).join("");
     const pics = r.list.filter((e) => e.v.sketch && !window.AutoSketch.isEmpty(e.v.sketch)).sort((a, b) => a.m - b.m);
     const acts = (e) => `<span class="sh-acts"><button type="button" class="btn ghost sm" data-edit="${e.id}">Edit</button><button type="button" class="btn ghost sm" data-del="${e.id}">Delete</button></span>`;
     dlg.innerHTML = `<div class="sc-dlg"><header><div><b class="sc-num">${t}</b><h3>${esc(r.name) || `Team ${t}`}</h3></div><button type="button" class="icon-btn" data-close aria-label="Close">${IC.x}</button></header>
@@ -267,7 +277,9 @@
       ${ms.map((e) => `<details class="sh-entry"><summary><b>${e.m ? `Match ${e.m}` : "Match"}</b> ${M.points(secs, e.v).total} points${e.by ? `, by ${esc(e.by)}` : ""}</summary><ul class="sh-facts">${facts(e, "match") || "<li>Nothing filled in</li>"}</ul>${acts(e)}</details>`).join("")}</div>`;
     if (!dlg.open) dlg.showModal();
   }
-  function edit(id) { const e = D.entries.find((x) => x.id === id); if (!e) return; $("[data-dialog]").close(); D.view = e.k === "p" ? "pit" : "match"; D.draft[kindKey(kind())] = { t: e.t, m: e.m || "", a: e.a, v: JSON.parse(JSON.stringify(e.v)), id: e.id }; past = []; active = "auto"; save(); render(); }
+  function edit(id) { const e = D.entries.find((x) => x.id === id); if (!e) return; $("[data-dialog]").close(); D.view = e.k === "p" ? "pit" : "match"; const was = draft(); if (!was.id && Object.keys(was.v).length) (D.held ||= {})[kindKey(kind())] = was; D.draft[kindKey(kind())] = { t: e.t, m: e.m || "", a: e.a, v: JSON.parse(JSON.stringify(e.v)), id: e.id }; past = []; lapAt = 0; active = "auto"; save(); render(); }
+  /** The half-filled sheet from before Edit, or an empty one. */
+  function held() { const k = kindKey(kind()), h = D.held?.[k]; if (h) delete D.held[k]; return h || blank(); }
 
   /* ---------------- Pick list ----------------
      Every scouted team, scored by what we say matters. Weights and marks are kept for each event. */
@@ -418,7 +430,7 @@
     body.innerHTML = `<div class="sh-share">
       <section class="sh-card"><h3>Combine your scouts' sheets</h3><p class="muted">${TR?.inRoom ? "You're in a team room, so sheets are already shared. Codes are the backup for when there's no internet." : "Sheets stay on each device. A team room (above) shares them live."} To combine them by hand, show a code and scan it with the camera on your main laptop or tablet. It works without internet once the page has been opened there. Nothing is overwritten unless it's a newer copy of the same sheet.</p>
         ${n ? `<div class="sh-seg" role="group" aria-label="Which sheets">${[["last", "Latest sheet"], ["new", "My sheets"], ["all", "Everyone's"]].map(([k, l]) => `<button type="button" data-qr="${k}" aria-pressed="${k === qrOnly}">${l}</button>`).join("")}</div><div class="sh-qr" data-qrbox></div>` : `<p><b>No ${esc(calc().name)} sheets on this device yet.</b></p>`}
-        <div class="sh-btns"><button type="button" class="btn" data-link ${n ? "" : "disabled"}>${IC.link} Copy a link</button><button type="button" class="btn" data-csv ${n ? "" : "disabled"}>${IC.dl} Spreadsheet (CSV)</button><button type="button" class="btn" data-backup ${D.entries.length ? "" : "disabled"}>${IC.dl} Backup file</button><button type="button" class="btn ghost" data-pickfile>Open a backup</button><input type="file" accept="application/json,.json" data-restore hidden></div></section>
+        <div class="sh-btns"><button type="button" class="btn" data-link ${n ? "" : "disabled"}>${IC.link} Copy a link</button><button type="button" class="btn" data-csv ${n ? "" : "disabled"}>${IC.dl} Spreadsheet (CSV)</button><button type="button" class="btn" data-backup ${D.entries.length ? "" : "disabled"}>${IC.dl} Backup file</button><button type="button" class="btn ghost" data-pickfile>Open a backup</button><input type="file" accept="application/json,.json" data-restore class="sr-only" tabindex="-1" aria-label="Choose a backup file"></div></section>
       <section class="sh-card"><h3>Who scouts what</h3><p class="muted">Type your scouts' first names. It shares the matches evenly, gives breaks, and skips our own robot.</p>
         <label class="sh-in"><span>Scouts, separated by commas</span><input class="input" data-names value="${esc(D.names)}" maxlength="400" placeholder="Four or more works best"></label>
         ${!sched.length ? `<p class="fine">${evCode() ? "The match schedule isn't posted yet. It usually appears the morning of the event." : "Connect an event at the top to use its match schedule."}</p>` : names.length ? assignTable(sched, names) : ""}</section>
@@ -472,7 +484,7 @@
       <div class="sh-top sh-card">
         <label class="sh-in"><span>Season</span><select class="input select" data-year>${SEASONS.map((s) => `<option value="${s.year}"${s.year === D.year ? " selected" : ""}>${label(s.year)} · ${esc(s.name)}</option>`).join("")}</select></label>
         <div class="sh-ev">${code ? `<span class="sh-evname"><b>${esc(ev?.name || code)}</b><small>${ev ? `${ev.teams.length} teams${quals().length ? `, ${quals().length} matches. Team numbers fill in by themselves.` : ". Schedule not posted yet."}` : "Name only"}</small></span><button type="button" class="btn ghost sm" data-evrefresh ${ev ? "" : "hidden"}>Refresh</button><button type="button" class="btn ghost sm" data-evoff>Change</button>`
-          : `<form data-evform><label class="sh-in"><span>Event (optional)</span><input class="input" name="code" maxlength="40" autocapitalize="characters" autocomplete="off" placeholder="Code, e.g. USPACOQ1"></label><button class="btn sm" type="submit">Connect</button>${last?.season === D.year ? `<button type="button" class="btn ghost sm" data-evuse="${esc(last.code)}">Use ${esc(last.code)}</button>` : ""}</form>`}</div>
+          : `<form data-evform><label class="sh-in"><span>Event (optional)</span><input class="input" name="code" maxlength="200" autocapitalize="characters" autocomplete="off" placeholder="Code, e.g. USPACOQ1"></label><button class="btn sm" type="submit">Connect</button>${last?.season === D.year ? `<button type="button" class="btn ghost sm" data-evuse="${esc(last.code)}">Use ${esc(last.code)}</button>` : ""}</form>`}</div>
         <button type="button" class="btn sm sh-fullbtn" data-fullscreen aria-pressed="${full}">${IC.full}<span>${full ? "Exit full screen" : "Full screen"}</span></button>
       </div>
       <div class="sc-views" role="tablist" aria-label="Scouting sheet views">${Object.entries(VIEWS).map(([k, [l]]) => `<button type="button" role="tab" data-view="${k}" aria-selected="${D.view === k}" tabindex="${D.view === k ? 0 : -1}">${l}</button>`).join("")}</div>
@@ -502,11 +514,11 @@
     if ("save" in d) return saveEntry();
     if ("undoV" in d) return undo();
     if ("wipe" in d) { if (!Object.keys(draft().v).length || confirm("Clear this sheet?")) { draft().v = {}; past = []; lapAt = 0; save(); viewForm(); } return; }
-    if ("cancel" in d) { D.draft[kindKey(kind())] = blank(); save(); return viewForm(); }
+    if ("cancel" in d) { D.draft[kindKey(kind())] = held(); past = []; lapAt = 0; save(); return viewForm(); }
     if ("clockBtn" in d) return startClock();
     if ("fullscreen" in d) return setFull(!full);
     if ("evoff" in d) return connect("");
-    if ("evrefresh" in d) { await connect(evCode(), true); return toast("Event updated."); }
+    if ("evrefresh" in d) { b.disabled = true; const ok = await connect(evCode(), true); b.disabled = false; return toast(ok === false ? "Couldn't reach the event data, so this is the saved copy." : "Event updated."); }
     if (d.evuse) return connect(d.evuse);
     if (d.sort) { sortBy = d.sort; viewResults(); return $(`[data-sort="${d.sort}"]`)?.focus(); }
     if (d.open) return openTeam(+d.open);
@@ -523,7 +535,7 @@
     if ("allev" in d) { allEvents = true; return viewResults(); }
     if ("csv" in d) { for (const [k, s] of [["m", "match"], ["p", "pit"]]) { const l = mine(k).sort((a, c) => a.m - c.m || a.t - c.t); if (l.length) download(`${calc().name.toLowerCase().replace(/\W+/g, "-")}-${s}-sheets.csv`, "﻿" + M.csv(sheetOf(s), l), "text/csv"); } return; }
     if ("link" in d) { const url = await packUrl({ e: mine() }); if (url.length > 60000) return toast("That's too many sheets for a link. Use a backup file instead."); try { await navigator.clipboard.writeText(url); toast("Link copied. Open it on the other device to add these sheets."); } catch { prompt("Copy this link:", url); } return; }
-    if ("backup" in d) return download(`scouting-sheets-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: "steel-surge-sheets", e: D.entries, c: D.custom }), "application/json");
+    if ("backup" in d) return download(`scouting-sheets-${((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date())}.json`, JSON.stringify({ app: "steel-surge-sheets", e: D.entries, c: D.custom }), "application/json");
     if (d.qr) { qrOnly = d.qr; $$("[data-qr]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); qrs = await makeQrs(); qrAt = 0; return paintQr(); }
     if (d.qrnext) { qrAt += +d.qrnext; return paintQr(); }
     if (d.print) return printSheet(d.print);
@@ -563,7 +575,7 @@
     if ("planm" in d) { planState().p.m = +t.value; save(); return paintStrategy(); }
     if ("names" in d) { D.names = t.value; save(); return viewShare(); }
     if (t.name === "type" && t.closest("[data-addf]")) { const f = t.form, pickable = t.value === "choice" || t.value === "multi"; f.opts.hidden = !pickable; f.opts.required = pickable; f.pts.hidden = !(t.value === "count" || t.value === "toggle"); return; }
-    if ("restore" in d) { const f = t.files[0]; if (!f) return; try { if (f.size > 2e7) throw 0; const o = JSON.parse(await f.text()); if (!Array.isArray(o?.e)) throw 0; addShared(o, "the backup"); render(); } catch { toast("That file isn't a scouting sheet backup."); } }
+    if ("restore" in d) { const f = t.files[0]; if (!f) return; t.value = ""; try { if (f.size > 2e7) throw 0; const o = JSON.parse(await f.text()); if (!Array.isArray(o?.e)) throw 0; addShared(o, "the backup"); render(); } catch { toast("That file isn't a scouting sheet backup."); } }
   });
   host.addEventListener("submit", (e) => {
     e.preventDefault(); const f = e.target;
@@ -598,7 +610,7 @@
     const code = new URLSearchParams(location.search).get("event"); // "Scout it" on the FTC page
     if (!started && /^[A-Za-z0-9]{2,20}$/.test(code || "")) { const u = new URL(location.href); u.searchParams.delete("event"); history.replaceState(null, "", u); D.view = "match"; if (code.toUpperCase() !== evCode()) { started = true; render(); return connect(code); } }
     started = true; await fromHash(); carryOn(); render();
-    const ev = event(), today = new Date().toISOString().slice(0, 10); if (ev && ev.start <= today && today <= (ev.end || ev.start) && Date.now() - (ev.fetched || 0) > 3e5 && navigator.onLine) connect(evCode(), true); // at the event: keep the schedule fresh
+    const ev = event(), d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; if (ev && ev.start <= today && today <= (ev.end || ev.start) && Date.now() - (ev.fetched || 0) > 3e5 && navigator.onLine) connect(evCode(), true); // at the event: keep the schedule fresh
   }
   document.addEventListener("mt:tab", (e) => { if (e.detail === "sheet") { if (!started) start(); } else if (full) setFull(false); });
   addEventListener("hashchange", () => { if (/^#(sheets-add=|planner)/.test(location.hash)) start(); });

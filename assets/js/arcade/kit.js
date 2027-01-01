@@ -6,8 +6,16 @@
 (() => {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
+  /** Saved data can be damaged or come from an older version: keep only what has the same shape as the fallback `d`, and fill in what's missing. */
+  const shaped = (v, d) => {
+    if (Array.isArray(d)) return Array.isArray(v) ? v.filter((x) => x != null) : d;
+    if (!d || typeof d !== "object") return v ?? d;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return d;
+    const out = { ...d, ...v }; for (const k in d) if (d[k] && typeof d[k] === "object") out[k] = shaped(v[k], d[k]);
+    return out;
+  };
   const store = {
-    get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : shaped(JSON.parse(v), d); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -327,6 +335,9 @@
     r = Math.max(0, Math.min(r, w / 2, h / 2)); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
 
+  /** A phone held sideways: the game gets the whole height of the screen (see game.css). */
+  const SIDEWAYS = matchMedia("(orientation: landscape) and (max-height: 500px) and (min-width: 560px)");
+
   /** Full screen, with a fallback that fills the window where real full screen isn't allowed (iPhone, embedded browsers). */
   function toggleFull(el) {
     if (document.fullscreenElement) return document.exitFullscreen();
@@ -372,9 +383,10 @@
       this.overlay = $(".overlay", this.stage);
       this.stage.style.aspectRatio = `${this.width} / ${this.height}`;
       // Keep the whole board on screen: limit width by available height.
-      this.stage.style.maxWidth = `max(320px, calc((100svh - 270px) * ${this.width / this.height}))`;
+      this.stage.style.maxWidth = `max(var(--least, 320px), calc((100svh / var(--z, 1) - var(--room, 270px)) * ${this.width / this.height}))`; // --room: space kept for the header and score boxes (game.css)
+      SIDEWAYS.addEventListener?.("change", () => { if (this.running) this._toView(); });
       this.stage.style.marginInline = "auto";
-      this.shakeAmt = 0; this.time = 0; this.running = false; this.paused = false; this.acc = 0; this.last = 0;
+      this.shakeAmt = 0; this.time = 0; this.running = false; this.paused = false; this.acc = 0; this.last = 0; this._run = 0;
       this.keys = new Set(); this.particles = new Particles(); this.floaters = new Floaters();
       this._resize = this._resize.bind(this); window.Arcade.current = this; // for the browser tests
       this._frame = this._frame.bind(this);
@@ -433,7 +445,7 @@
     _resize() {
       const r = this.stage.getBoundingClientRect(), dpr = Math.min(2.5, devicePixelRatio || 1);
       this.canvas.width = Math.round(r.width * dpr); this.canvas.height = Math.round(r.height * dpr);
-      this.scale = (r.width * dpr) / this.width;
+      this.scale = (r.width * dpr) / this.width; this._drawn = 0;
     }
     _wireHud() {
       const mute = $("[data-act=mute]", this.root), pause = $("[data-act=pause]", this.root), full = $("[data-act=fullscreen]", this.root);
@@ -465,9 +477,13 @@
     _wireKeys() {
       addEventListener("keydown", (e) => {
         if (e.target.closest && e.target.closest("input, textarea, select")) return;
+        // Browser shortcuts (Ctrl+D, Alt+Left and so on) aren't game keys. Ctrl+Z is: it undoes a move.
+        if ((e.ctrlKey || e.metaKey || e.altKey) && !["z", "Z", "Control", "Meta", "Alt"].includes(e.key)) return;
         Sound.ensure();
+        // Someone moving around with Tab: Space and Enter press the button they are on, not the game.
+        const ctl = e.target.closest?.("button, a[href], summary"), onCtl = !!ctl && (e.key === " " || e.key === "Enter") && !ctl.closest(".overlay.out") && ctl.matches(":focus-visible");
         const gameKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Space"];
-        if (gameKeys.includes(e.key) && !(e.key === " " && this.overlayOpen() && e.target.closest?.("button, summary")) && this.stage.getBoundingClientRect().bottom > 0) e.preventDefault();
+        if (gameKeys.includes(e.key) && !onCtl && !(e.key === " " && this.overlayOpen() && e.target.closest?.("button, summary")) && !(this.overlayOpen() && performance.now() - this._overAt > 1200) && this.stage.getBoundingClientRect().bottom > 0) e.preventDefault();
         if (e.key === "Escape" || e.key === "p" || e.key === "P") { if (this.running && this.pausable !== false) { this.paused ? this.resume() : this.pause(); } return; }
         if (e.key === "m" || e.key === "M") { $("[data-act=mute]", this.root)?.click(); return; }
         if (this.stage.querySelector(".settings-layer")) return;
@@ -476,10 +492,11 @@
           // Only when focus isn't on some other control (so Tab + Enter on "More games" still works).
           if (primary && (!a || a === document.body || a === primary)) { e.preventDefault(); if (!e.repeat) primary.click(); return; }
         }
+        if (onCtl) return;
         if (!e.repeat) this.keys.add(e.key);
         this.onKey?.(e);
       });
-      addEventListener("keyup", (e) => { this.keys.delete(e.key); this.onKeyUp?.(e); });
+      addEventListener("keyup", (e) => { for (const k of [e.key, e.key.toLowerCase(), e.key.toUpperCase()]) this.keys.delete(k); this.onKeyUp?.(e); });
       addEventListener("blur", () => this.keys.clear());
     }
     _frame(t) {
@@ -494,6 +511,8 @@
         while (this.acc >= step) { this.time += step; this.update?.(step); this.acc -= step; }
       }
       if (!this.paused) { this.particles.update(dt); this.floaters.update(dt); this.shakeAmt = Math.max(0, this.shakeAmt - dt * 40); this.ambient?.(dt); }
+      // A puzzle where nothing is moving keeps its last picture (still() says so), with a fresh one four times a second to be safe
+      if (live && this.still && !this.particles.list.length && !this.floaters.list.length && !this.shakeAmt && this.still() && t - this._drawn < 240) return; this._drawn = t;
       const ctx = this.ctx; ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
       if (this.shakeAmt > 0 && !reducedMotion) ctx.translate(rand(-1, 1) * this.shakeAmt, rand(-1, 1) * this.shakeAmt);
       this.render?.(ctx, dt);
@@ -539,7 +558,8 @@
       const isMenu = html.includes('class="kicker">Steel Surge Arcade<');
       this.overlay.innerHTML = isMenu ? this._menuHtml(html) : `<div class="overlay-card">${html}</div>`;
       this.overlay.classList.toggle("is-menu", isMenu);
-      this.overlay.hidden = false; this.overlay.classList.remove("out");
+      this.overlay.hidden = false; this.overlay.classList.remove("out"); this._overAt = performance.now();
+      $("[data-keep]", this.overlay)?.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); this.hideOverlay(); }); // "Keep playing" on level lists
       const btn = $(primarySelector, this.overlay);
       if (btn && onPrimary) { btn.addEventListener("click", (e) => { e.stopPropagation(); Sound.select(); onPrimary(); }); if (focus) setTimeout(() => btn.focus({ preventScroll: true }), 50); }
       if (isMenu) { this._menu = [html, { onPrimary, primarySelector }]; this._wireMenu(); this._addOnline(); }
@@ -560,7 +580,7 @@
     }
     /** Back to the game's menu. Games whose menu changes as you play (like "Continue · level 4") set game.intro. */
     openMenu() {
-      this.paused = false; if (this.running) this.stop(); this._setPauseBtn(); this.setMessage(this._firstMsg || "");
+      this._run++; this.paused = false; if (this.running) this.stop(); this._setPauseBtn(); this.setMessage(this._firstMsg || "");
       if (this.intro) this.intro(); else if (this._menu) this.showOverlay(...this._menu);
       if (this.stage.getBoundingClientRect().top < 0) this.root.scrollIntoView({ block: "start" });
     }
@@ -662,12 +682,14 @@
     start() {
       if (!this.running) { this._passed = false; const p = store.get("ss-arcade-plays", {}); p[this.id] = (p[this.id] || 0) + 1; store.set("ss-arcade-plays", p); if (!this.puzzle) setTimeout(() => Sound.go(), 60); }
       if (!this.running) this._toView();
-      this.running = true; this.paused = false; this.hideOverlay(); this._setPauseBtn(); window.SS?.track?.("play", this.id);
+      this._run++; this.running = true; this.paused = false; this.hideOverlay(); this._setPauseBtn(); window.SS?.track?.("play", this.id);
     }
     /** The menu can be much taller than the game (phones), so starting from further down would leave the game off the screen. Scrolls it back. */
     _toView() {
       const hud = $(".hud", this.root), fix = () => {
-        const st = this.stage.getBoundingClientRect(); let top = st.top; if (top >= 70) return;
+        const st = this.stage.getBoundingClientRect(); let top = st.top; const flat = SIDEWAYS.matches;
+        if (flat) { if (Math.abs(top - 10) > 4 && (top < 4 || st.bottom > innerHeight - 4)) scrollBy({ top: top - 10, behavior: "instant" }); return; }
+        if (top >= 70) return;
         const h = hud?.getBoundingClientRect().top ?? top; if (st.bottom - h < innerHeight - 90) top = h; // show the score boxes too when they fit
         scrollBy({ top: top - 84, behavior: "instant" });
       };
@@ -694,7 +716,9 @@
       r.n++; r.pts += add; this.online?.score(r.pts); this.setMessage(`Solved ${r.n}! +${add} points (${r.pts} total). Here comes the next one.`); return add;
     }
     /** Runs fn after a short pause, unless the match ended in the meantime. */
-    raceNext(fn, ms = 900) { const r = this.race; setTimeout(() => { if (this.race === r && this.running) fn(); }, ms); }
+    raceNext(fn, ms = 900) { const r = this.race, go = () => { if (this.race !== r || !this.running) return; if (this.paused) setTimeout(go, 150); else fn(); }; setTimeout(go, ms); }
+    /** Runs fn after a short wait, like setTimeout, but only if this is still the same run: starting over or going to the menu cancels it, and pausing holds it. */
+    later(fn, ms) { const run = this._run, go = () => { if (this._run !== run) return; if (this.paused) setTimeout(go, 150); else fn(); }; setTimeout(go, ms); }
     pause() {
       if (!this.running || this.paused) return; this.paused = true; this._setPauseBtn(); Sound.stopLoops(); Sound.tone({ f: 660, f2: 440, dur: 0.12, type: "sine", vol: 0.07 });
       this.showOverlay(`<h2>Paused</h2><p>Take a breather.</p><div class="overlay-actions"><button class="btn primary" data-primary>${ICONS.play}Resume</button>${this.begin ? '<button class="btn" data-restart>Restart</button>' : ""}<button class="btn" data-set>Settings</button></div><p class="overlay-hint">Esc or P to resume</p>`, { onPrimary: () => this.resume() });

@@ -18,12 +18,23 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /** Saved data can be damaged or come from an older version: keep only what has the same shape as the fallback `d`, and fill in what's missing. */
+  const shaped = (v, d) => {
+    if (Array.isArray(d)) return Array.isArray(v) ? v.filter((x) => x != null) : d;
+    if (!d || typeof d !== "object") return v ?? d;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return d;
+    const out = { ...d, ...v }; for (const k in d) if (d[k] && typeof d[k] === "object") out[k] = shaped(v[k], d[k]);
+    return out;
+  };
   const store = {
-    get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : shaped(JSON.parse(v), d); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} },
   };
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The computer's own setting, or "Reduce motion" in our accessibility panel (the head script has already applied it)
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-motion");
+  /** A day as 2026-12-29 in the visitor's own time zone. (toISOString gives London's day, which is already tomorrow on a US evening.) */
+  const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
   /* ---------------- Icons ---------------- */
   const P = (d, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
@@ -65,14 +76,24 @@
      before the page paints; this panel changes them. */
   const A11Y_KEY = "ss-a11y", A11Y_DEFAULTS = { text: 0, contrast: false, calm: false, read: false, links: false, focus: false, cb: false };
   const a11y = () => ({ ...A11Y_DEFAULTS, ...(store.get(A11Y_KEY) || {}) });
+  /** Larger text zooms the page, but the layout rules ("on screens under 900px…") don't notice. This moves their sizes along,
+      so a page with larger text is laid out like it would be on a smaller screen. */
+  const mediaWas = new Map(); let mediaZoom = 1;
+  function fitLayout(z) {
+    if (z === mediaZoom && (z === 1 || mediaWas.size)) return; mediaZoom = z;
+    const walk = (rules) => { for (const r of rules) { if (r.media && /(min|max)-width/.test(mediaWas.get(r) || r.media.mediaText)) { if (!mediaWas.has(r)) mediaWas.set(r, r.media.mediaText); r.media.mediaText = z === 1 ? mediaWas.get(r) : mediaWas.get(r).replace(/((?:min|max)-width:\s*)([\d.]+)px/g, (m, a, n) => `${a}${Math.round(n * z * 10) / 10}px`); } if (r.cssRules && !r.selectorText) walk(r.cssRules); } };
+    for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch {} } // a stylesheet we can't read keeps its own sizes
+  }
   function applyA11y(s = a11y()) {
     const h = document.documentElement;
     [1, 2].forEach((n) => h.classList.toggle(`a11y-text-${n}`, s.text === n));
     for (const k of ["contrast", "read", "links", "focus", "cb", "calm"]) h.classList.toggle(`a11y-${k}`, !!s[k]);
+    fitLayout([1, 1.12, 1.25][s.text] || 1);
     let teamStill = false; try { teamStill = localStorage.getItem("ss-no-motion") === "1"; } catch {}
     h.classList.toggle("no-motion", !!s.calm || teamStill);
     dispatchEvent(new Event("ss:a11y"));
   }
+  if (a11y().text) fitLayout([1, 1.12, 1.25][a11y().text] || 1); // the text size itself is set in the page's head, before anything shows
   const A11Y_OPTS = [
     ["contrast", "High contrast", "Brighter text, stronger borders, no see-through panels."],
     ["calm", "Reduce motion", "Stops background animations, glows, and moving effects."],
@@ -114,37 +135,48 @@
     const P = (title, href, sub, words = "") => ({ title, href, sub, words });
     const items = [
       P("Home", "index.html", "Page", "start main"),
-      P("Meet the team", "team.html", "Page", "members students mentors roles people"),
+      P("Meet the team", "team.html", "Page", "members students mentors roles people subteams captain steel surge 27254 our team number about us"),
+      P("Join the team", "contact.html#join-contact", "Page", "sign up form tryouts new member"),
+      P("Team calendar", "team.html#calendar", "Team", "schedule dates meetings practice events when"),
+      P("Team milestones", "team.html#milestones", "Team", "history timeline story steel surge started"),
       P("Which subteam are you?", "team.html#quiz", "Quiz", "personality quiz subteam fit join mechanical programming outreach builder coder"),
-      P("What is FTC?", "ftc.html#what", "FTC", "first tech challenge robotics explain"),
+      P("What is FTC?", "ftc.html#what", "FTC", "first tech challenge robotics explain about"),
+      P("Questions about FTC", "ftc.html#faq", "FTC", "faq cost time ages beginner help start"),
+      P("FTC awards explained", "ftc.html#awards", "FTC", "inspire think control innovate design connect reach sustain judges judging"),
+      P("How to get involved", "ftc.html#involved", "FTC", "volunteer mentor start a team join"),
       P("This season", "ftc.html#season", "FTC", "current game events schedule up next"),
-      P("Every FTC game since 2017", "ftc.html#games", "FTC", "past seasons history 3d field manual"),
+      P("Every FTC game since 2017", "ftc.html#games", "FTC", "past seasons history 3d field manual old games"),
+      ...findMore.seasons.map((s) => P(`${s.name} (${s.year}–${String(s.year + 1).slice(2)})`, `ftc.html?season=${s.year}#games`, "FTC game", `season rules field 3d ${s.theme || ""} ${FIELD_WORDS[s.year] || ""}`)),
       P("How a match works", "ftc.html#match", "FTC", "autonomous teleop endgame driver"),
-      P("Find a team or event", "ftc.html#explore", "FTC", "team finder event finder search nearby"),
-      P("Rules and manuals", "ftc.html#rules", "FTC", "game manual rules penalties"),
+      P("Find a team or event", "ftc.html#explore", "FTC", "team finder event finder search nearby ftcscout qualifier championship world championship"),
+      P("Rules and manuals", "ftc.html#rules", "FTC", "game manual rules penalties fouls team update pdf"),
       P("Score calculator", "calculator.html", "Match tools", "points score add up match"),
-      P("Match timer", "calculator.html#timer", "Match tools", "clock stopwatch practice log cycle time countdown buzzer driver"),
+      P("FTC word list", "ftc.html#glossary", "FTC", "glossary dictionary words vocabulary meaning definition terms"),
+      P("Match timer", "calculator.html#timer", "Match tools", "clock stopwatch practice log cycle time countdown buzzer driver sounds voice announcer lines"),
       P("Team room", "calculator.html#sheets", "Match tools", "share sync live scouting phones together code join"),
       P("Scrimmage scoreboard", "calculator.html#timer", "Match tools", "practice match score red blue standings scoreboard referee"),
       P("Event day", "calculator.html#day", "Match tools", "next match schedule competition tournament pre-match checklist pit queue partners opponents"),
+      P("Pit: batteries and repairs", "calculator.html#day-pit", "Match tools", "battery charging voltage broken fix repair log pit crew"),
+      P("Robot inspection check", "calculator.html#day-inspection", "Match tools", "inspector rules size 18 inch sizing signs legal motors servos"),
+      P("Playoff bracket", "calculator.html#day-playoffs", "Match tools", "playoffs double elimination finals alliance bracket semifinal"),
       P("Event scouting", "calculator.html#scout", "Match tools", "rankings opr predict alliance picks event"),
-      P("Scouting sheets", "calculator.html#sheets", "Match tools", "scout robots notes qr csv export pick list match plan strategy alliance partner"),
-      P("Path planner", "calculator.html#planner", "Match tools", "autonomous sketch draw route field pedro pathing road runner collision partner"),
+      P("Scouting sheets", "calculator.html#sheets", "Match tools", "scout robots notes qr csv export pick list match plan strategy alliance partner print paper sheets"),
+      P("Path planner", "calculator.html#planner", "Match tools", "autonomous sketch draw drawing route field pedro pathing road runner collision partner"),
       P("Portfolio check", "calculator.html#portfolio", "Match tools", "engineering portfolio judging awards inspire"),
-      P("Robot calculators", "calculator.html#robot", "Match tools", "motor gear ratio rpm speed torque encoder mecanum arm lift"),
+      P("Robot calculators", "calculator.html#robot", "Match tools", "motor gear ratio rpm speed torque encoder mecanum arm lift elevator slides wheel drivetrain calculator"),
       P("Shooter calculator", "calculator.html#robot-shooter", "Match tools", "flywheel launcher shoot launch rpm velocity distance"),
       P("Motor finder", "calculator.html#robot-motor", "Match tools", "which motor choose pick gear ratio arm lift drive"),
       P("Servo calculator", "calculator.html#robot-servo", "Match tools", "torque claw wrist goBILDA"),
       P("Battery calculator", "calculator.html#robot-battery", "Match tools", "current amps fuse power mah brownout"),
       P("Belt, chain and gear spacing", "calculator.html#robot-belts", "Match tools", "center distance shafts sprocket pulley teeth"),
       P("Autonomous timer", "calculator.html#robot-auto", "Match tools", "auto 30 seconds steps time"),
-      P("Code Lab", "codelab.html", "Page", "java programming learn debug drills autonomous code"),
-      P("Media and videos", "media.html", "Page", "photos youtube videos merch shirt stickers"),
-      P("Arcade", "arcade.html", "Page", "games play weekly challenge leaderboard online multiplayer"),
+      P("Code Lab", "codelab.html", "Page", "java programming learn debug drills autonomous code lessons practice drive simulator wiring blocks"),
+      P("Media and videos", "media.html", "Page", "photos pictures gallery youtube videos merch shirt stickers logo"),
+      P("Arcade", "arcade.html", "Page", "games play weekly challenge leaderboard online multiplayer with friends 2 player high score offline airplane flight download"),
       P("Achievements", "achievements.html", "Page", "awards history results"),
       P("Trophy case", "trophies.html", "Page", "trophies badges unlock arcade"),
-      P("Sponsor us", "sponsors.html", "Page", "donate support company partner"),
-      P("Contact us", "contact.html", "Page", "email message reach join"),
+      P("Sponsor us", "sponsors.html", "Page", "donate support company partner money fundraising"),
+      P("Contact us", "contact.html", "Page", "email message reach join sign up tryouts location where address instagram youtube social media"),
     ].filter((i) => {
       const page = i.href.split(/[.#]/)[0];
       if (page === "calculator" && /#(scout|sheets|planner)/.test(i.href) && k.scouting === false) return false;
@@ -154,28 +186,54 @@
     if (on("arcade")) GAMES.forEach((g) => items.push(P(g.title, `arcade/${g.id}.html`, `Game · ${g.genre}`, `${g.blurb} play`)));
     (c.members || []).filter((m) => m.name).forEach((m) => items.push(P(m.name, `team.html#member-${memberSlug(m.name)}`, `Team · ${m.role || "Member"}`, `${m.dept || ""} member student`)));
     items.push(
-      { title: "Accessibility settings", sub: "Setting", words: "text size contrast dyslexia motion a11y", run: openA11y },
+      { title: "Accessibility settings", sub: "Setting", words: "text font size bigger contrast dyslexia motion animations color blind colorblind a11y", run: openA11y },
       { title: theme.get() === "dark" ? "Switch to light theme" : "Switch to dark theme", sub: "Setting", words: "theme dark light mode colors", run: theme.toggle },
     );
+    for (const w of findMore.words) items.push(P(w.t, `ftc.html#word-${w.t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`, "FTC word", `${(w.also || []).join(" ")} meaning what is`));
+    if (on("codelab")) for (const [kind, name, list] of findMore.code) for (const x of list) items.push(P(x.title, `codelab.html#${kind}-${x.id}`, `Code Lab · ${name}`, `${x.topic || ""} ${x.words || ""} ${x.track ? "" : "java code"}`));
     if (installEvt || (iosSafari() && !standalone())) items.push({ title: "Install the app", sub: "Setting", words: "install app home screen offline phone", run: installApp });
     return items;
   }
+  /** FTC words and Code Lab lessons join the search the first time someone opens it. */
+  const findMore = { words: [], code: [], seasons: [], asked: false };
+  /** Words people remember a game by. */
+  const FIELD_WORDS = { 2026: "hive pollen nectar flower garden bees", 2025: "artifact obelisk motif goal ramp classifier gate", 2024: "sample specimen submersible basket chamber", 2023: "pixel backdrop drone truss mosaic", 2022: "cone junction signal sleeve", 2021: "duck carousel freight shipping hub warehouse", 2020: "ring wobble goal power shot", 2019: "stone skystone foundation bridge", 2018: "mineral lander crater gold silver", 2017: "glyph relic cryptobox jewel" };
+  async function loadFindMore() {
+    if (findMore.asked) return false; findMore.asked = true;
+    const words = fetch(url("content/glossary.json")).then((r) => r.json()).then((g) => { findMore.words = g.words; }).catch(() => {});
+    const games = fetch(url("content/seasons.json")).then((r) => r.json()).then((g) => { findMore.seasons = (g.seasons || []).filter((s) => s.name && s.year); }).catch(() => {});
+    const code = (window.CODELAB ? Promise.resolve() : new Promise((ok) => { const s = document.createElement("script"); s.src = url(`assets/js/codelab-data.js${ASSET_V}`); s.onload = s.onerror = ok; document.head.append(s); }))
+      .then(() => { const L = window.CODELAB; if (L) findMore.code = [["learn", "Lesson", L.LESSONS], ["debug", "Find the bug", L.DEBUG], ["write", "Write code", L.DRILLS], ["drive", "Robot challenge", L.CHALLENGES], ["drive", "Code Lab", [L.OWN]]]; });
+    await Promise.all([words, code, games]); return true;
+  }
   const findNorm = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  /** Items matching every word, best first: title starts with a word > whole word in the title > anywhere. */
+  const FIND_SKIP = new Set("a an the to of in on for is are was i we you my our your do does can how what where who and with it me".split(" "));
+  /** One letter wrong, missing, extra, or two swapped. Only used when nothing else was found. */
+  const nearWord = (a, b) => {
+    if (a.length < 5 || /\d/.test(a) || Math.abs(a.length - b.length) > 1 || a[0] !== b[0]) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  };
+  /** Items matching every word, best first: title starts with a word > a word in the title > anywhere.
+      Little words don't count ("how to join" finds "join"), and "loops" finds "loop". If nothing starts with
+      what was typed, it looks inside words ("motor" in "servomotor"), then allows one typo. */
   function findMatches(items, q) {
-    const words = findNorm(q).split(/[^a-z0-9]+/).filter(Boolean);
-    const score = (it) => {
-      const t = findNorm(it.title), all = `${t} ${findNorm(it.sub)} ${findNorm(it.words)}`;
-      let s = 0;
-      for (const w of words) { if (!all.includes(w)) return -1; s += t.startsWith(w) ? 6 : new RegExp(`\\b${w}`).test(t) ? 4 : t.includes(w) ? 2 : 1; }
-      return s;
-    };
-    return words.length ? items.map((it, i) => [it, score(it), i]).filter(([, s]) => s >= 0).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([it]) => it) : [];
+    const typed = findNorm(q).split(/[^a-z0-9]+/).filter(Boolean), big = typed.filter((w) => !FIND_SKIP.has(w)), words = big.length ? big : typed;
+    if (!words.length) return [];
+    const rows = items.map((it, i) => { const t = findNorm(it.title).split(/[^a-z0-9]+/).filter(Boolean); return { it, i, t, all: [...t, ...`${findNorm(it.sub)} ${findNorm(it.words)}`.split(/[^a-z0-9]+/).filter(Boolean)] }; });
+    const one = (w) => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+    const tries = [(x, w) => x.startsWith(one(w)), (x, w) => w.length > 3 && x.includes(one(w)), (x, w) => x.startsWith(one(w)) || nearWord(w, x)];
+    for (const same of tries) {
+      const score = ({ t, all }) => { let s = 0; for (const w of words) { if (!all.some((x) => same(x, w))) return -1; s += same(t[0] || "", w) ? 6 : t.some((x) => same(x, w)) ? 4 : 1; if (t.includes(w)) s += 1; } return s; };
+      const hits = rows.map((r) => [r, score(r)]).filter(([, s]) => s >= 0).sort((a, b) => b[1] - a[1] || a[0].i - b[0].i).map(([r]) => r.it);
+      if (hits.length) return hits;
+    }
+    return [];
   }
   /** 404: suggest pages that match the address that was typed. */
   function suggestFor404(c) {
     const host = $(".notfound > div"); if (!host) return;
-    const path = decodeURIComponent(location.pathname).replace(/\.html?$/i, "").split("/").filter(Boolean).pop() || "";
+    const safe = (s) => { try { return decodeURIComponent(s); } catch { return s; } }, path = safe(location.pathname).replace(/\.html?$/i, "").split("/").filter(Boolean).pop() || "";
     const items = findItems(c).filter((i) => i.href);
     let hits = findMatches(items, path.replace(/[-_]+/g, " "));
     if (!hits.length) hits = path.split(/[-_ ]+/).flatMap((w) => (w.length > 2 ? findMatches(items, w) : [])).filter((x, i, a) => a.indexOf(x) === i);
@@ -192,7 +250,7 @@
       document.body.append(dlg);
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
     }
-    const input = $(".find-input", dlg), list = $("#find-list", dlg), items = findItems(c);
+    const input = $(".find-input", dlg), list = $("#find-list", dlg); let items = findItems(c);
     let shown = [], sel = 0;
     const go = (it) => {
       dlg.close(); window.SS.trophy?.("quick-find");
@@ -218,6 +276,7 @@
       else if (e.key === "Enter" && shown[sel]) { e.preventDefault(); go(shown[sel]); }
     };
     input.value = q0; sel = 0; draw();
+    loadFindMore().then((more) => { if (more && dlg.open) { items = findItems(c); if (input.value.trim()) draw(); } });
     if (!dlg.open) dlg.showModal();
     input.focus(); input.select();
   }
@@ -238,6 +297,10 @@
     },
     toggle() { theme.set(theme.get() === "dark" ? "light" : "dark"); },
   };
+  // Paper is white, so printing always uses the light colors
+  let printed = null;
+  addEventListener("beforeprint", () => { const h = document.documentElement; if (printed === null) printed = h.dataset.theme || ""; h.classList.add("printing"); void h.offsetWidth; h.dataset.theme = "light"; });
+  addEventListener("afterprint", () => { const h = document.documentElement; if (printed === null) return; if (printed) h.dataset.theme = printed; else delete h.dataset.theme; printed = null; h.classList.remove("printing"); });
 
   /* ---------------- Toast ---------------- */
   function toast(msg, icon = "check") {
@@ -368,7 +431,7 @@
 
   /** Turns raw FTCScout responses into the shape every page uses. Shared by live data and the daily snapshot. */
   function buildFTC({ years, gql: t, rest, quick }) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = isoDay();
     const meta = {};
     const seasons = years.map((y, i) => {
       const stats = {}; (rest[i] || []).forEach((e) => (stats[e.eventCode] = e.stats));
@@ -400,20 +463,21 @@
    */
   async function loadFTC(teamNumber, rookieYear) {
     const key = `ss-ftc2-${teamNumber}`;
-    const cached = store.get(key);
+    const kept = store.get(key), cached = Array.isArray(kept?.seasons) && kept.seasons.every((s) => Array.isArray(s?.events)) && kept.seasons.length ? kept : null;
     if (cached && Date.now() - cached.fetchedAt < FTC_TTL) return { ...cached, stale: false };
     try {
       const first = Math.max(2019, rookieYear || currentSeason());
       const years = []; for (let y = currentSeason(); y >= first; y--) years.push(y);
       const aliases = years.map((y) => `s${y}: events(season:${y}){ eventCode event{ name start end type location{ venue city state } } }`).join(" ");
       const gql = ftcFetch("/graphql", { query: `{ teamByNumber(number:${teamNumber}){ awards{ season type placement eventCode } ${aliases} } }` });
-      const rest = years.map((y) => ftcFetch(`/rest/v1/teams/${teamNumber}/events/${y}`).catch(() => []));
-      const quick = years.map((y) => ftcFetch(`/rest/v1/teams/${teamNumber}/quick-stats?season=${y}`).catch(() => null));
+      let gaps = false; const gap = (v) => (e) => { if (!/ 404$/.test(e?.message)) gaps = true; return v; }; // 404 only means no matches that season
+      const rest = years.map((y) => ftcFetch(`/rest/v1/teams/${teamNumber}/events/${y}`).catch(gap([])));
+      const quick = years.map((y) => ftcFetch(`/rest/v1/teams/${teamNumber}/quick-stats?season=${y}`).catch(gap(null)));
       const [g, ...rs] = await Promise.all([gql, ...rest, ...quick]);
       const t = g?.data?.teamByNumber;
       if (!t) throw new Error("FTCScout: team not found");
       const data = { fetchedAt: Date.now(), ...buildFTC({ years, gql: t, rest: rs.slice(0, years.length), quick: rs.slice(years.length) }) };
-      store.set(key, data);
+      if (!gaps) store.set(key, data); // a season that didn't load would look like one with no matches for as long as the copy is kept
       return { ...data, stale: false };
     } catch (err) {
       console.warn("[Steel Surge] Live data unavailable:", err);
@@ -498,8 +562,8 @@
       menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     };
     menuBtn.addEventListener("click", () => setMenu(!mobile.classList.contains("open")));
-    addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
-    matchMedia("(min-width: 961px)").addEventListener("change", (e) => e.matches && setMenu(false));
+    addEventListener("keydown", (e) => { if (e.key === "Escape" && mobile.classList.contains("open")) { setMenu(false); menuBtn.focus(); } });
+    addEventListener("resize", () => { if (mobile.classList.contains("open") && !menuBtn.offsetParent) setMenu(false); }); // the full menu fits now
     const onScroll = () => host.classList.toggle("scrolled", scrollY > 8);
     addEventListener("scroll", onScroll, { passive: true }); onScroll();
   }
@@ -573,7 +637,7 @@
   function renderBanner(c) {
     const k = controls(c), text = String(k.bannerText || "").trim();
     if (!k.banner || !text || PAGE === "editor") return;
-    if (k.bannerUntil && new Date().toISOString().slice(0, 10) > k.bannerUntil) return; // its end date has passed
+    if (k.bannerUntil && isoDay() > k.bannerUntil) return; // its end date has passed
     const id = text + "|" + k.bannerLink;
     if (store.get("ss-banner-hidden") === id) return;
     const tone = ["info", "warning", "celebrate"].includes(k.bannerTone) ? k.bannerTone : "info";
@@ -640,7 +704,7 @@
     const btn = document.createElement("button");
     btn.className = "to-top"; btn.type = "button"; btn.setAttribute("aria-label", "Back to top"); btn.title = "Back to top";
     btn.innerHTML = ICON.arrow.replace("<svg", '<svg width="20" height="20" style="transform:rotate(-90deg)"');
-    btn.addEventListener("click", () => { scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); $("#main")?.focus?.({ preventScroll: true }); });
+    btn.addEventListener("click", () => { scrollTo({ top: 0, behavior: reducedMotion || document.documentElement.classList.contains("no-motion") ? "auto" : "smooth" }); $("#main")?.focus?.({ preventScroll: true }); });
     document.body.append(btn);
     let on = false;
     const check = () => { const want = scrollY > innerHeight * 1.5; if (want !== on) { on = want; btn.classList.toggle("show", on); } };
@@ -702,7 +766,7 @@
         ${tile("Seasons", seasons, `Competing since ${esc(c.team.rookieYear)}`)}
         ${tile("Events", events, "Scrimmages, qualifiers, and more")}
         ${tile("Matches played", matches, "Qualification matches")}
-        ${withAwards ? tile("Awards", awards, awards ? "Judged and match awards" : "Our first is on the way") : outreachStat(c) ? `<div class="stat"><dt>Outreach</dt><dd>${esc(outreachStat(c).hours)}<small>hrs</small></dd><dd class="stat-note">${esc(outreachStat(c).label)}</dd></div>` : tile("Team members", c.members.length, "Middle and high school students")}
+        ${withAwards ? tile("Awards", awards, awards ? "Judged and match awards" : "Our first is on the way") : outreachStat(c) ? `<div class="stat"><dt>Outreach</dt><dd>${esc(outreachStat(c).hours)}<small>hrs</small></dd><dd class="stat-note">${esc(outreachStat(c).label)}</dd></div>` : tile("Team members", c.members.filter((m) => !m.alumni).length, "Middle and high school students")}
       </dl>${sourceLine(ftc)}`;
   }
 
@@ -711,23 +775,6 @@
       const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) { countUp(el, parseFloat(el.dataset.count), { decimals: +el.dataset.dec || 0 }); io.disconnect(); } });
       io.observe(el);
     });
-  }
-
-  function eventRow(e, showRecords = false) {
-    const d = parseDate(e.start);
-    const place = [e.venue, [e.city, e.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-    const KINDS = { Scrimmage: "Scrimmage", LeagueMeet: "League meet", Qualifier: "Qualifier", LeagueTournament: "League tournament", SuperQualifier: "Super qualifier", Championship: "Championship", FIRSTChampionship: "FIRST Championship", OffSeason: "Off-season", NonAdvancement: "Scrimmage" };
-    const kind = KINDS[e.type] || "";
-    const link = `<a class="link-arrow" href="https://ftcscout.org/events/${esc(e.season)}/${esc(e.code)}" target="_blank" rel="noopener" aria-label="View ${esc(e.name)} on FTCScout">Results ${ICON.ext}</a>`;
-    return `
-      <article class="event reveal">
-        <div class="event-date">${d ? `<b>${d.getDate()}</b><span>${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}</span>` : "<b>—</b>"}</div>
-        <div><h3>${esc(e.name)}</h3><p>${esc(place)}${kind ? ` · ${esc(kind)}` : ""}</p></div>
-        <div class="event-result">
-          ${showRecords ? `<div><b>${e.rank ? "#" + e.rank : "—"}</b><span>Rank</span></div><div><b>${e.wins}-${e.losses}-${e.ties}</b><span>W-L-T</span></div>` : `<div><b>${e.played || e.wins + e.losses + e.ties}</b><span>Matches</span></div>`}
-          <div>${link}</div>
-        </div>
-      </article>`;
   }
 
   /* ---------------- Video cards + lightbox ---------------- */
@@ -739,11 +786,11 @@
   }
   const cleanTitle = (t) => String(t || "").replace(/\s*[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]+/gu, "").trim().replace(/steel ?surge/gi, "Steel Surge").replace(/^./, (ch) => ch.toUpperCase());
   /** Accepts a bare video ID or any YouTube link (watch?v=, youtu.be/, shorts/, embed/). */
-  const ytId = (s) => { s = String(s || "").trim(); const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/); return m ? m[1] : s; };
+  const ytId = (s) => { s = String(s || "").trim(); const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/); return m ? m[1] : s; };
   function videoCard(v, big = false) {
     const id = ytId(v.id), short = !!v.short || /shorts\//.test(String(v.id));
     const src = `https://i.ytimg.com/vi/${esc(id)}/${big && !short ? "maxresdefault" : "hqdefault"}.jpg`;
-    const img = `<img src="${src}" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg'}" alt="" loading="lazy" decoding="async">`;
+    const img = `<img src="${src}" onload="if(this.naturalWidth&&this.naturalWidth<200)this.onerror()" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg'}" alt="" loading="lazy" decoding="async">`;
     // Shorts are vertical: show the real frame sharp in the middle over a soft, blurred copy instead of black or stretched bars
     const thumb = short ? `<span class="video-thumb is-short"><span class="thumb-bg" style="background-image:url('${src}')"></span><span class="thumb-fg">${img}</span><span class="badge-short">Short</span>` : `<span class="video-thumb">${img}`;
     return `
@@ -1086,7 +1133,7 @@
     catch (err) {
       console.error(err); showPage();
       const m = $("main");
-      if (m) m.insertAdjacentHTML("afterbegin", `<div class="wrap" style="padding:40px 0"><div class="empty-state">${ICON.alert}<p>Content couldn't load. If you opened this file directly, run it from a web server (see README).</p></div></div>`);
+      if (m) m.insertAdjacentHTML("afterbegin", `<div class="wrap" style="padding:40px 0"><div class="empty-state">${ICON.alert}<p>${location.protocol === "file:" ? "Content couldn't load. If you opened this file directly, run it from a web server (see README)." : "This page couldn't load everything it needs. Check your connection, then try again."}</p>${location.protocol === "file:" ? "" : '<button type="button" class="btn" onclick="location.reload()">Try again</button>'}</div></div>`);
       return;
     }
     window.SS.content = c;
@@ -1119,8 +1166,8 @@
   }
 
   // Helpers for the page files in assets/js/pages/ (each page loads only its own)
-  const kit = { $, $$, memberSlug, ASSET_V, BUILD_STEPS, EVENT_KINDS, GAMES, HOME_CREWS, HOME_DEFAULTS, ICON, LEVEL_NAMES, MONTHS, a11y, awardName, bestFor, controls, currentSeason, esc, eventUpdates, fmtDate, ftcFetch, gameArt, gameCards, hexRgb, initReveal, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, params, parseDate, reducedMotion, runCounts, savedLevel, seasonLabel, socialLinks, sortUpdates, summarize, theme, toast, updateCard, url, videoCard, videoEmbed, weekly, wireVideoCards, wireVideos, ytId };
-  window.SS = Object.assign(window.SS || {}, { ICON, LOGO, esc, store, toast, url, loadContent, loadFTC, theme, GAMES, gameArt, seasonLabel, currentSeason, DRAFT_KEY, PREVIEW_KEY, CONTROL_DEFAULTS, controls, siteOff, weekly, weeklySubmit, outreachStat, LOOK_DEFAULTS, ACCENTS, applyLook, HOME_DEFAULTS, HOME_CREWS, BUILD_STEPS, a11y, openA11y, _: kit });
+  const kit = { $, $$, memberSlug, ASSET_V, BUILD_STEPS, EVENT_KINDS, GAMES, HOME_CREWS, HOME_DEFAULTS, ICON, LEVEL_NAMES, MONTHS, a11y, awardName, bestFor, controls, currentSeason, esc, eventUpdates, fmtDate, ftcFetch, gameArt, gameCards, hexRgb, initReveal, isoDay, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, params, parseDate, reducedMotion, runCounts, savedLevel, seasonLabel, socialLinks, sortUpdates, summarize, theme, toast, updateCard, url, videoCard, videoEmbed, weekly, wireVideoCards, wireVideos, ytId };
+  window.SS = Object.assign(window.SS || {}, { findMatches, ICON, LOGO, esc, store, toast, url, loadContent, loadFTC, theme, GAMES, gameArt, seasonLabel, currentSeason, DRAFT_KEY, PREVIEW_KEY, CONTROL_DEFAULTS, controls, siteOff, weekly, weeklySubmit, outreachStat, LOOK_DEFAULTS, ACCENTS, applyLook, HOME_DEFAULTS, HOME_CREWS, BUILD_STEPS, a11y, openA11y, _: kit });
   // Page files (assets/js/pages/*.js) load right after this script, so start once they've all run
   let booted = false; const start = () => { if (!booted) { booted = true; boot(); } };
   if (document.readyState === "complete") start(); else { document.addEventListener("DOMContentLoaded", start, { once: true }); addEventListener("load", start, { once: true }); }

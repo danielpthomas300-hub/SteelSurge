@@ -379,7 +379,8 @@ if (ready && gamepad1.right_bumper) feeder.setPower(1);`) : ""}`;
      Every calculator's numbers together, under a name, so a team can try an idea and go back. */
   const RKEY = "ss-robots", KEEP = Object.keys(DEFAULTS).filter((k) => k !== "tool" && k !== "metric");
   let robots = (() => { try { const l = JSON.parse(localStorage.getItem(RKEY)); return Array.isArray(l) ? l.filter((r) => r?.id && typeof r.name === "string" && r.s && typeof r.s === "object") : []; } catch { return []; } })();
-  const keepRobots = () => { try { localStorage.setItem(RKEY, JSON.stringify(robots)); return true; } catch { window.SS?.toast?.("This device's storage is full, so the robot wasn't saved."); return false; } };
+  const keptRobots = window.Saved.keep(RKEY, { state: () => robots, came: () => { if (!host.contains(document.activeElement) || !document.activeElement.matches("input, select")) drawRobots(); } });
+  const keepRobots = () => { if (keptRobots.save()) return true; window.SS?.toast?.("This device's storage is full, so the robot wasn't saved."); return false; };
   const toast = (m) => window.SS?.toast?.(m);
   function robotFacts(s) {
     const d = { ...DEFAULTS.dt, ...s.dt }, a = { ...DEFAULTS.arm, ...s.arm }, own = { ...DEFAULTS.custom, ...s.custom }, mo = (id) => (id === "custom" ? { id, name: "Custom motor", ratio: 1, freeA: null, ...own } : motorOf(id)), am = mo(a.motor), ext = RM.gearRatio(a.stages);

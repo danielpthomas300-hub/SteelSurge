@@ -177,7 +177,7 @@
     root.addEventListener("change", (e) => { const w = e.target.closest("[data-step]"); if (w) setCount(w.dataset.step, e.target.value); });
     $("#calc-select").addEventListener("change", (e) => pick(+e.target.value));
     $("#calc-chips").addEventListener("click", (e) => { const b = e.target.closest("[data-year]"); if (b) pick(+b.dataset.year); });
-    $("#calc-opp").addEventListener("input", (e) => { snap("opp"); state.opp = e.target.value === "" ? "" : Math.max(0, +e.target.value || 0); update(); });
+    $("#calc-opp").addEventListener("input", (e) => { snap("opp"); state.opp = e.target.value === "" ? "" : Math.max(0, Math.min(9999, Math.round(+e.target.value) || 0)); update(); });
     $("#calc-reset").addEventListener("click", () => { snap(); state = blank(season); side = "us"; $("#calc-opp").value = ""; renderSeason(); window.SS?.toast?.("Calculator cleared. Undo brings it back."); });
     $("#calc-undo").addEventListener("click", undo);
     const goal = $("#calc-goal"); goal.value = store.get("ss-calc-goal", ""); goal.addEventListener("input", () => { store.set("ss-calc-goal", goal.value === "" ? "" : Math.max(0, Math.min(9999, Math.round(+goal.value) || 0))); update(); });
@@ -199,7 +199,7 @@
 
   /* ---------------- Practice log: saved runs for this season, with average, best, and trend ---------------- */
   const LOG = (y) => `ss-calc-log-${y}`, LOG_MAX = 200;
-  const getLog = () => store.get(LOG(season.year), []);
+  const getLog = () => { const l = store.get(LOG(season.year), []); return Array.isArray(l) ? l.filter((x) => Number.isFinite(x?.total)) : []; };
   function logRun(label) {
     const r = compute(), log = getLog();
     log.push({ at: Date.now(), label: String(label || "").trim().slice(0, 40), total: r.total, by: r.by, state: JSON.parse(JSON.stringify(state)) });
@@ -240,7 +240,7 @@
       else if ("logClear" in b.dataset) { if (confirm(`Delete all ${log.length} saved runs for ${seasonLabel(season.year)}? This can't be undone.`)) { store.set(LOG(season.year), []); renderLog(); } }
       else if ("logCsv" in b.dataset) {
         const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-        const rows = [["date", "label", "total", "auto", "teleop", "endgame"], ...log.map((x) => [new Date(x.at).toISOString().slice(0, 16).replace("T", " "), x.label, x.total, x.by.auto, x.by.teleop, x.by.end])];
+        const rows = [["date", "label", "total", "auto", "teleop", "endgame"], ...log.map((x) => [new Date(x.at - new Date(x.at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace("T", " "), x.label, x.total, x.by.auto, x.by.teleop, x.by.end])];
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv" }));
         a.download = `practice-log-${season.year}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       }

@@ -227,7 +227,7 @@
     const cell = (q, v) => (v == null ? "" : q.type === "choice" ? q.options?.[v]?.[0] ?? "" : q.type === "toggle" ? (v ? "Yes" : "No") : q.type === "laps" ? (lapAvg(v)?.toFixed(1) ?? "") : Array.isArray(v) ? v.join("; ") : v);
     const safe = (v) => { let t = String(v ?? ""); if (typeof v === "string" && /^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     const rows = [["Season", "Event", "Team", "Match", "Alliance", "Scout", "Time", "Points", ...cols.map(({ s, q }) => `${s.label}: ${q.label}`)]];
-    for (const e of entries) rows.push([e.y, e.ev || "", e.t, e.m || "", e.a || "", e.by || "", new Date(e.at).toISOString().slice(0, 16).replace("T", " "), e.k === "p" ? "" : points(sections, e.v).total, ...cols.map(({ q }) => cell(q, e.v?.[q.id]))]);
+    for (const e of entries) rows.push([e.y, e.ev || "", e.t, e.m || "", e.a || "", e.by || "", new Date(e.at - new Date(e.at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace("T", " "), e.k === "p" ? "" : points(sections, e.v).total, ...cols.map(({ q }) => cell(q, e.v?.[q.id]))]);
     return rows.map((r) => r.map(safe).join(",")).join("\r\n");
   }
 
@@ -270,9 +270,12 @@
       if (!/^\w{1,40}$/.test(k) || k === "__proto__") continue;
       if (typeof x === "number" ? Number.isFinite(x) : typeof x === "boolean") v[k] = x;
       else if (typeof x === "string") v[k] = x.slice(0, 2000);
+      else if (Array.isArray(x) && k === "laps") v[k] = x.slice(0, 60).filter((q) => Number.isFinite(q) && q > 0);
       else if (Array.isArray(x)) v[k] = x.slice(0, 60).filter((q) => typeof q === "string" || Number.isFinite(q)).map((q) => (typeof q === "string" ? q.slice(0, 80) : q));
       else if (x && typeof x === "object" && k === "sketch") v[k] = cleanSketch(x);
     }
+    for (const k of ["trouble", "laps"]) if (v[k] != null && !Array.isArray(v[k])) delete v[k]; // the answers other parts of the site read must be the right kind
+    for (const k of ["driver", "defense", "autoRan", "again", "minor", "major"]) if (v[k] != null && typeof v[k] !== "number") delete v[k];
     return { id: e.id, y, k: e.k === "p" ? "p" : "m", ev: str(e.ev, 40), t, m: +e.m > 0 ? Math.floor(+e.m) : 0, a: e.a === "red" || e.a === "blue" ? e.a : "", by: str(e.by, 30), at: +e.at, v };
   }
 

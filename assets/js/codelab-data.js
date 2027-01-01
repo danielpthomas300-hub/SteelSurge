@@ -367,6 +367,95 @@ right.setPower(0);`,
       type: "line", answer: 3,
       explain: "Driving reads <code>gamepad2</code>, the operator's controller. It should be <code>gamepad1.left_stick_y</code>. Mixing up gamepad1 and gamepad2 is a classic!",
     },
+    {
+      id: "nobreak", topic: "State machines", title: "It skips a step",
+      code: `switch (state) {
+    case DRIVE:
+        drive(0.5);
+        if (distance() < 12) {
+            state = State.TURN;
+        }
+    case TURN:
+        turn(0.3);
+        if (heading() > 88) {
+            state = State.DONE;
+        }
+        break;
+    case DONE:
+        drive(0);
+        break;
+}`,
+      prompt: "The robot should drive straight first and turn later. Instead it curves right from the start. Why?",
+      type: "choice",
+      options: ["The DRIVE case has no break, so its code runs and then the TURN code runs too", "The heading is above 88 when the match starts", "A switch can't change state inside a case", "drive() and turn() can't be in the same OpMode"],
+      answer: 0,
+      explain: "Without <code>break</code>, Java keeps going into the next case. So every loop runs DRIVE <i>and</i> TURN, and the last power wins. Add <code>break;</code> at the end of the DRIVE case.",
+    },
+    {
+      id: "nullunit", topic: "Sensors", title: "Way too close",
+      code: `DistanceSensor eyes = hardwareMap.get(DistanceSensor.class, "eyes");
+waitForStart();
+
+left.setPower(0.3);
+right.setPower(0.3);
+while (opModeIsActive() && eyes.getDistance(DistanceUnit.CM) > 8) {
+    idle();
+}
+left.setPower(0);
+right.setPower(0);`,
+      prompt: "The robot should stop 8 inches from the wall, but it stops about 3 inches away. Click the line with the bug.",
+      type: "line", answer: 6,
+      explain: "The sensor is read in <b>centimeters</b>, and 8 cm is only about 3 inches. Use <code>DistanceUnit.INCH</code>. Unit mix-ups are easy to miss because the code still runs.",
+    },
+    {
+      id: "shadow", topic: "Classes", title: "The motor that's null",
+      code: `public class Lift {
+    DcMotor motor;
+
+    public Lift(HardwareMap hw) {
+        DcMotor motor = hw.get(DcMotor.class, "lift");
+    }
+
+    public void up() {
+        motor.setPower(0.6);
+    }
+}`,
+      prompt: "Calling <code>lift.up()</code> crashes with a NullPointerException, even though the name on the robot is right. Click the line with the bug.",
+      type: "line", answer: 4,
+      explain: "Writing <code>DcMotor</code> again makes a <b>new</b> variable that disappears when the constructor ends, so the class's own <code>motor</code> is never set. Drop the type: <code>motor = hw.get(DcMotor.class, \"lift\");</code>.",
+    },
+    {
+      id: "thisgain", topic: "Classes", title: "The PID that does nothing",
+      code: `public class PController {
+    double kP;
+
+    public PController(double kP) {
+        kP = kP;
+    }
+
+    public double power(double target, double now) {
+        return kP * (target - now);
+    }
+}`,
+      prompt: "<code>new PController(0.01)</code> always gives a power of 0. Click the line with the bug.",
+      type: "line", answer: 4,
+      explain: "Both names mean the value in the ( ), so the line copies it onto itself and the class's <code>kP</code> stays 0. Use <code>this.kP = kP;</code>. <code>this.kP</code> is the object's own variable.",
+    },
+    {
+      id: "listend", topic: "Lists", title: "One item too many",
+      code: `List<Double> readings = new ArrayList<>();
+readings.add(11.8);
+readings.add(12.1);
+readings.add(12.0);
+
+double newest = readings.get(readings.size());
+telemetry.addData("Newest", newest);`,
+      prompt: "This crashes with an IndexOutOfBoundsException. What fixes it?",
+      type: "choice",
+      options: ["Use readings.get(readings.size() - 1)", "Use readings.get(3)", "Use readings.length instead of readings.size()", "Make the list with new ArrayList<>(3)"],
+      answer: 0,
+      explain: "Positions start at 0, so a list of 3 has items 0, 1, and 2. The last one is always at <code>size() - 1</code>.",
+    },
   ];
 
   /* ------------------------------------------------------------ Level 2 */
@@ -715,6 +804,144 @@ double rpmToTicksPerSecond(double rpm) {
 }`,
       hint: "<code>Math.abs(velocity - target)</code> is how far off the speed is. Compare it with <code>target * 0.03</code>, and check <code>target > 0</code> first.",
       tests: [[D(1000), D(1000)], [D(980), D(1000)], [D(960), D(1000)], [D(1031), D(1000)], [D(0), D(0)], [D(2100), D(2150)], [D(500), D(1050)]],
+    },
+    {
+      id: "isblue", topic: "Sensors", title: "Is it blue?",
+      intro: "A color sensor gives three numbers: how much <code>red</code>, <code>green</code>, and <code>blue</code> it sees. Bright light makes all of them bigger, so compare them with each other. Return <code>true</code> when <code>blue</code> is more than <b>1.5 times</b> both of the others.",
+      method: "isBlue", returns: "boolean", params: ["red", "green", "blue"],
+      template: `boolean isBlue(int red, int green, int blue) {
+    // Your code here
+
+    return false;
+}`,
+      solution: `boolean isBlue(int red, int green, int blue) {
+    return blue > red * 1.5 && blue > green * 1.5;
+}`,
+      hint: "Check both with &&: <code>blue > red * 1.5</code> and <code>blue > green * 1.5</code>.",
+      tests: [[I(58), I(118), I(334)], [I(92), I(96), I(94)], [I(348), I(92), I(74)], [I(612), I(640), I(628)], [I(20), I(70), I(100)], [I(100), I(100), I(150)], [I(200), I(410), I(800)]],
+    },
+    {
+      id: "slowdown", topic: "Sensors", title: "Slow down near the wall",
+      intro: "Drive fast when the wall is far and slow when it's near. Using the <code>distance</code> in inches, return <code>0.6</code> above 30, <code>0.25</code> above 8 (up to 30), and <code>0.0</code> at 8 or less.",
+      method: "approachPower", returns: "double", params: ["distance"],
+      template: `double approachPower(double distance) {
+    // Your code here
+
+    return 0.6;
+}`,
+      solution: `double approachPower(double distance) {
+    if (distance > 30) {
+        return 0.6;
+    } else if (distance > 8) {
+        return 0.25;
+    }
+    return 0.0;
+}`,
+      hint: "Check the biggest distance first: <code>if (distance > 30)</code>, then <code>else if (distance > 8)</code>, then return 0.0.",
+      tests: [[D(60)], [D(30)], [D(30.1)], [D(12)], [D(8)], [D(3)], [D(322.4)]],
+    },
+    {
+      id: "nextlift", topic: "State machines", title: "One button, three heights",
+      intro: "Each press of a button moves the lift to the next height: <code>0</code> (down), <code>1</code> (middle), <code>2</code> (top), and then back to <code>0</code>. Use a <code>switch</code> to return the encoder target for a <code>level</code>: 0 is <code>0</code>, 1 is <code>1100</code>, 2 is <code>2400</code>. Anything else should return <code>0</code>, so a mistake can't break the lift.",
+      method: "liftTarget", returns: "int", params: ["level"],
+      template: `int liftTarget(int level) {
+    switch (level) {
+        case 1:
+            // Your code here
+            break;
+        // Add the other levels
+        default:
+            return 0;
+    }
+    return 0;
+}`,
+      solution: `int liftTarget(int level) {
+    switch (level) {
+        case 1:
+            return 1100;
+        case 2:
+            return 2400;
+        default:
+            return 0;
+    }
+}`,
+      hint: "Inside a case you can return right away: <code>case 1: return 1100;</code>. Level 0 can share the <code>default</code>.",
+      tests: [[I(0)], [I(1)], [I(2)], [I(3)], [I(-1)]],
+    },
+    {
+      id: "lastthree", topic: "Lists", title: "Smooth out a jumpy sensor",
+      intro: "Sensors jump around, so teams average the newest few readings. Return the average of the <b>last three</b> readings. If there are fewer than three, average what's there, and return <code>0</code> if there are none. A list makes it easy to drop the oldest ones.",
+      method: "smooth", returns: "double", params: ["readings"],
+      template: `double smooth(double[] readings) {
+    List<Double> recent = new ArrayList<>();
+    for (double r : readings) {
+        recent.add(r);
+        // Your code here: if there are more than 3, remove the oldest
+    }
+
+    // Your code here: return the average
+    return 0;
+}`,
+      solution: `double smooth(double[] readings) {
+    List<Double> recent = new ArrayList<>();
+    for (double r : readings) {
+        recent.add(r);
+        if (recent.size() > 3) {
+            recent.remove(0);
+        }
+    }
+
+    if (recent.isEmpty()) {
+        return 0;
+    }
+    double total = 0;
+    for (double r : recent) {
+        total += r;
+    }
+    return total / recent.size();
+}`,
+      hint: "The oldest reading is at position 0: <code>if (recent.size() > 3) { recent.remove(0); }</code>. For the average, add everything up and divide by <code>recent.size()</code>, but check <code>recent.isEmpty()</code> first.",
+      tests: [[A("double", [10, 12, 11])], [A("double", [50, 10, 12, 11])], [A("double", [8, 9])], [A("double", [])], [A("double", [1, 2, 3, 4, 5, 6])]],
+    },
+    {
+      id: "pclass", topic: "Classes", title: "Your first controller class",
+      intro: "Finish the <code>PController</code> class. The constructor should save <code>kP</code>, and <code>calculate</code> should return <code>kP * (target - now)</code>. <code>armPower</code> uses your class to hold an arm at a target.",
+      method: "armPower", returns: "double", params: ["target", "now"],
+      template: `class PController {
+    double kP;
+
+    PController(double kP) {
+        // Your code here: save kP in this object
+    }
+
+    double calculate(double target, double now) {
+        // Your code here
+        return 0;
+    }
+}
+
+double armPower(double target, double now) {
+    PController arm = new PController(0.005);
+    return arm.calculate(target, now);
+}`,
+      solution: `class PController {
+    double kP;
+
+    PController(double kP) {
+        this.kP = kP;
+    }
+
+    double calculate(double target, double now) {
+        return kP * (target - now);
+    }
+}
+
+double armPower(double target, double now) {
+    PController arm = new PController(0.005);
+    return arm.calculate(target, now);
+}`,
+      hint: "The object's own variable is <code>this.kP</code>, so the constructor needs <code>this.kP = kP;</code>. In <code>calculate</code>, the error is <code>target - now</code>.",
+      tests: [[D(200), D(0)], [D(200), D(200)], [D(100), D(180)], [D(-40), D(20)]],
     },
   ];
 
@@ -1266,6 +1493,349 @@ ${TURN_SOLUTION}
       battery: "random",
     },
     {
+      id: "wallstop", title: "Stop before the wall", topic: "Sensors",
+      brief: "This robot has a <b>distance sensor</b> called <code>eyes</code> on its front. It starts in a <b>different spot every run</b>, so counting inches won't work. Drive toward the wall and stop about <b>8 inches</b> away. Slow down when you get close, because the robot rolls a little after the motors stop.",
+      start: { x: 60, y: 34, h: 0 }, startVary: { y: 20 },
+      zones: [{ id: "park", x: 48, y: 123, w: 24, h: 8, label: "stop here", color: "blue" }],
+      goals: [{ type: "park", zone: "park", text: "Stop about 8 inches from the wall" }, { type: "noWall" }],
+      devices: { left: "motor", right: "motor", imu: "imu", eyes: "distance" },
+      snips: [{ label: "getDistance", insert: "eyes.getDistance(DistanceUnit.INCH)" }],
+      template: `@Autonomous(name = "Stop Before The Wall")
+public class StopBeforeTheWall extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+${TANK_SETUP}
+        DistanceSensor eyes = hardwareMap.get(DistanceSensor.class, "eyes");
+
+        waitForStart();
+
+        // 1. Drive fast while the wall is more than 30 inches away.
+        // 2. Drive slowly while it's more than 8 inches away.
+        // 3. Stop.
+
+        telemetry.addData("Distance", "%.1f in", eyes.getDistance(DistanceUnit.INCH));
+        telemetry.update();
+    }
+}`,
+      solution: `@Autonomous(name = "Stop Before The Wall")
+public class StopBeforeTheWall extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+${TANK_SETUP}
+        DistanceSensor eyes = hardwareMap.get(DistanceSensor.class, "eyes");
+
+        waitForStart();
+
+        double distance = eyes.getDistance(DistanceUnit.INCH);
+        while (opModeIsActive() && distance > 8) {
+            double power = distance > 30 ? 0.6 : 0.2;   // slow down near the wall
+            left.setPower(power);
+            right.setPower(power);
+            telemetry.addData("Distance", "%.1f in", distance);
+            telemetry.update();
+            distance = eyes.getDistance(DistanceUnit.INCH);
+        }
+        left.setPower(0);
+        right.setPower(0);
+    }
+}`,
+      hints: ["Read the sensor again every time around the loop: <code>while (opModeIsActive() && eyes.getDistance(DistanceUnit.INCH) > 8) { … }</code>", "Pick the power from the distance: <code>double power = distance > 30 ? 0.6 : 0.2;</code> The sensor sees about 79 inches. Farther than that, it reads 322, which still counts as \"more than 30\"."],
+      battery: "random",
+    },
+    {
+      id: "tapeline", title: "Find the line", topic: "Sensors",
+      brief: "A <b>color sensor</b> called <code>floor</code> looks down at the tiles. Drive forward and stop on the <b>blue tape</b>. There's red tape on the way, so check the color and don't stop there. The robot starts in a different spot every run.",
+      start: { x: 84, y: 26, h: 0 }, startVary: { y: 10 },
+      tapes: [{ x: 60, y: 58, w: 48, h: 3, color: "red" }, { x: 60, y: 97, w: 48, h: 3, color: "blue" }],
+      zones: [{ id: "park", x: 60, y: 95, w: 48, h: 8, label: "blue line", color: "blue" }],
+      goals: [{ type: "park", zone: "park", text: "Stop on the blue tape" }, { type: "noWall" }],
+      devices: { left: "motor", right: "motor", imu: "imu", floor: "color" },
+      snips: [{ label: "floor.red", insert: "floor.red()" }, { label: "floor.blue", insert: "floor.blue()" }],
+      template: `@Autonomous(name = "Find The Line")
+public class FindTheLine extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+${TANK_SETUP}
+        ColorSensor floor = hardwareMap.get(ColorSensor.class, "floor");
+
+        waitForStart();
+
+        // Drive slowly until the sensor sees much more blue than red.
+        // Then stop. Watch the numbers on telemetry as the robot crosses each line.
+
+        telemetry.addData("Red", floor.red());
+        telemetry.addData("Blue", floor.blue());
+        telemetry.update();
+    }
+}`,
+      solution: `@Autonomous(name = "Find The Line")
+public class FindTheLine extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+${TANK_SETUP}
+        ColorSensor floor = hardwareMap.get(ColorSensor.class, "floor");
+
+        waitForStart();
+
+        left.setPower(0.3);
+        right.setPower(0.3);
+        while (opModeIsActive() && floor.blue() < floor.red() * 2) {
+            telemetry.addData("Red", floor.red());
+            telemetry.addData("Blue", floor.blue());
+            telemetry.update();
+        }
+        left.setPower(0);
+        right.setPower(0);
+    }
+}`,
+      hints: ["On a plain tile, red and blue are almost the same. On blue tape, blue is several times bigger than red.", "Keep driving while it is <b>not</b> blue: <code>while (opModeIsActive() && floor.blue() < floor.red() * 2) { … }</code> A power of 0.3 is slow enough not to miss the tape."],
+      battery: "random",
+    },
+    {
+      id: "states", title: "Build a state machine", topic: "State machines",
+      brief: "Drive up, turn left, drive across, and park, but with only <b>one loop</b> and no waiting. A <code>State</code> variable remembers which step the robot is on. <code>DRIVE_UP</code> is done for you. Finish the other steps: turn left until the heading is about 90°, then drive until the wall is about 12 inches away.",
+      start: { x: 108, y: 30, h: 0 }, startVary: { y: 12 },
+      zones: [{ id: "park", x: 12, y: 90, w: 20, h: 32, label: "parking zone", color: "blue" }],
+      goals: [{ type: "park", zone: "park" }, { type: "noWall" }],
+      devices: { left: "motor", right: "motor", imu: "imu", eyes: "distance" },
+      snips: [{ label: "case", insert: "case :\n    \n    break;", back: 17 }, { label: "state =", insert: "state = State.;", back: 1 }],
+      template: `@Autonomous(name = "State Machine")
+public class StateMachine extends LinearOpMode {
+
+    enum State { DRIVE_UP, TURN_LEFT, DRIVE_ACROSS, DONE }
+
+    DcMotor left, right;
+    DistanceSensor eyes;
+    IMU imu;
+
+    @Override
+    public void runOpMode() {
+${INIT(`
+        eyes = hardwareMap.get(DistanceSensor.class, "eyes");`)}
+
+        State state = State.DRIVE_UP;
+        waitForStart();
+
+        while (opModeIsActive() && state != State.DONE) {
+            double distance = eyes.getDistance(DistanceUnit.INCH);
+
+            switch (state) {
+                case DRIVE_UP:
+                    drive(0.4, 0.4);
+                    if (distance < 30) {
+                        state = State.TURN_LEFT;
+                    }
+                    break;
+                case TURN_LEFT:
+                    // Turn left. When heading() is near 90, go to DRIVE_ACROSS.
+                    state = State.DONE;   // replace this line
+                    break;
+                // Add a case for DRIVE_ACROSS
+            }
+
+            telemetry.addData("State", state);
+            telemetry.addData("Distance", "%.1f in", distance);
+            telemetry.update();
+        }
+        drive(0, 0);
+    }
+
+    void drive(double l, double r) {
+        left.setPower(l);
+        right.setPower(r);
+    }
+
+${HEADING}
+}`,
+      solution: `@Autonomous(name = "State Machine")
+public class StateMachine extends LinearOpMode {
+
+    enum State { DRIVE_UP, TURN_LEFT, DRIVE_ACROSS, DONE }
+
+    DcMotor left, right;
+    DistanceSensor eyes;
+    IMU imu;
+
+    @Override
+    public void runOpMode() {
+${INIT(`
+        eyes = hardwareMap.get(DistanceSensor.class, "eyes");`)}
+
+        State state = State.DRIVE_UP;
+        waitForStart();
+
+        while (opModeIsActive() && state != State.DONE) {
+            double distance = eyes.getDistance(DistanceUnit.INCH);
+
+            switch (state) {
+                case DRIVE_UP:
+                    drive(0.4, 0.4);
+                    if (distance < 30) {
+                        state = State.TURN_LEFT;
+                    }
+                    break;
+                case TURN_LEFT:
+                    drive(-0.2, 0.2);
+                    if (heading() > 87) {
+                        state = State.DRIVE_ACROSS;
+                    }
+                    break;
+                case DRIVE_ACROSS:
+                    drive(0.4, 0.4);
+                    if (distance < 12) {
+                        state = State.DONE;
+                    }
+                    break;
+            }
+
+            telemetry.addData("State", state);
+            telemetry.addData("Distance", "%.1f in", distance);
+            telemetry.update();
+        }
+        drive(0, 0);
+    }
+
+    void drive(double l, double r) {
+        left.setPower(l);
+        right.setPower(r);
+    }
+
+${HEADING}
+}`,
+      hints: ["Every case does two things: set the motors, then check if it's time for the next state. <code>drive(-0.2, 0.2)</code> turns left.", "<code>case TURN_LEFT: drive(-0.2, 0.2); if (heading() > 87) { state = State.DRIVE_ACROSS; } break;</code> Then <code>DRIVE_ACROSS</code> looks like <code>DRIVE_UP</code>, but it stops at 12 inches and goes to <code>State.DONE</code>."],
+      battery: "random",
+    },
+    {
+      id: "robotclass", title: "Make a robot class", topic: "Classes",
+      brief: "Big programs keep the robot's motors and moves in a class of their own, so every OpMode can use them. The <code>Robot</code> class can already turn. Finish <code>driveInches</code>, then use your robot to drive up 75 inches, turn left, drive across 86 inches, and park.",
+      start: { x: 108, y: 30, h: 0 },
+      zones: [{ id: "park", x: 12, y: 90, w: 20, h: 32, label: "parking zone", color: "blue" }],
+      goals: [{ type: "park", zone: "park" }, { type: "noWall" }],
+      devices: { left: "motor", right: "motor", imu: "imu" },
+      snips: [{ label: "robot.", insert: "robot.", back: 0 }, { label: "driveInches", insert: "robot.driveInches();", back: 2 }],
+      template: `@Autonomous(name = "Robot Class")
+public class RobotClassAuto extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+        Robot robot = new Robot(this);
+        waitForStart();
+
+        robot.driveInches(75);
+        // Your code here: turn left to 90, then drive across 86 inches
+    }
+}
+
+class Robot {
+    static final double TICKS_PER_INCH = 45.3;
+    LinearOpMode op;
+    DcMotor left, right;
+    IMU imu;
+
+    Robot(LinearOpMode op) {
+        this.op = op;
+        left = op.hardwareMap.get(DcMotor.class, "left");
+        right = op.hardwareMap.get(DcMotor.class, "right");
+        imu = op.hardwareMap.get(IMU.class, "imu");
+        right.setDirection(DcMotor.Direction.REVERSE);
+        imu.resetYaw();
+    }
+
+    double heading() {
+        return imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+    }
+
+    void drive(double leftPower, double rightPower) {
+        left.setPower(leftPower);
+        right.setPower(rightPower);
+    }
+
+    void driveInches(double inches) {
+        int start = left.getCurrentPosition();
+        // Your code here: drive until the left motor has moved far enough, then stop
+    }
+
+    void turnTo(double degrees) {
+        double error = degrees - heading();
+        while (op.opModeIsActive() && Math.abs(error) > 1) {
+            double power = Range.clip(error * 0.012, -0.4, 0.4) + 0.05 * Math.signum(error);
+            drive(-power, power);
+            error = degrees - heading();
+        }
+        drive(0, 0);
+    }
+}
+`,
+      solution: `@Autonomous(name = "Robot Class")
+public class RobotClassAuto extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+        Robot robot = new Robot(this);
+        waitForStart();
+
+        robot.driveInches(75);
+        robot.turnTo(90);
+        robot.driveInches(86);
+    }
+}
+
+class Robot {
+    static final double TICKS_PER_INCH = 45.3;
+    LinearOpMode op;
+    DcMotor left, right;
+    IMU imu;
+
+    Robot(LinearOpMode op) {
+        this.op = op;
+        left = op.hardwareMap.get(DcMotor.class, "left");
+        right = op.hardwareMap.get(DcMotor.class, "right");
+        imu = op.hardwareMap.get(IMU.class, "imu");
+        right.setDirection(DcMotor.Direction.REVERSE);
+        imu.resetYaw();
+    }
+
+    double heading() {
+        return imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+    }
+
+    void drive(double leftPower, double rightPower) {
+        left.setPower(leftPower);
+        right.setPower(rightPower);
+    }
+
+    void driveInches(double inches) {
+        int start = left.getCurrentPosition();
+        double target = inches * TICKS_PER_INCH;
+        drive(0.5, 0.5);
+        while (op.opModeIsActive() && left.getCurrentPosition() - start < target) {
+            op.idle();
+        }
+        drive(0, 0);
+    }
+
+    void turnTo(double degrees) {
+        double error = degrees - heading();
+        while (op.opModeIsActive() && Math.abs(error) > 1) {
+            double power = Range.clip(error * 0.012, -0.4, 0.4) + 0.05 * Math.signum(error);
+            drive(-power, power);
+            error = degrees - heading();
+        }
+        drive(0, 0);
+    }
+}
+`,
+      hints: [
+        "In <code>driveInches</code>: set both motors with <code>drive(0.5, 0.5);</code>, loop while <code>left.getCurrentPosition() - start < inches * TICKS_PER_INCH</code>, then <code>drive(0, 0);</code>. The loop also needs <code>op.opModeIsActive()</code>, because this class isn't the OpMode.",
+        "Back in <code>runOpMode()</code>, two lines finish it: <code>robot.turnTo(90);</code> and <code>robot.driveInches(86);</code>.",
+      ],
+      battery: "random",
+    },
+    {
       id: "tank", mode: "teleop", title: "Tank drive", topic: "Gamepad",
       brief: "Your first <b>TeleOp</b>: you drive! The left stick powers the left wheels and the right stick the right wheels. Write the code inside the loop, press Run, then drive through A and B and park. Use the on-screen sticks, the keyboard (W/S and ↑/↓), or plug in a controller.",
       start: { x: 72, y: 16, h: 0 },
@@ -1503,172 +2073,92 @@ ${TANK_SETUP}
   ];
 
   /* ------------------------------------------------------------ Lessons */
+  /** The list of lessons, in order. What each one teaches is in codelab-lessons.js. words = extra words for the site search. */
   const LESSONS = [
-    { id: "opmode", title: "What's an OpMode?", body: `<p>An <b>OpMode</b> is one program the robot can run, picked from the Driver Station. Autonomous ones run by themselves for the first 30 seconds of a match; TeleOp ones let drivers control the robot for 2 minutes.</p>
-<p>A <code>LinearOpMode</code> runs <code>runOpMode()</code> from top to bottom. Everything before <code>waitForStart()</code> happens when the driver presses <b>INIT</b>: set up hardware there, but don't move. After <b>START</b>, the rest runs. Long loops check <code>opModeIsActive()</code> so the STOP button works.</p>`,
-      code: `@Autonomous(name = "My Auto")
-public class MyAuto extends LinearOpMode {
-    @Override
-    public void runOpMode() {
-        // INIT: set up hardware here
-        waitForStart();
-        // START: the match is on
-        while (opModeIsActive()) {
-            // repeat until STOP or time runs out
-        }
-    }
-}` },
-    { id: "java", title: "Variables and types", body: `<p>A variable holds a value, and its <b>type</b> says what kind. The ones you'll use most:</p>
-<ul><li><code>int</code>: whole numbers, like encoder ticks (<code>1200</code>)</li><li><code>double</code>: numbers with decimals, like motor power (<code>0.75</code>)</li><li><code>boolean</code>: <code>true</code> or <code>false</code>, like a button</li><li><code>String</code>: text in double quotes</li></ul>
-<p>Watch out: dividing two ints gives an int, so <code>7 / 2</code> is <code>3</code>. Write <code>7 / 2.0</code> to keep the decimals. To turn a double into an int, cast it: <code>(int) Math.round(x)</code>.</p>`,
-      code: `int ticks = 1200;
-double power = 0.75;
-boolean slow = gamepad1.right_bumper;
-double half = ticks / 2.0;           // 600.0
-int target = (int) Math.round(48.6); // 49` },
-    { id: "motors", title: "Motors and power", body: `<p>Get each motor from the robot's configuration by name, then set its power from <code>-1.0</code> (full reverse) to <code>1.0</code> (full forward). <code>0</code> stops it.</p>
-<p>The motors on each side of a drivetrain face opposite ways, so one side needs <code>setDirection(DcMotor.Direction.REVERSE)</code> for positive power to mean forward on both. Motors keep the last power you set until you change it.</p>`,
-      code: `DcMotor left = hardwareMap.get(DcMotor.class, "left");
-DcMotor right = hardwareMap.get(DcMotor.class, "right");
-right.setDirection(DcMotor.Direction.REVERSE);
-
-left.setPower(0.5);
-right.setPower(0.5);
-sleep(1000);       // drive for 1 second
-left.setPower(0);
-right.setPower(0);` },
-    { id: "loops", title: "Loops and timing", body: `<p>A <code>while</code> loop repeats as long as its condition is true. In a LinearOpMode, always include <code>opModeIsActive()</code> so STOP works.</p>
-<p><code>sleep(ms)</code> pauses your whole program. That's fine in autonomous, but never in a TeleOp loop: the robot would ignore the drivers. To wait without freezing, use an <code>ElapsedTime</code> timer and check <code>timer.seconds()</code>.</p>`,
-      code: `ElapsedTime timer = new ElapsedTime();
-waitForStart();
-timer.reset();
-while (opModeIsActive() && timer.seconds() < 2.0) {
-    telemetry.addData("Time", timer.seconds());
-    telemetry.update();
-}` },
-    { id: "gamepad", title: "Reading the gamepad", body: `<p><code>gamepad1</code> is the driver's controller and <code>gamepad2</code> the operator's. Sticks give doubles from -1.0 to 1.0, and buttons are booleans.</p>
-<p>The big gotcha: pushing a stick <b>up</b> gives a <b>negative</b> y. That's why drive code uses <code>-gamepad1.left_stick_y</code>. Read the gamepad inside your loop so the robot reacts every cycle.</p>`,
-      code: `while (opModeIsActive()) {
-    double drive = -gamepad1.left_stick_y;  // up = positive
-    double turn = gamepad1.right_stick_x;
-    left.setPower(drive + turn);
-    right.setPower(drive - turn);
-    if (gamepad1.a) {
-        claw.setPosition(0.0);
-    }
-}` },
-    { id: "telemetry", title: "Telemetry", body: `<p>Telemetry shows values on the Driver Station screen, which is the best way to see what your code is thinking. Add lines with <code>addData</code>, then send them with <code>update()</code>, usually once per loop.</p>`,
-      code: `telemetry.addData("Power", power);
-telemetry.addData("Ticks", left.getCurrentPosition());
-telemetry.addData("Heading", "%.1f deg", heading());
-telemetry.update();` },
-    { id: "encoders", title: "Encoders", body: `<p>An encoder counts how far a motor has turned, in <b>ticks</b>. For this robot one wheel turn is 537.7 ticks and moves π × 3.78 inches, so 1 inch is about <b>45.3 ticks</b>.</p>
-<p>Drive by distance instead of time, because timing changes with the battery. Either loop until <code>getCurrentPosition()</code> reaches a target, or let the motor do it: <code>setTargetPosition</code>, then <code>setMode(RUN_TO_POSITION)</code>, then <code>setPower</code>, and wait while <code>isBusy()</code>.</p>`,
-      code: `int target = (int) Math.round(24 * 45.3);   // 24 inches
-left.setTargetPosition(target);
-left.setMode(DcMotor.RunMode.RUN_TO_POSITION);
-left.setPower(0.5);
-while (opModeIsActive() && left.isBusy()) {
-    idle();
-}` },
-    { id: "imu", title: "The IMU and turning", body: `<p>The IMU measures which way the robot faces. <code>getYaw</code> gives degrees from -180 to 180; turning left makes it <b>positive</b>. Call <code>resetYaw()</code> at the start so the robot's starting direction is 0.</p>
-<p>Robots coast after the motors stop, so a turn that stops exactly at the target overshoots. Slow down as you get close: make the power proportional to how far you have left to turn.</p>`,
-      code: `double heading = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
-double error = 90 - heading;            // how far to go
-double power = Range.clip(error * 0.02, -0.4, 0.4);
-left.setPower(-power);                  // turn left
-right.setPower(power);` },
-    { id: "servos", title: "Servos", body: `<p>A servo moves to a <b>position</b>, not a speed. Positions go from <code>0.0</code> to <code>1.0</code> across its range (about 0° to 180° on a typical servo). Claws, wrists, and launch triggers usually use servos.</p>
-<p>Servos take a moment to get there, so add a short <code>sleep</code> in autonomous before driving away with something you just grabbed.</p>`,
-      code: `Servo claw = hardwareMap.get(Servo.class, "claw");
-claw.setPosition(1.0);   // open
-sleep(500);
-claw.setPosition(0.0);   // closed` },
-    { id: "methods", title: "Methods", body: `<p>A method is a named block of code you can run again and again. Parameters pass values in, and <code>return</code> sends a value back (or the method is <code>void</code>).</p>
-<p>Helpers like <code>driveInches</code> and <code>turnTo</code> make autonomous code short and readable. Write them inside your class but outside <code>runOpMode()</code>.</p>`,
-      code: `void driveInches(double inches, double power) {
-    int target = left.getCurrentPosition() + (int) Math.round(inches * 45.3);
-    left.setPower(power);
-    right.setPower(power);
-    while (opModeIsActive() && left.getCurrentPosition() < target) {
-        idle();
-    }
-    left.setPower(0);
-    right.setPower(0);
-}` },
-    { id: "control", title: "Feedback control", body: `<p>A <b>proportional (P) controller</b> pushes harder the farther you are from where you want to be: <code>power = kP × error</code>. As the error shrinks, the power shrinks, so the robot eases in instead of overshooting.</p>
-<p>Pick <code>kP</code> by testing: too small and it never quite gets there, too big and it wobbles. Cap the result with <code>Range.clip</code>.</p>`,
-      code: `double error = target - arm.getCurrentPosition();
-double power = Range.clip(0.005 * error, -0.8, 0.8);
-arm.setPower(power);` },
-    { id: "mecanum", title: "Mecanum drive", body: `<p>Mecanum wheels have angled rollers, so a robot can drive in any direction. Each wheel's power mixes forward (<code>y</code>), strafe (<code>x</code>), and turn (<code>rx</code>). Dividing by the biggest total keeps every wheel in proportion when the sticks are pushed hard.</p>`,
-      code: `double y = -gamepad1.left_stick_y, x = gamepad1.left_stick_x, rx = gamepad1.right_stick_x;
-double d = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
-frontLeft.setPower((y + x + rx) / d);
-backLeft.setPower((y - x + rx) / d);
-frontRight.setPower((y - x - rx) / d);
-backRight.setPower((y + x - rx) / d);` },
-    { id: "shooter", title: "Flywheel shooters", body: `<p>A shooter only scores the same way every time if its wheel spins at the same <b>speed</b> every time. Setting a <i>power</i> isn't enough: as the battery drains, the same power spins the wheel slower and shots fall short.</p>
-<p>Use a <b>DcMotorEx</b> and <code>setVelocity()</code> instead. It takes <b>ticks per second</b>, and the motor controller adjusts the power on its own to hold that speed. Turn RPM into ticks per second with <code>rpm / 60 × TICKS_PER_REV</code>.</p>
-<p>Each shot slows the wheel down, so only feed the next ball once <code>getVelocity()</code> is close to the target again. The <a href="calculator.html#robot-shooter">Shooter calculator</a> works out the speed you need for a distance.</p>`,
-      code: `DcMotorEx shooter = hardwareMap.get(DcMotorEx.class, "shooter");
-shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-shooter.setVelocity(1050);   // ticks per second
-
-if (Math.abs(shooter.getVelocity() - 1050) < 30) {
-    feeder.setPower(1);      // up to speed: shoot
-}` },
-    /* ---------------- CAD track ---------------- */
-    { id: "cad-why", track: "cad", title: "Why design in CAD?", body: `<p><b>CAD</b> (computer-aided design) lets you build the robot on a computer before cutting a single part. You find out whether things fit, how much they weigh, and where the motors go, while changes are still free.</p>
-<p>Most FTC teams use <b>Onshape</b>. It runs in a web browser (even on a Chromebook), saves automatically, keeps every version, and lets the whole team work on the same robot at once. Students and teachers can get it free through Onshape's education plan.</p>`,
-      links: [["Onshape for education (free accounts)", "https://www.onshape.com/en/education"], ["Onshape for robotics teams", "https://www.onshape.com/en/education/robotics"], ["Game Manual 0: CAD", "https://gm0.org/en/latest/docs/design-skills/cad.html"]],
-      checklist: ["Create a free Onshape education account", "Ask a CAD lead to share the team's robot document with you", "Open it and spin the robot around with the right mouse button"] },
-    { id: "cad-sketch", track: "cad", title: "Sketch, extrude, repeat", body: `<p>Almost every part starts the same way: draw a 2D <b>sketch</b> on a plane, then <b>extrude</b> it into 3D. Add holes, round the edges with a <b>fillet</b>, and you have a bracket.</p>
-<p>Give sketches real <b>dimensions</b> and <b>constraints</b> (like "these lines are parallel" or "this hole is centered"). A fully defined sketch turns black in Onshape. Then if a motor changes size later, you change one number and the whole part updates.</p>`,
-      links: [["Onshape Learning Center: free courses", "https://learn.onshape.com/courses"], ["Onshape Fundamentals: CAD (free course)", "https://learn.onshape.com/learn/course/fundamentals-cad"], ["Game Manual 0: CAD tutorials", "https://gm0.org/en/latest/docs/design-skills/cad-tutorials.html"]],
-      checklist: ["Sketch a rectangle and dimension it 2 in × 1 in", "Extrude it 0.25 in thick", "Add two 4 mm holes and fully define the sketch", "Fillet the corners"] },
-    { id: "cad-assembly", track: "cad", title: "Parts, assemblies, and kit parts", body: `<p>A <b>Part Studio</b> is where you design parts. An <b>Assembly</b> is where you put parts together and say how they move, using <b>mates</b>: fastened for things bolted together, revolute for things that spin, like wheels.</p>
-<p>Don't redraw store-bought parts. The FTC parts library for Onshape has goBILDA, REV, and other common FTC parts ready to drop in, so your robot model matches what you can actually buy.</p>`,
-      links: [["FTC parts library for Onshape", "https://ftconshape.com/introduction-to-the-ftc-parts-library/"], ["Game Manual 0: CAD", "https://gm0.org/en/latest/docs/design-skills/cad.html"]],
-      checklist: ["Insert a motor and a channel from the parts library", "Fasten the motor to the channel with a mate", "Add a wheel with a revolute mate and spin it"] },
-    { id: "cad-print", track: "cad", title: "Designing for 3D printing", body: `<p>A part that looks right on screen can still print badly. A few habits help:</p>
-<ul><li><b>Orientation matters.</b> Prints are weakest between layers, so lay parts so the force runs along the layers, not across them.</li><li><b>Leave clearance.</b> Printed holes come out a little small. Add a few tenths of a millimeter to holes and slots that need to fit something.</li><li><b>Avoid supports</b> when you can: flat bottoms and gentle (45° or less) overhangs print cleanly.</li><li><b>Walls and infill:</b> more walls usually add more strength than more infill.</li></ul>
-<p>Export the part as an STL or 3MF and slice it. Then test-fit, adjust, and reprint. That's normal!</p>`,
-      links: [["Game Manual 0: CAD tutorials", "https://gm0.org/en/latest/docs/design-skills/cad-tutorials.html"]],
-      checklist: ["Pick a print orientation and explain why", "Add clearance to a hole that a shaft goes through", "Export an STL and slice it"] },
-    { id: "cad-portfolio", track: "cad", title: "Showing your design work", body: `<p>Judges love seeing <b>how</b> a design changed, not only the final robot. Save screenshots of each version, note what didn't work and why, and keep part names clear (like <i>intake-roller-v3</i>).</p>
-<p>Onshape's version history makes this easy: create a named version at each milestone, and pull images from it for the engineering portfolio.</p>`,
-      links: [["Game Manual 0: the engineering portfolio", "https://gm0.org/en/latest/docs/awards/portfolio.html"]],
-      checklist: ["Make a named version after your next design change", "Screenshot before and after for the portfolio", "Write one sentence on why you changed it"] },
-
-    /* ---------------- Outreach track ---------------- */
-    { id: "out-why", track: "outreach", title: "What outreach is (and why it matters)", body: `<p><b>Outreach</b> is sharing STEM and robotics with people outside the team: robot demos at libraries and schools, helping younger teams, mentoring, and working with local businesses.</p>
-<p>It's at the heart of <i>FIRST</i>. It grows the next generation of teams, builds support for your own team, and is a big part of how judges decide several awards.</p>`,
-      links: [["Game Manual 0: outreach basics", "https://gm0.org/en/latest/docs/being-a-team/outreach-basics.html"], ["Game Manual 0: FTC award types", "https://gm0.org/en/latest/docs/awards/award-types.html"]],
-      checklist: ["List three places nearby that might host a robot demo", "Ask the team who has contacts there"] },
-    { id: "out-demo", track: "outreach", title: "Planning a robot demo", body: `<p>A good demo is mostly planning. Settle these a week ahead:</p>
-<ul><li><b>Who, where, when:</b> a contact person, the address, setup time, and how long you'll stay.</li><li><b>Space and power:</b> a clear floor area for driving and an outlet for chargers.</li><li><b>Roles:</b> a driver, someone explaining, and someone watching the robot's area.</li><li><b>Pack:</b> charged batteries, the controller and phone, tools, spare parts, and something to hand out.</li></ul>`,
-      checklist: ["Confirm the date, time, and a contact person", "Check there's space to drive and an outlet", "Charge every battery the night before", "Pack the controller, Driver Station phone, and tools", "Bring handouts with the team's website and email", "Ask before taking photos of anyone, especially kids"] },
-    { id: "out-pitch", track: "outreach", title: "Explaining FTC to anyone", body: `<p>Have a <b>30-second version</b> ready: who you are, what FTC is, and what your robot does. Then go deeper only if they're curious.</p>
-<p>Match the audience. Kids want to drive. Parents want to know how their kid could join. Businesses want to hear what students learn and how support helps. Skip jargon like "OPR" or "odometry" unless someone asks.</p>`,
-      checklist: ["Write your 30-second pitch", "Practice it on someone outside the team", "Prepare one easy way for a kid to try driving safely"] },
-    { id: "out-safety", track: "outreach", title: "Safety at events", body: `<p>Crowds and robots need clear rules:</p>
-<ul><li>Mark a driving area and keep visitors, especially small kids, outside it.</li><li>Only a trained team member drives near people, and stays ready to press STOP.</li><li>Turn the robot off before anyone reaches in or touches it.</li><li>Check batteries and wires before each demo. Don't use a battery that's damaged or swollen.</li><li>Have an adult or mentor with the team.</li></ul>`,
-      checklist: ["Agree on the driving area before visitors arrive", "Choose who is allowed to drive", "Check batteries and wiring", "Know who the adult in charge is"] },
-    { id: "out-log", track: "outreach", title: "Log it and tell the story", body: `<p>Right after each event, write it down while you remember: the date, where, how many team members helped and for how long, and roughly how many people you reached.</p>
-<p>Add it to the <b>outreach log</b> in the Team editor. The website adds up the season's hours automatically and lists every event on the Team page. Post a short update with a photo, and keep notes for the engineering portfolio.</p>`,
-      links: [["Game Manual 0: outreach basics", "https://gm0.org/en/latest/docs/being-a-team/outreach-basics.html"], ["Game Manual 0: the engineering portfolio", "https://gm0.org/en/latest/docs/awards/portfolio.html"], ["Steel Surge outreach log", "team.html#outreach"]],
-      checklist: ["Log the event in the Team editor (Season → Outreach)", "Post a team update with a photo", "Add a paragraph to the portfolio notes"] },
+    { id: "opmode", group: "Basics", title: "What's an OpMode?", words: "init start autonomous teleop linearopmode" },
+    { id: "telemetry", group: "Basics", title: "Telemetry", words: "driver station screen show print" },
+    { id: "java", group: "Basics", title: "Variables and types", words: "int double boolean string variable" },
+    { id: "if", group: "Basics", title: "Making decisions", words: "if else compare and or not boolean logic conditions" },
+    { id: "loops", group: "Basics", title: "Loops and timing", words: "while for sleep elapsedtime timer" },
+    { id: "debugging", group: "Basics", title: "Fixing broken code", words: "debug error message troubleshoot null semicolon crash" },
+    { id: "motors", group: "Driving", title: "Motors and power", words: "dcmotor setpower reverse hardwaremap" },
+    { id: "gamepad", group: "Driving", title: "Reading the gamepad", words: "controller joystick stick button" },
+    { id: "encoders", group: "Driving", title: "Encoders", words: "ticks inches run to position distance" },
+    { id: "methods", group: "Driving", title: "Methods", words: "function parameter return void" },
+    { id: "imu", group: "Driving", title: "The IMU and turning", words: "gyro heading yaw turn degrees" },
+    { id: "control", group: "Driving", title: "Feedback control", words: "pid p controller kp tuning arm" },
+    { id: "mecanum", group: "Driving", title: "Mecanum drive", words: "strafe sideways wheels" },
+    { id: "realrobot", group: "Driving", title: "Running code on a real robot", words: "configuration configure onbot java android studio upload download deploy control hub wiring real robot" },
+    { id: "servos", group: "Arms and sensors", title: "Servos", words: "claw position wrist" },
+    { id: "sensors", group: "Arms and sensors", title: "Distance and color sensors", words: "wall color distance tape" },
+    { id: "shooter", group: "Arms and sensors", title: "Flywheel shooters", words: "flywheel velocity rpm" },
+    { id: "apriltags", group: "Arms and sensors", title: "Seeing AprilTags", words: "camera webcam vision tag" },
+    { id: "lists", group: "Bigger programs", title: "Arrays and lists", words: "array arraylist for-each index" },
+    { id: "states", group: "Bigger programs", title: "State machines", words: "enum switch fsm break" },
+    { id: "classes", group: "Bigger programs", title: "Your own classes", words: "object constructor new this" },
+    { id: "odometry", group: "Bigger programs", title: "Knowing where you are", words: "position dead wheels pinpoint road runner pedro pathing" },
+    { id: "cad-why", track: "cad", title: "Why design in CAD?", words: "onshape start" },
+    { id: "cad-sketch", track: "cad", title: "Sketch, extrude, repeat", words: "onshape extrude fillet dimension constraint" },
+    { id: "cad-assembly", track: "cad", title: "Parts, assemblies, and kit parts", words: "onshape mate parts library" },
+    { id: "cad-print", track: "cad", title: "Designing for 3D printing", words: "3d print layers infill clearance slicer" },
+    { id: "cad-portfolio", track: "cad", title: "Showing your design work", words: "engineering portfolio judges versions" },
+    { id: "out-why", track: "outreach", title: "What outreach is (and why it matters)", words: "outreach community first" },
+    { id: "out-demo", track: "outreach", title: "Planning a robot demo", words: "demo event plan roles table" },
+    { id: "out-pitch", track: "outreach", title: "Explaining FTC to anyone", words: "pitch explain talk visitors" },
+    { id: "out-safety", track: "outreach", title: "Safety at events", words: "battery stop crowd" },
+    { id: "out-log", track: "outreach", title: "Log it and tell the story", words: "hours people reached" },
   ];
   /** Which lesson explains each topic (used for "Review the lesson" links). */
   const TOPIC_LESSON = {
     "OpMode basics": "opmode", "Gamepad": "gamepad", "Motors": "motors", "Motor power": "motors", "Motors and sleep": "motors", "Motor direction": "motors",
-    "Java math": "java", "Java logic": "java", "Java basics": "java", "TeleOp loops": "loops", "Loops and timing": "loops", "Loops and arrays": "loops",
+    "Java math": "java", "Java logic": "if", "Java basics": "java", "TeleOp loops": "loops", "Loops and timing": "loops", "Loops and arrays": "lists",
     "Encoders": "encoders", "Telemetry": "telemetry", "Servos": "servos", "Servos and sequencing": "servos", "Drive code": "mecanum", "Mecanum drive": "mecanum",
-    "Control": "control", "Shooter": "shooter", "IMU": "imu", "IMU and methods": "imu", "Methods": "methods", "Planning a path": "methods", "TeleOp buttons": "gamepad",
+    "Control": "control", "Shooter": "shooter", "IMU": "imu", "IMU and methods": "imu", "Methods": "methods", "Planning a path": "methods", "TeleOp buttons": "gamepad", "Sensors": "sensors", "State machines": "states", "Classes": "classes", "Lists": "lists",
   };
 
-  const api = { DEBUG, DRILLS, CHALLENGES, LESSONS, TOPIC_LESSON };
+  /** An open field for any program. The robot gets the parts the code asks for (see addPart in codelab-sim.js). */
+  const OWN = {
+    id: "own", own: true, title: "Your own code", topic: "Open field",
+    brief: "Paste a program from your real robot, or write one. Motors, servos, and sensors are set up from the names in your code. Names like <code>leftFront</code>, <code>fl</code>, or <code>left_drive</code> become wheels, and everything else shows under Parts.",
+    start: { x: 72, y: 20, h: 0 }, zones: [], goals: [], battery: "full",
+    template: `@TeleOp(name = "My TeleOp")
+public class MyTeleOp extends LinearOpMode {
+
+    @Override
+    public void runOpMode() {
+        DcMotor leftFront = hardwareMap.get(DcMotor.class, "leftFront");
+        DcMotor leftBack = hardwareMap.get(DcMotor.class, "leftBack");
+        DcMotor rightFront = hardwareMap.get(DcMotor.class, "rightFront");
+        DcMotor rightBack = hardwareMap.get(DcMotor.class, "rightBack");
+        DcMotor arm = hardwareMap.get(DcMotor.class, "arm");
+        leftFront.setDirection(DcMotor.Direction.REVERSE);
+        leftBack.setDirection(DcMotor.Direction.REVERSE);
+
+        waitForStart();
+
+        while (opModeIsActive()) {
+            double y = -gamepad1.left_stick_y;
+            double x = gamepad1.left_stick_x;
+            double turn = gamepad1.right_stick_x;
+            double most = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(turn), 1);
+
+            leftFront.setPower((y + x + turn) / most);
+            leftBack.setPower((y - x + turn) / most);
+            rightFront.setPower((y - x - turn) / most);
+            rightBack.setPower((y + x - turn) / most);
+
+            if (gamepad1.a) arm.setPower(0.5);
+            else if (gamepad1.b) arm.setPower(-0.5);
+            else arm.setPower(0);
+
+            telemetry.addData("Arm", arm.getCurrentPosition());
+            telemetry.update();
+        }
+    }
+}
+`,
+  };
+  const api = { OWN, DEBUG, DRILLS, CHALLENGES, LESSONS, TOPIC_LESSON };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.CODELAB = api;
 })(typeof window !== "undefined" ? window : globalThis);

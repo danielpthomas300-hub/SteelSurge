@@ -31,7 +31,7 @@
         <button type="button" class="btn sm ghost" data-sample>See a sample report</button>
       </div>
       <label class="pf-drop" data-drop>
-        <input type="file" accept="application/pdf,.pdf" data-file hidden>
+        <input type="file" accept="application/pdf,.pdf" data-file class="sr-only">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 18v-6M9 15l3-3 3 3"/></svg>
         <b>Choose a PDF</b><span>or drop it here</span>
       </label>
@@ -42,27 +42,29 @@
         <label class="pf-ocr-opt"><input type="checkbox" data-ocr${opts.ocr ? " checked" : ""}><span><b>Also read text inside pictures</b><small>Slower (a few seconds per page). The first time, it downloads a 7 MB text reader. Everything still stays on this device.</small></span></label>
       </div>
     </div>
-    <div data-out aria-live="polite"></div>`;
+    <div data-out></div>`;
   window.SS?.loadContent?.().then((c) => { if (!opts.team && c?.team?.number) { $("[data-team]", host).value = c.team.number; } ourTeam = String(c?.team?.number || ""); roster = (c?.members || []).map((m) => m.name).filter((n) => /\S \S{2,}/.test(n || "")); }).catch(() => {});
   $("[data-team]", host).addEventListener("input", (e) => { opts.team = e.target.value.replace(/\D/g, ""); saveOpts(); });
-  $("[data-limit]", host).addEventListener("input", (e) => { opts.limit = Math.max(1, Number(e.target.value) || 15); saveOpts(); if (last) render(last); });
+  $("[data-limit]", host).addEventListener("input", (e) => { opts.limit = Math.max(1, Number(e.target.value) || 15); saveOpts(); if (last) render(last, false); });
   $("[data-ocr]", host).addEventListener("change", (e) => { opts.ocr = e.target.checked; saveOpts(); });
   const drop = $("[data-drop]", host), file = $("[data-file]", host);
-  file.addEventListener("change", () => file.files[0] && analyze(file.files[0]));
+  file.addEventListener("change", () => { const f = file.files[0]; if (f) analyze(f); file.value = ""; }); // cleared, so choosing the same file again after an edit still works
   ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) analyze(f); });
+  // A PDF dropped anywhere on this tool counts. Without this, the browser would leave the page to open it.
+  host.addEventListener("dragover", (e) => e.preventDefault());
+  host.addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) analyze(f); });
 
   /* ---------------- Reading the PDF ---------------- */
   let pdfjsP = null, last = null, runId = 0;
-  const loadScript = (src) => new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = fail; document.head.append(s); });
+  const loadScript = (src) => new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = fail; setTimeout(fail, 45000); document.head.append(s); }); // a hanging connection counts as a failed one
   const loadPdfjs = () => (pdfjsP ||= loadScript(PDFJS + "pdf.min.js").then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js"; return window.pdfjsLib; })
     .catch(() => { pdfjsP = null; throw new Error("Couldn't load the PDF reader. Check your connection and try again."); }));
   async function analyze(f) {
     const out = $("[data-out]", host), id = ++runId;
-    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { out.innerHTML = `<div class="pf-card pf-err">That's not a PDF. Export your portfolio as a PDF and try again.</div>`; return; }
-    if (f.size > 60 * 1024 * 1024) { out.innerHTML = `<div class="pf-card pf-err">That file is over 60 MB. Try a compressed copy (most PDF tools have a "reduce size" option).</div>`; return; }
-    out.innerHTML = `<div class="pf-card pf-loading"><span class="sc-spin"></span> Reading ${esc(f.name)}…</div>`;
+    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { out.innerHTML = `<div class="pf-card pf-err" role="alert">That's not a PDF. Export your portfolio as a PDF and try again.</div>`; return; }
+    if (f.size > 60 * 1024 * 1024) { out.innerHTML = `<div class="pf-card pf-err" role="alert">That file is over 60 MB. Try a compressed copy (most PDF tools have a "reduce size" option).</div>`; return; }
+    out.innerHTML = `<div class="pf-card pf-loading" role="status"><span class="sc-spin"></span> Reading ${esc(f.name)}…</div>`;
     try {
       const lib = await loadPdfjs();
       const doc = await lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }).promise;
@@ -76,9 +78,11 @@
         links.push((await page.getAnnotations().catch(() => [])).filter((a) => a.subtype === "Link" && a.url).length);
         pages.push(tc.items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("").replace(/[ \t]+/g, " ").trim());
       }
+      if (id !== runId) return doc.destroy(); // another file was chosen meanwhile
+      last?.doc?.destroy?.();
       last = { name: f.name, bytes: f.size, pages, sizes, fonts, links, ocr: pages.map(() => ""), ocrDone: false, doc, saved: false };
       if (opts.ocr) await readPictures(last, id); else render(last);
-    } catch (e) { if (id === runId) out.innerHTML = `<div class="pf-card pf-err">${esc(e.message || "Couldn't read that PDF.")}</div>`; }
+    } catch (e) { if (id === runId) out.innerHTML = `<div class="pf-card pf-err" role="alert">${esc(e.name === "PasswordException" ? "That PDF is locked with a password. Export a copy without one and try again." : e.name === "InvalidPDFException" ? "That file is damaged or isn't really a PDF. Export it again and try once more." : e.message || "Couldn't read that PDF.")}</div>`; }
   }
 
   /* ---------------- Text inside pictures (Tesseract, loaded only when asked) ----------------
@@ -101,12 +105,12 @@
   }
   async function readPictures(data, id = runId) {
     const out = $("[data-out]", host);
-    let cancelled = false, worker = null;
-    const status = (html) => { if (id === runId) out.innerHTML = `<div class="pf-card pf-loading pf-ocr-prog">${html}<button type="button" class="btn sm ghost" data-skip>Skip</button></div>`; out.querySelector("[data-skip]")?.addEventListener("click", () => { cancelled = true; }); };
+    let cancelled = false, worker = null, skip; const skipped = new Promise((ok) => { skip = ok; }); // Skip works while something is still loading, too
+    const status = (html) => { if (id === runId) out.innerHTML = `<div class="pf-card pf-loading pf-ocr-prog">${html}<button type="button" class="btn sm ghost" data-skip>Skip</button></div>`; out.querySelector("[data-skip]")?.addEventListener("click", () => { cancelled = true; skip(null); }); };
     try {
       status(`<span class="sc-spin"></span> Getting the picture reader ready (first time only, about 7 MB)…`);
-      const T = await loadTess();
-      worker = await T.createWorker("eng", 1, { workerPath: TESS + "worker.min.js", corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1", langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int" });
+      const T = await Promise.race([loadTess(), skipped]), making = T?.createWorker("eng", 1, { workerPath: TESS + "worker.min.js", corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1", langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int" });
+      worker = making ? await Promise.race([making, skipped]) : null; if (making && !worker) making.then((w) => w.terminate()).catch(() => {});
       const n = data.doc.numPages, t0 = performance.now();
       for (let i = 1; i <= n && !cancelled && id === runId; i++) {
         const left = i > 1 ? Math.round(((performance.now() - t0) / (i - 1)) * (n - i + 1) / 1000) : null;
@@ -114,7 +118,7 @@
         const page = await data.doc.getPage(i), vp0 = page.getViewport({ scale: 1 }), scale = Math.min(2.2, 1800 / vp0.width), vp = page.getViewport({ scale });
         const cv = document.createElement("canvas"); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
         await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
-        const { data: r } = await worker.recognize(cv);
+        const read = await Promise.race([worker.recognize(cv), skipped]); if (!read) break; const r = read.data;
         data.ocr[i - 1] = newLines(r.text || "", data.pages[i - 1]);
         cv.width = cv.height = 0;
       }
@@ -141,7 +145,7 @@
   ];
   $("[data-sample]", host).addEventListener("click", () => { runId++; last = { name: "Sample portfolio (made up)", sample: true, team: "12345", pages: SAMPLE, ocr: SAMPLE.map(() => ""), sizes: SAMPLE.map(() => ({ w: 612, h: 792 })), fonts: SAMPLE.map((t, i) => ({ small: i === 3 ? 90 : 0, total: t.length })), links: [], bytes: 3.2e6, ocrDone: false }; render(last); });
 
-  function render(data) {
+  function render(data, jump = true) {
     const { name, pages, ocr } = data;
     const out = $("[data-out]", host), team = (data.team || opts.team || $("[data-team]", host).value || "").trim(), limit = opts.limit;
     const all = pages.map((t, i) => (ocr[i] ? `${t}\n${ocr[i]}` : t)); // real text + text read from pictures
@@ -188,7 +192,7 @@
         <div class="pf-ring" role="img" aria-label="Evidence score ${overall} out of 100"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="50"/><circle class="val" cx="60" cy="60" r="50" pathLength="100" style="stroke-dasharray:${overall} 100"/></svg><div><b>${overall}</b><span>Evidence</span></div></div>
         <div class="pf-sum-text"><span class="eyebrow">${esc(name)}${data.ocrDone ? " · pictures read" : ""}</span><h3>${mood}</h3>
           <p class="muted">This score counts how much evidence we found, not how good it is. Your thinnest area is <b>${esc(weakest.name)}</b>.</p>
-          <div class="pf-sum-actions"><button type="button" class="btn sm" data-copy>Copy report</button><button type="button" class="btn sm ghost" data-print>Print</button>${!data.ocrDone && data.doc ? `<button type="button" class="btn sm ghost" data-readpics>Read text in pictures</button>` : ""}<label class="btn sm ghost">Check another PDF<input type="file" accept="application/pdf,.pdf" data-file2 hidden></label></div></div>
+          <div class="pf-sum-actions"><button type="button" class="btn sm" data-copy>Copy report</button><button type="button" class="btn sm ghost" data-print>Print</button>${!data.ocrDone && data.doc ? `<button type="button" class="btn sm ghost" data-readpics>Read text in pictures</button>` : ""}<label class="btn sm ghost">Check another PDF<input type="file" accept="application/pdf,.pdf" data-file2 class="sr-only"></label></div></div>
         <ul class="pf-bars">${areas.map((a) => `<li><a href="#pf-${a.id}"><span>${esc(a.name)}</span><i style="--v:${a.score}%"></i><b>${a.score}</b></a></li>`).join("")}</ul>
       </div>
       ${todo.length ? `<div class="pf-card"><h3 class="pf-h">Fix these first</h3><ol class="pf-todo">${todo.map((x) => `<li><span class="pf-tag ${x.level === "Must fix" ? "must" : x.level === "Big win" ? "win" : ""}">${x.level}</span><span>${esc(x.text)}</span></li>`).join("")}</ol></div>` : ""}
@@ -239,6 +243,6 @@
       const txt = [`Portfolio check: ${name}`, `Evidence score ${overall}/100 (${mood})${before ? ` · ${delta >= 0 ? "+" : ""}${delta} since ${shortDay(before.at)}` : ""}`, "", "FIX THESE FIRST", ...todo.map((x, i) => `${i + 1}. [${x.level}] ${x.text}`), "", "RULE CHECK", ...checks.map(([k, t]) => `[${k}] ${t}`), "", "AWARDS", ...awards.flatMap((a) => [`${a.name}: ${a.met}/${a.required} required topics found`, ...a.criteria.filter((c) => c.fix && c.status !== "met").map((c) => `  - ${c.text}: ${c.fix}`)]), "", "EVIDENCE", "", ...areas.flatMap((a) => [`${a.name}: ${a.score}/100`, ...a.found.map((x) => `  + ${x.label} (p. ${x.pages.join(", ")})`), ...a.missing.map((x) => `  - ${x.label}: ${x.tip}`), ""])].join("\n");
       try { await navigator.clipboard.writeText(txt); e.target.textContent = "Copied!"; } catch { e.target.textContent = "Couldn't copy"; }
     });
-    out.querySelector(".pf-summary").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (jump) out.querySelector(".pf-summary").scrollIntoView({ behavior: document.documentElement.classList.contains("no-motion") ? "auto" : "smooth", block: "start" });
   }
 })();

@@ -5,7 +5,7 @@
    ========================================================================== */
 (() => {
   "use strict";
-  const { $, BUILD_STEPS, HOME_CREWS, HOME_DEFAULTS, ICON, a11y, currentSeason, esc, fmtDate, gameCards, hexRgb, initReveal, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, reducedMotion, runCounts, seasonLabel, summarize, theme, url, videoCard, wireVideoCards } = window.SS._;
+  const { $, BUILD_STEPS, HOME_CREWS, HOME_DEFAULTS, ICON, a11y, currentSeason, esc, fmtDate, gameCards, hexRgb, initReveal, journeyStats, loadFTC, loadVideos, look, outreachStat, pages, runCounts, seasonLabel, summarize, theme, url, videoCard, wireVideoCards } = window.SS._;
   const { calButtons, calendarEvents, nextLabel, wireCalButtons } = window.SS._; // pages/calendar.js
 
   /* ---------------- Hero canvas: current running through a circuit grid ---------------- */
@@ -15,6 +15,7 @@
      logo's power ring. Colors follow the site's accent (Appearance). Move the mouse for sparks;
      click for a shockwave. */
   function heroCanvas(canvas) {
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches; // our own "Reduce motion" is calm() below, so it can be switched back on
     const hero = canvas.parentElement; let ctx = canvas.getContext("2d");
     let w = 0, h = 0, dpr = 1, raf = 0, visible = true, C = null, last = performance.now(), time = 0;
     let fx = 0, fy = 0, fr = 0, hy = 0, sparks = [], pulses = [], bolts = [], ripples = [], nextBolt = 2, nextPulse = 0.4;
@@ -62,7 +63,7 @@
         ctx.strokeStyle = g; ctx.beginPath(); ctx.moveTo(fx, hy); ctx.lineTo(laneX(i, h), h); ctx.stroke();
       }
       // Horizon line
-      const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, rgba(C.surge, 0)); g.addColorStop(fx / w, rgba(C.surge2, C.light ? 0.55 : 0.8)); g.addColorStop(1, rgba(C.surge, 0));
+      const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, rgba(C.surge, 0)); g.addColorStop(Math.max(0, Math.min(1, fx / w || 0)), rgba(C.surge2, C.light ? 0.55 : 0.8)); g.addColorStop(1, rgba(C.surge, 0));
       ctx.strokeStyle = g; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(w, hy); ctx.stroke();
     }
     function drawFloor() {
@@ -136,7 +137,7 @@
       if (calm()) { staticFrame(); return; } // visitor turned on "reduce motion"
       if (visible) raf = requestAnimationFrame(frame);
       if (now - last < 30) return; // about 30 pictures a second: looks the same here, and uses half the battery
-      const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+      const dt = Math.min(0.05, (now - last) / 1000); last = now; if (w < 2 || h < 2) return; time += dt; // hidden, like in the editor's preview: nothing to draw
       const k = intensity();
       ctx.clearRect(0, 0, w, h);
       drawBackdrop(); drawFloor();
@@ -150,8 +151,8 @@
     readColors(); layout();
     const relayout = () => { layout(); if (reducedMotion || document.documentElement.classList.contains("a11y-calm")) staticFrame(); };
     addEventListener("resize", relayout);
-    addEventListener("ss:theme", () => requestAnimationFrame(() => { readColors(); bg = null; if (reducedMotion) staticFrame(); }));
-    function staticFrame() { ctx.clearRect(0, 0, w, h); drawBackdrop(); drawFloor(); }
+    addEventListener("ss:theme", () => requestAnimationFrame(() => { readColors(); bg = null; if (reducedMotion || calm()) staticFrame(); }));
+    function staticFrame() { if (w < 2 || h < 2) return; ctx.clearRect(0, 0, w, h); drawBackdrop(); drawFloor(); }
     if (reducedMotion) { staticFrame(); return; }
     // Logo tilt and sparks follow the pointer; a click sends a shockwave
     const stage = hero.querySelector(".emblem-stage");
@@ -241,7 +242,7 @@
 
     $("#home-games").innerHTML = gameCards(3, c.home?.games);
     const names = (c.sponsors || []).map((s) => `<span>${esc(s.name)}</span>`).join("");
-    $("#home-sponsors").innerHTML = names ? `<p class="marquee-label">Supported by</p><div class="marquee" aria-label="Our sponsors and partners"><div class="marquee-track">${names}${names}${names}${names}</div></div>` : "";
+    $("#home-sponsors").innerHTML = names ? `<p class="marquee-label">Supported by</p><div class="marquee" role="group" aria-label="Our sponsors and partners"><div class="marquee-track">${names}<span class="marquee-more" aria-hidden="true">${names}${names}${names}</span></div></div>` : "";
 
     // Sections the team switched off in the editor (Home page)
     const hideSec = (el) => { const s = el?.closest("section"); if (s) s.hidden = true; };

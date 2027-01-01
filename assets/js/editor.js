@@ -195,7 +195,7 @@
     { id: "achievements", title: "Milestones & awards", icon: "trophy", desc: "The milestones timeline on the Team page. Official FTC awards are added there automatically from FTCScout; add anything else worth celebrating here.",
       get: (c) => c.achievements, set: (c, v) => (c.achievements = v), list: true, itemLabel: "milestone", summary: (a) => a.title || "New milestone", sub: (a) => a.date,
       fields: [
-        { k: "date", label: "Month", type: "month", required: true },
+        { k: "date", label: "Month", type: "month", required: true, hint: "If you see a plain text box, type it like 2026-12." },
         { k: "title", label: "Title", type: "text", required: true },
         { k: "detail", label: "Details", type: "textarea" },
         { k: "icon", label: "Type", type: "select", options: [["milestone", "Milestone (timeline only)"], ["award", "Award (also on the trophy shelf)"]] },
@@ -249,11 +249,11 @@
       <div class="ed-group-head ed-settings-gap"><h2>Back up and restore</h2><p class="hint">Drafts are saved in this browser only. Download a backup to move a draft to another computer, or to keep a copy before big changes.</p></div>
       <div class="ed-backup">
         <button class="btn sm" type="button" id="bk-save">${icon("copy")} Download a backup of my draft</button>
-        <label class="btn sm ghost">${undoIco} Restore from a backup<input type="file" accept="application/json,.json" id="bk-load" hidden></label>
+        <label class="btn sm ghost">${undoIco} Restore from a backup<input type="file" accept="application/json,.json" id="bk-load" class="sr-only"></label>
       </div>
       <p class="field-error" id="bk-err" aria-live="polite"></p>`;
     $("#bk-save", host).addEventListener("click", () => {
-      const day = new Date().toISOString().slice(0, 10);
+      const day = window.SS._.isoDay();
       download(JSON.stringify(draft, null, 2) + "\n", `steel-surge-draft-${day}.json`);
       window.SS?.toast("Backup downloaded");
     });
@@ -264,7 +264,7 @@
         const data = JSON.parse(await f.text());
         if (!data || typeof data !== "object" || !data.team || !Array.isArray(data.members)) throw new Error("That file isn't a Steel Surge content backup.");
         if (!confirm("Replace your current draft with this backup? (You can undo this with Ctrl+Z.)")) return;
-        draft = data; changed(); record(true); renderNav(); renderPanel(); err.textContent = ""; window.SS?.toast("Backup restored into your draft");
+        draft = fillGaps(data); window.SS?.applyLook?.(draft, false); changed(); record(true); renderNav(); renderPanel(); err.textContent = ""; window.SS?.toast("Backup restored into your draft");
       } catch (x) { err.textContent = x.message || "Couldn't read that file."; }
     });
     $("#np-save", host).addEventListener("click", async () => {
@@ -331,9 +331,11 @@
   }
 
   /* ---------------- Overview dashboard ---------------- */
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => window.SS._.isoDay();
   const seasonStart = () => { const n = new Date(), y = n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1; return { y, start: `${y}-09-01`, label: `${y}–${String(y + 1).slice(2)}` }; };
-  const daysAgo = (d) => Math.floor((Date.now() - new Date(d)) / 864e5);
+  /** Whole days between a date and today, on this device's calendar. */
+  const daysAgo = (d) => Math.round((Date.parse(today()) - Date.parse(d)) / 864e5);
+  const agoText = (d) => { const n = daysAgo(d); return n < 0 ? "dated in the future" : n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
   const fmtDay = (d) => new Date(d + (d.length === 7 ? "-01" : "") + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: d.length === 7 ? undefined : "numeric", year: "numeric" });
   /** Things worth fixing, newest problems first: [level, text, section] */
   function attention(c) {
@@ -368,7 +370,7 @@
       ["Build log", () => ({ date: today(), title: "Build log: [what you worked on]", body: "This week the team [built / tested / redesigned] [part]. The hardest part was [problem], and we fixed it by [solution]. Next up: [next goal]." })],
       ["Competition recap", () => ({ date: today(), title: "Recap: [event name]", body: "We competed at [event name] and finished [rank]. Our best match scored [score] points. What went well: [highlight]. What we're improving before the next event: [plan]. Thanks to everyone who came to cheer!" })],
       ["Thank a sponsor", () => ({ date: today(), title: "Thank you, [sponsor name]!", body: "A big thank-you to [sponsor name] for supporting Steel Surge this season. Their help goes toward [parts / registration / travel], which lets us [what it makes possible]." })],
-      ["Outreach story", () => ({ date: today(), title: "Outreach: [event name]", body: "We brought our robot to [place] and met [number] students and families. Kids got to [drive the robot / try coding / see a demo]. Our favourite moment: [moment]." })],
+      ["Outreach story", () => ({ date: today(), title: "Outreach: [event name]", body: "We brought our robot to [place] and met [number] students and families. Kids got to [drive the robot / try coding / see a demo]. Our favorite moment: [moment]." })],
       ["Welcome new members", () => ({ date: today(), title: "Welcome to our new members", body: "Steel Surge is growing! Please welcome [names], who join the [mechanical / programming / outreach] crew this season." })],
     ],
     outreach: [
@@ -384,16 +386,16 @@
       ["Fundraiser", () => ({ title: "[fundraiser name]", date: today(), end: "", time: "", endTime: "", kind: "Fundraiser", place: "[public place]", link: "", detail: "Every dollar goes toward parts, registration, and travel." })],
     ],
   };
-  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return window.SS._.isoDay(d); };
   /** Site presets: one click sets the banner, features, and home sections for a time of year. */
   const ALL_ON = { arcade: true, calculator: true, codelab: true, scouting: true, weekly: true, online: true, media: true, trophies: true, steelAI: true, contactForm: true, searchEngines: true };
   const PRESETS = [
     { id: "normal", name: "Everyday", icon: "check", desc: "Everything on, no banner, no maintenance page. The safe default.",
       controls: () => ({ ...ALL_ON, maintenance: false, banner: false }), home: () => ({}) },
-    { id: "comp", name: "Competition weekend", icon: "trophy", desc: "A gold banner telling visitors where we're competing, with a link to live results. Ends after 3 days.",
-      controls: (c) => { const nx = (c.calendar || []).filter((e) => e.kind === "Competition" && e.date >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
+    { id: "comp", name: "Competition weekend", icon: "trophy", desc: "A gold banner telling visitors where we're competing, with a link to live results. Ends after the event on your calendar, or after 3 days if none is listed.",
+      controls: (c) => { const nx = (c.calendar || []).filter((e) => e.kind === "Competition" && (e.end || e.date || "") >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
         return { ...ALL_ON, maintenance: false, banner: true, bannerTone: "celebrate", bannerText: nx ? `We're competing at ${nx.title} on ${fmtDay(nx.date)}. Cheer us on!` : "We're competing this weekend. Follow our matches live!",
-          bannerLink: nx?.link || `https://ftcscout.org/teams/${c.team?.number || 27254}`, bannerUntil: addDays(3) }; },
+          bannerLink: nx?.link || `https://ftcscout.org/teams/${c.team?.number || 27254}`, bannerUntil: nx ? nx.end || nx.date : addDays(3) }; },
       home: () => ({ stats: true }) },
     { id: "recruit", name: "Recruiting", icon: "users", desc: "A banner inviting new members, pointing to the Contact page. The home page shows what each crew does. Ends after 30 days.",
       controls: () => ({ ...ALL_ON, maintenance: false, banner: true, bannerTone: "info", bannerText: "We're looking for new members! Grades 7–12, no experience needed.", bannerLink: "contact.html", bannerUntil: addDays(30) }),
@@ -495,7 +497,7 @@
           ${tile(active.length, "Team members", alumni ? `+ ${alumni} alumni` : "on the Team page", "members")}
           ${tile(hrs || 0, "Outreach hours", `${evs.length} event${evs.length === 1 ? "" : "s"} in ${se.label}`, "outreach")}
           ${tile((c.sponsors || []).length, "Sponsors", `${(c.sponsorTiers || []).length} tiers`, "sponsors")}
-          ${tile(last ? fmtDay(last) : "—", "Latest update", last ? `${daysAgo(last)} days ago` : "none dated yet", "updates")}
+          ${tile(last ? fmtDay(last) : "—", "Latest update", last ? agoText(last) : "none dated yet", "updates")}
         </div>
         ${store.get("ss-editor-welcomed") ? "" : `<section class="ed-welcome"><div><h2>New to the editor?</h2><p class="muted">Three steps, and nothing goes live by accident.</p></div>
           <ol><li><b>Edit</b><span>Pick a section on the left and change it. Your draft saves on this device as you type.</span></li>
@@ -525,7 +527,7 @@
       const k = b.dataset.sys;
       if (k === "maintenance" && b.checked && !confirm("Turn on maintenance mode? After you publish, visitors only see a “We'll be right back” page.")) { b.checked = false; return; }
       if (k === "banner" && b.checked && !String(ctl.bannerText || "").trim()) { b.checked = false; jumpTo({ sec: "controls", field: "bannerText" }); window.SS?.toast("Write the announcement first, then switch the banner on"); return; }
-      draft.controls = { ...ctl, [k]: b.checked }; changed(); save(); renderPanel();
+      draft.controls = { ...ctl, [k]: b.checked }; changed(); save(); renderPanel(); $(`[data-sys="${k}"]`)?.focus({ preventScroll: true });
       if (k === "maintenance" && !b.checked && ctl.maintenance) suggestSweep();
     }));
     $("#ov-publish", host)?.addEventListener("click", openPublish);
@@ -575,6 +577,11 @@
         if (f.type === "url" && v && !urlOk(v)) out.push(`${where}: “${f.label}” doesn't look like a web address (${String(v).slice(0, 40)}).`);
         if (f.type === "email" && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) out.push(`${where}: “${f.label}” doesn't look like an email address.`);
         if (f.type === "image" && v) images.push([v, where]);
+        if (typeof v === "string" && ["text", "textarea"].includes(f.type)) {
+          const gap = /\[[^\]\n]{2,60}\]/.exec(v); if (gap) out.push(`${where}: “${f.label}” still has ${gap[0]} from the template. Fill it in or delete it.`);
+          if (/(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/.test(v)) out.push(`${where}: “${f.label}” looks like it has a phone number. Please keep those off the site.`);
+          const mail = (v.match(/[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi) || []).find((m) => m.toLowerCase() !== String(draft.team?.email || "").toLowerCase()); if (mail) out.push(`${where}: “${f.label}” has an email address that isn't the team's. Please use the team email instead.`);
+        }
         if (f.type === "list" && Array.isArray(v)) v.forEach((it, i) => check(f.fields, it, `${where} › ${f.summary ? f.summary(it) : `${f.itemLabel} ${i + 1}`}`));
       }
     };
@@ -584,6 +591,10 @@
       if (sec.list) (v || []).forEach((it, i) => check(sec.fields, it, `${sec.title} › ${sec.summary(it) || `#${i + 1}`}`));
       else check(sec.fields, v, sec.title);
     }
+    for (const e of draft.calendar || []) {
+      if (e.end && e.date && e.end < e.date) out.push(`Season calendar › ${e.title || "New event"}: the last day is before the first day.`);
+      if (e.time && e.endTime && e.endTime <= e.time && !(e.end > e.date)) out.push(`Season calendar › ${e.title || "New event"}: it ends before it starts.`);
+    }
     const seen = new Set(); for (const m of draft.members || []) { const n = (m.name || "").trim().toLowerCase(); if (n && seen.has(n)) out.push(`Team members: “${m.name}” is listed twice.`); seen.add(n); }
     await Promise.all(images.map(async ([path, where]) => {
       if (/^https?:/.test(path)) return;
@@ -591,6 +602,9 @@
     }));
     return out;
   }
+
+  /** Lists the editor expects, for content or backups saved before a section existed. */
+  const fillGaps = (c) => { for (const k of ["mentors", "achievements", "updates", "sponsors", "sponsorTiers", "members", "values", "featuredVideos", "projects"]) if (!Array.isArray(c[k])) c[k] = []; return c; };
 
   /* ---------------- State ---------------- */
   let published, draft, savedAt, current = "team";
@@ -638,7 +652,7 @@
     draft = d?.content ? d.content : clone(published); window.SS?.applyLook?.(draft, false);
     savedAt = d?.savedAt || null;
     const caught = catchUp(d);
-    for (const k of ["mentors", "achievements", "updates", "sponsors", "sponsorTiers", "members", "values", "featuredVideos", "projects"]) if (!Array.isArray(draft[k])) draft[k] = [];
+    fillGaps(draft);
     current = (location.hash.slice(1) && SECTIONS.some((s) => s.id === location.hash.slice(1))) ? location.hash.slice(1) : "overview";
     hist.past = []; hist.future = []; hist.last = JSON.stringify(draft);
     $("#app").innerHTML = `
@@ -686,7 +700,11 @@
     $("#theme-btn").addEventListener("click", () => { const t = window.SS?.theme; if (t) t.set(t.get() === "light" ? "dark" : "light"); });
     $("#live").addEventListener("click", () => setLive(!liveOn));
     $("#live-phone").addEventListener("click", (e) => { const on = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", String(on)); $("#live-pane").classList.toggle("phone", on); });
-    if (!keysWired) { keysWired = true; addEventListener("keydown", onKey); }
+    if (!keysWired) {
+      keysWired = true; addEventListener("keydown", onKey);
+      addEventListener("pagehide", () => { if (saveTimer && $(".ed")) save(); }); // closing the tab right after typing keeps the last words
+      addEventListener("storage", (e) => { if (e.key === DRAFT_KEY && $(".ed")) window.SS?.toast("Your draft was changed in another tab. Reload this one before you edit, so you don't undo that work."); });
+    }
     renderNav(); renderPanel(); updateStatus(); updateUndo();
     if (caught) { save(); hist.last = JSON.stringify(draft); setTimeout(() => window.SS?.toast(caught.both.length ? `The site was updated since you started this draft. Your version of ${caught.both.join(", ")} will replace the newer one, so check it before publishing.` : "The site was updated since you started this draft. Your draft now includes those updates."), 400); }
     if (store.get("ss-editor-live") && innerWidth >= 1280) setLive(true);
@@ -694,7 +712,7 @@
 
   /** If someone published since this draft was started, take their version of every part this draft didn't touch,
       so publishing an old draft can't undo newer updates. Returns null when nothing needed updating. */
-  const PART_OF = { sponsorPitch: "tiers", sponsorPacketUrl: "tiers", sponsorTiers: "tiers", showRecords: "team", dev: "settings", look: "appearance" };
+  const PART_OF = { kilovolt: "kvprompts", sponsorPitch: "tiers", sponsorPacketUrl: "tiers", sponsorTiers: "tiers", showRecords: "team", dev: "settings", look: "appearance" };
   function catchUp(d) {
     if (!d?.content || !d.base || JSON.stringify(d.base) === JSON.stringify(published)) return null;
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), both = [];
@@ -718,6 +736,8 @@
     };
     if (now) commit(); else hist.timer = setTimeout(commit, 600);
   }
+  /** Flipping a switch or pressing a button is one undo step of its own, apart from anything typed just before. */
+  const step = (fn) => { record(true); fn(); record(true); };
   function restore(json, msg) { draft = JSON.parse(json); hist.last = json; window.SS?.applyLook?.(draft, false); save(); renderNav(); renderPanel(); updateUndo(); reloadLive(); window.SS?.toast(msg); }
   function undo() { record(true); if (!hist.past.length) return; hist.future.push(hist.last); restore(hist.past.pop(), "Undone"); }
   function redo() { if (!hist.future.length) return; hist.past.push(hist.last); restore(hist.future.pop(), "Redone"); }
@@ -727,12 +747,13 @@
   let keysWired = false;
   function onKey(e) {
     if (!$(".ed")) return;
-    const typing = e.target.closest?.("input, textarea, select, [contenteditable]"), mod = e.ctrlKey || e.metaKey;
+    // Switches, pickers, and buttons have no undo of their own, so Ctrl+Z there undoes the last change to the draft
+    const typing = e.target.closest?.("input:not([type=checkbox], [type=file], [type=color]), textarea, [contenteditable]"), mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); return; }
     if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(); record(true); window.SS?.toast("Draft saved on this device"); return; }
     if (mod && !typing && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && !typing && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
-    if (!typing && !mod && e.key === "?") { e.preventDefault(); openHelp(); }
+    if (!typing && !mod && e.key === "?" && !$("dialog[open]")) { e.preventDefault(); openHelp(); }
   }
   function openHelp() {
     const dlg = $("#help-dialog");
@@ -802,7 +823,7 @@
   function loadLive(force) {
     if (!liveOn) return;
     const frame = $("#live-frame"), page = PAGE_FOR[current] || "index.html", src = `${page}?preview=1`;
-    $("#live-title").textContent = { "index.html": "Home page", "team.html": "Team page", "media.html": "Media page", "sponsors.html": "Sponsors page", "contact.html": "Contact page" }[page] || page;
+    $("#live-title").textContent = { "index.html": "Home page", "team.html": "Team page", "media.html": "Media page", "sponsors.html": "Sponsors page", "contact.html": "Contact page", "arcade/kilovolt.html": "Kilovolt" }[page] || page;
     if (force || !frame.src.endsWith(src)) { frame.src = src; return; }
     let y = 0; try { y = frame.contentWindow.scrollY; } catch {}
     frame.addEventListener("load", function back() { frame.removeEventListener("load", back); try { frame.contentWindow.scrollTo(0, y); } catch {} });
@@ -811,7 +832,7 @@
   function reloadLive() { if (!liveOn) return; clearTimeout(liveTimer); liveTimer = setTimeout(() => loadLive(false), 700); }
 
   /* ---------------- Saving ---------------- */
-  let saveTimer;
+  let saveTimer = 0, saveFailed = false;
   function changed() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { save(); refreshHead(); reloadLive(); }, 350); updateStatus(true); record(); }
   /** Updates the section header's "Changed" badge and item count without rebuilding the form. */
   function refreshHead() {
@@ -835,10 +856,10 @@
     }
   }
   function save(now = false) {
-    clearTimeout(saveTimer);
+    clearTimeout(saveTimer); saveTimer = 0;
     const dirty = JSON.stringify(draft) !== JSON.stringify(published);
-    if (dirty) { savedAt = Date.now(); store.set(DRAFT_KEY, { content: draft, base: published, savedAt }); }
-    else { store.del(DRAFT_KEY); savedAt = null; }
+    if (dirty) { savedAt = Date.now(); saveFailed = !store.set(DRAFT_KEY, { content: draft, base: published, savedAt }); }
+    else { store.del(DRAFT_KEY); savedAt = null; saveFailed = false; }
     updateStatus(); renderNav();
     return now;
   }
@@ -847,7 +868,7 @@
     const el = $("#status"); if (!el) return;
     const n = dirtySections().length;
     el.className = `ed-status ${saving ? "is-saving" : n ? "is-draft" : "is-live"}`;
-    el.innerHTML = saving ? `<span class="dot saving"></span>Saving…` : n ? `<span class="dot draft"></span>Draft saved · ${n} section${n === 1 ? "" : "s"} changed` : `<span class="dot ok"></span>Matches the live site`;
+    el.innerHTML = saving ? `<span class="dot saving"></span>Saving…` : saveFailed ? `<span class="dot draft"></span>Not saved: this browser's storage is full or off. Publish or download a backup before you leave.` : n ? `<span class="dot draft"></span>Draft saved · ${n} section${n === 1 ? "" : "s"} changed` : `<span class="dot ok"></span>Matches the live site`;
     $("#publish").disabled = !n; $("#discard").disabled = !n;
     const c = $("#pub-count"); if (c) { c.textContent = n || ""; c.hidden = !n; }
   }
@@ -910,7 +931,8 @@
       row.className = `field ed-field ed-${f.type}`; row.dataset.k = f.k;
       const label = `<label for="${id}">${esc(f.label)}${f.required ? ' <span class="req">*</span>' : ""}</label>`;
       const hint = f.hint ? `<span class="hint">${esc(f.hint)}</span>` : "";
-      const set = (v) => { value[f.k] = v; onChange({ ...value }); };
+      const put = (v) => { value[f.k] = v; onChange({ ...value }); };
+      const set = ["bool", "select", "segmented", "picks"].includes(f.type) ? (v) => step(() => put(v)) : put;
       const v = value[f.k];
       if (f.type === "heading") {
         row.className = "ed-group-head";
@@ -963,22 +985,23 @@
       } else if (f.type === "image") {
         row.innerHTML = `${label}<div class="ed-image"><div class="ed-thumb${f.square === false ? " wide" : ""}"></div><div class="ed-image-side">
             <input class="input" id="${id}" type="text" placeholder="${esc(f.folder)}/photo.jpg" value="${esc(v)}">
-            <div class="ed-image-actions"><label class="btn sm">${icon("pencil")} Prepare a new image<input type="file" accept="image/*" hidden></label></div>
+            <div class="ed-image-actions"><label class="btn sm">${icon("pencil")} Prepare a new image<input type="file" accept="image/*" class="sr-only"></label></div>
             <span class="hint">Pick an image and we'll ${f.square === false ? "shrink" : "crop and shrink"} it and download it for you. Then upload it to <b>${esc(f.folder)}</b> on GitHub (the Publish dialog has a link).</span>
           </div></div>`;
         const input = $("input[type=text]", row), thumb = $(".ed-thumb", row);
-        const showThumb = (src) => { thumb.innerHTML = src ? `<img src="${esc(src)}" alt="" onerror="this.parentNode.classList.add('missing');this.remove()">` : ""; thumb.classList.toggle("missing", !src); };
+        const showThumb = (src) => { thumb.innerHTML = src ? `<img src="${esc(src)}" alt="" onerror="this.parentNode?.classList.add('missing');this.remove()">` : ""; thumb.classList.toggle("missing", !src); };
         showThumb(v);
         input.addEventListener("input", (e) => { set(e.target.value.trim()); showThumb(e.target.value.trim()); });
         $("input[type=file]", row).addEventListener("change", async (e) => {
           const file = e.target.files[0]; if (!file) return;
           const base = (value.name || file.name.replace(/\.[^.]+$/, "")).toLowerCase().replace(/[^a-z0-9]+/g, "");
-          const { blob, dataUrl } = await prepareImage(file, f.square !== false);
+          e.target.value = ""; // so the same file can be picked again
+          let made; try { made = await prepareImage(file, f.square !== false); if (!made.blob) throw 0; } catch { window.SS?.toast(`Couldn't open ${file.name}. Try a JPG or PNG. (iPhone HEIC photos need to be saved as JPG first.)`); return; }
+          const { blob, dataUrl } = made;
           const path = `${f.folder}/${base || "image"}.jpg`;
           const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = path.split("/").pop(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
           input.value = path; set(path); thumb.innerHTML = `<img src="${dataUrl}" alt="">`; thumb.classList.remove("missing");
           window.SS?.toast(`Saved ${a.download} — upload it to ${f.folder} on GitHub`);
-          e.target.value = "";
         });
       } else {
         const type = { number: "number", email: "email", url: "url", month: "month", date: "date", time: "time" }[f.type] || "text";
@@ -1001,15 +1024,17 @@
     const box = document.createElement("div"); box.className = "ed-list";
     const open = new Set();
     if (spec.__openIndex != null) { if (spec.__openIndex < items.length) open.add(spec.__openIndex); delete spec.__openIndex; }
-    let filter = "", dragFrom = null;
-    const emit = () => onChange(items.map((x) => ({ ...x })));
+    let filter = "", typed = "", dragFrom = null;
+    /** Redrawing replaces every button, so put the keyboard focus back where it was. */
+    const focusOn = (i, q) => { const c = $(`.ed-item[data-i="${i}"]`, box), b = c && $(q, c); (b && !b.disabled ? b : c && $(".ed-item-toggle", c))?.focus({ preventScroll: true }); };
+    const send = () => onChange(items.map((x) => ({ ...x }))), emit = () => step(send);
     const draw = () => {
       box.innerHTML = "";
       if (items.length > 1) {
         const bar = document.createElement("div"); bar.className = "ed-list-bar";
-        bar.innerHTML = `${items.length > 5 ? `<input class="input ed-list-filter" type="search" placeholder="Filter ${esc(spec.itemLabel)}s…" value="${esc(filter)}" aria-label="Filter ${esc(spec.itemLabel)}s">` : "<span></span>"}
+        bar.innerHTML = `${items.length > 5 ? `<input class="input ed-list-filter" type="search" placeholder="Filter ${esc(spec.itemLabel)}s…" value="${esc(typed)}" aria-label="Filter ${esc(spec.itemLabel)}s">` : "<span></span>"}
           <div class="ed-list-bar-btns"><button type="button" class="btn ghost sm" data-all="open">Expand all</button><button type="button" class="btn ghost sm" data-all="close">Collapse all</button></div>`;
-        $(".ed-list-filter", bar)?.addEventListener("input", (e) => { filter = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); const nf = $(".ed-list-filter", box); nf.focus(); nf.setSelectionRange(pos, pos); });
+        $(".ed-list-filter", bar)?.addEventListener("input", (e) => { typed = e.target.value; filter = typed.toLowerCase(); const pos = e.target.selectionStart; draw(); const nf = $(".ed-list-filter", box); nf.focus(); nf.setSelectionRange(pos, pos); });
         $$("[data-all]", bar).forEach((b) => b.addEventListener("click", () => { open.clear(); if (b.dataset.all === "open") items.forEach((_, i) => open.add(i)); draw(); }));
         box.append(bar);
       }
@@ -1034,13 +1059,13 @@
         if (open.has(i)) {
           const body = document.createElement("div"); body.className = "ed-item-body";
           body.append(fieldsEditor(spec.fields, it, (nv) => {
-            items[i] = nv; emit();
+            items[i] = nv; send();
             $(".ed-item-text b", card).textContent = spec.summary(nv);
             const s = $(".ed-item-text span", card); if (s) s.textContent = spec.sub?.(nv) || "";
           }));
           card.append(body);
         }
-        $(".ed-item-toggle", card).addEventListener("click", () => { open.has(i) ? open.delete(i) : open.add(i); draw(); });
+        $(".ed-item-toggle", card).addEventListener("click", () => { open.has(i) ? open.delete(i) : open.add(i); draw(); focusOn(i, ".ed-item-toggle"); });
         // drag to reorder (by the handle)
         const handle = $(".ed-drag", card);
         handle.addEventListener("pointerdown", () => { card.draggable = true; });
@@ -1057,9 +1082,8 @@
         $$("[data-a]", card).forEach((b) => b.addEventListener("click", () => {
           const a = b.dataset.a;
           if (a === "dup") { const copy = clone(items[i]); const nameKey = (spec.fields || []).find((f) => f.required && f.type === "text")?.k; if (nameKey && copy[nameKey]) copy[nameKey] += " (copy)"; items.splice(i + 1, 0, copy); open.clear(); open.add(i + 1); emit(); draw(); return; }
-          if (a === "del") { if (!confirm(`Delete "${spec.summary(items[i])}"? (Ctrl+Z can bring it back.)`)) return; items.splice(i, 1); open.clear(); }
-          else { const j = a === "up" ? i - 1 : i + 1; [items[i], items[j]] = [items[j], items[i]]; const oi = open.has(i), oj = open.has(j); open.delete(i); open.delete(j); if (oi) open.add(j); if (oj) open.add(i); }
-          emit(); draw();
+          if (a === "del") { if (!confirm(`Delete "${spec.summary(items[i])}"? (Ctrl+Z can bring it back.)`)) return; items.splice(i, 1); open.clear(); emit(); draw(); items.length ? focusOn(Math.min(i, items.length - 1), ".ed-item-toggle") : $(".ed-add", box)?.focus(); return; }
+          else { const j = a === "up" ? i - 1 : i + 1; [items[i], items[j]] = [items[j], items[i]]; const oi = open.has(i), oj = open.has(j); open.delete(i); open.delete(j); if (oi) open.add(j); if (oj) open.add(i); emit(); draw(); focusOn(j, `[data-a="${a}"]`); }
         }));
         box.append(card);
       });
@@ -1067,7 +1091,7 @@
       add.innerHTML = `+ Add ${spec.itemLabel}`;
       add.addEventListener("click", () => {
         const blank = {}; spec.fields.forEach((f) => (blank[f.k] = f.type === "list" || f.type === "strings" ? [] : f.type === "bool" ? false : f.type === "select" ? (Array.isArray(f.options[0]) ? f.options[0][0] : f.options[0]) : ""));
-        items.push(blank); open.add(items.length - 1); emit(); draw();
+        filter = typed = ""; items.push(blank); open.add(items.length - 1); emit(); draw();
         const cards = $$(".ed-item", box); cards[cards.length - 1]?.scrollIntoView({ behavior: "smooth", block: "center" });
         setTimeout(() => $(".ed-item.open:last-of-type input, .ed-item.open:last-of-type textarea", box)?.focus(), 250);
       });
@@ -1078,7 +1102,7 @@
         sel.innerHTML = `<option value="">Or start from a template…</option>${tpls.map(([name], i) => `<option value="${i}">${esc(name)}</option>`).join("")}`;
         sel.addEventListener("change", () => {
           if (sel.value === "") return;
-          items.unshift(tpls[+sel.value][1]()); open.clear(); open.add(0); emit(); draw();
+          filter = typed = ""; items.unshift(tpls[+sel.value][1]()); open.clear(); open.add(0); emit(); draw();
           const first = $(".ed-item.open", box); first?.scrollIntoView({ behavior: "smooth", block: "center" });
           window.SS?.toast(`Template added at the top. Fill in the [brackets], then publish.`);
         });
@@ -1098,7 +1122,7 @@
         const row = document.createElement("div"); row.className = "ed-string";
         row.innerHTML = `<input class="input" type="text" value="${esc(s)}" aria-label="${esc(spec.itemLabel)} ${i + 1}"><button type="button" class="icon-btn danger" aria-label="Remove">${trashIcon}</button>`;
         $("input", row).addEventListener("input", (e) => { items[i] = e.target.value; onChange(items.slice()); });
-        $("button", row).addEventListener("click", () => { items.splice(i, 1); onChange(items.slice()); draw(); });
+        $("button", row).addEventListener("click", () => { items.splice(i, 1); onChange(items.slice()); draw(); ($$("input", box)[Math.min(i, items.length - 1)] || $(".ed-add", box))?.focus(); });
         box.append(row);
       });
       const add = document.createElement("button"); add.type = "button"; add.className = "btn sm ed-add"; add.textContent = `+ Add ${spec.itemLabel}`;
@@ -1152,7 +1176,7 @@
         </ol>
         <details class="ed-details"><summary>Added new photos or logos?</summary>
           <p class="muted">Upload the downloaded image files before publishing:</p>
-          <div class="ed-step-actions"><a class="btn sm" href="https://github.com/${esc(repo)}/upload/${esc(branch)}/assets/img/team" target="_blank" rel="noopener">Upload team photos</a><a class="btn sm" href="https://github.com/${esc(repo)}/upload/${esc(branch)}/assets/img/sponsors" target="_blank" rel="noopener">Upload sponsor logos</a></div>
+          <div class="ed-step-actions"><a class="btn sm" href="https://github.com/${esc(repo)}/upload/${esc(branch)}/assets/img/team" target="_blank" rel="noopener">Upload team photos</a><a class="btn sm" href="https://github.com/${esc(repo)}/upload/${esc(branch)}/assets/img/sponsors" target="_blank" rel="noopener">Upload sponsor logos</a><a class="btn sm" href="https://github.com/${esc(repo)}/upload/${esc(branch)}/assets/img/projects" target="_blank" rel="noopener">Upload project pictures</a></div>
         </details>
         <div class="ed-dialog-foot"><button type="button" class="btn ghost sm" id="published-done">I've published — clear my draft</button></div>
       </form>`;

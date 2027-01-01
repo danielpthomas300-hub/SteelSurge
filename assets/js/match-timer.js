@@ -67,7 +67,7 @@
   /* ---------------- State ---------------- */
   let plan = makePlan(), run = null, last = null, tick = 0, wake = null, scoring = 0, all = false, only = ""; // run: { t0, taps, cue, lead, rest }
   const hidden = () => !!host.closest("[hidden]"), secs = () => (performance.now() - run.t0) / 1000;
-  const save = () => store.set(KEY, S), runs = () => { const l = store.get(RUNS, []); return Array.isArray(l) ? l : []; };
+  const save = () => store.set(KEY, S), runs = () => { const l = store.get(RUNS, []); return Array.isArray(l) ? l.filter((r) => r && r.at) : []; };
 
   /** Adds a run to the log, or updates it if it's already there. */
   function keep(r) { const l = runs(), i = l.findIndex((x) => x.at === r.at); if (i < 0) l.push(r); else l[i] = r; store.set(RUNS, l.slice(-KEEP)); }

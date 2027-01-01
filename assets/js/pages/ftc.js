@@ -78,11 +78,12 @@
   document.addEventListener("fullscreenchange", () => { if (document.fullscreenElement) document.querySelectorAll(".pseudo-full").forEach(exitPseudo); });
   function enterPseudo(el) {
     el.classList.add("pseudo-full"); document.documentElement.classList.add("no-scroll");
-    const onKey = (e) => { if (e.key === "Escape") { exitPseudo(el); removeEventListener("keydown", onKey, true); } };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); exitPseudo(el); } };
+    el.offEscape = () => removeEventListener("keydown", onKey, true);
     addEventListener("keydown", onKey, true);
     dispatchEvent(new Event("resize"));
   }
-  function exitPseudo(el) { el.classList.remove("pseudo-full"); document.documentElement.classList.remove("no-scroll"); dispatchEvent(new Event("resize")); }
+  function exitPseudo(el) { el.offEscape?.(); el.classList.remove("pseudo-full"); document.documentElement.classList.remove("no-scroll"); dispatchEvent(new Event("resize")); }
 
   /* ---------------- FTC page: season explorer with 3D fields ---------------- */
   pages.ftc = async (c) => {
@@ -111,28 +112,33 @@
     picker.innerHTML = seasons.map((s) => `<button type="button" role="tab" data-year="${s.year}" aria-selected="false"><b>${esc(s.name)}</b><span>${seasonLabel(s.year)}${s.year === cur ? " · Current" : ""}</span></button>`).join("");
     select.innerHTML = seasons.map((s) => `<option value="${s.year}">${seasonLabel(s.year)} · ${esc(s.name)}${s.year === cur ? " (current)" : ""}</option>`).join("");
 
-    let viewer = null, three = null, loading = null, ticket = 0;
+    let viewer = null, three = null, loading = null, ticket = 0, tries = 0;
     const seen = new Set(get3dSeen());
-    function get3dSeen() { try { return JSON.parse(localStorage.getItem("ss-fields-seen") || "[]"); } catch { return []; } }
+    function get3dSeen() { try { const l = JSON.parse(localStorage.getItem("ss-fields-seen")); return Array.isArray(l) ? l : []; } catch { return []; } }
     async function show3d(y) {
       const status = $(".field3d-status", viewerEl);
       const mine = ++ticket; // ignore results from an older request if the visitor switched again
       viewer?.dispose(); viewer = null;
       status.hidden = false; status.textContent = "Loading the 3D field…";
+      // On bad Wi-Fi this can hang without failing. It keeps trying, but says so and offers another go.
+      const slow = setTimeout(() => { if (mine !== ticket || three) return; status.innerHTML = `Still loading the 3D field. The connection may be slow. <button type="button" class="btn sm">Try again</button>`; $("button", status).addEventListener("click", () => { loading = null; tries++; show3d(year); }); }, 15000);
       try {
-        three ||= await (loading ||= import(new URL(url("assets/js/fields3d.js") + ASSET_V, location.href).href));
+        const got = await (three || (loading ||= import(new URL(url("assets/js/fields3d.js") + ASSET_V + (tries ? `&try=${tries}` : ""), location.href).href))); three ||= got; clearTimeout(slow); // a failed load is remembered by the browser, so each retry needs its own address
         if (mine !== ticket) return;
         if (!three.AVAILABLE_SEASONS.includes(y)) { status.textContent = "A 3D model for this season is coming soon."; return; }
-        const v = await three.mountField(viewerEl, y);
+        const v = await three.mountField(viewerEl, y, (on) => spinBtn.setAttribute("aria-pressed", String(on)));
         if (mine !== ticket) { v.dispose(); return; }
-        viewer = v;
+        viewer = v; markView("angle");
         status.hidden = true;
         seen.add(y); try { localStorage.setItem("ss-fields-seen", JSON.stringify([...seen])); } catch {}
         if (seen.size >= 5) window.SS?.trophy?.("field-trip");
         if (seen.size >= three.AVAILABLE_SEASONS.length) window.SS?.trophy?.("historian");
       } catch (err) {
-        console.warn(err);
-        status.innerHTML = "Your browser couldn't display the 3D field. Try a different browser, or turn on hardware acceleration.";
+        clearTimeout(slow); console.warn(err); if (mine !== ticket) return;
+        if (three) { status.textContent = "Your browser couldn't display the 3D field. Try a different browser, or turn on hardware acceleration."; return; }
+        loading = null; tries++;
+        status.innerHTML = `The 3D field couldn't load. Check your connection. <button type="button" class="btn sm">Try again</button>`;
+        $("button", status).addEventListener("click", () => show3d(year));
       }
     }
     function render(y, push = true) {
@@ -180,11 +186,11 @@
     $("#season-prev").addEventListener("click", () => { const i = seasons.findIndex((s) => s.year === year); if (i < seasons.length - 1) render(seasons[i + 1].year); });
     $("#season-next").addEventListener("click", () => { const i = seasons.findIndex((s) => s.year === year); if (i > 0) render(seasons[i - 1].year); });
     // 3D viewer controls
-    const views = $$("[data-view]", viewerEl);
+    const views = $$("[data-view]", viewerEl), spinBtn = $("[data-spin]", viewerEl);
     const markView = (v) => views.forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.view === v)));
     markView("angle");
     views.forEach((b) => b.addEventListener("click", () => { viewer?.setView(b.dataset.view); markView(b.dataset.view); }));
-    $("[data-spin]", viewerEl).addEventListener("click", (e) => { const on = viewer?.toggleSpin(); e.currentTarget.setAttribute("aria-pressed", String(!!on)); });
+    spinBtn.addEventListener("click", () => viewer?.toggleSpin());
     $("[data-full]", viewerEl).addEventListener("click", () => toggleFull(viewerEl));
     render(year, false);
     // Load three.js only when the viewer scrolls near the screen
